@@ -727,25 +727,16 @@ export class WebGPUStudioViewport {
         ringSpecs.push([bx, bz, bw, bd, bh]);
       }
     }
-    // Flanking west & east blocks (-X and +X)
+    // Flanking west & east blocks (-X and +X, kept behind the street frontage so they never block the camera)
     for (const side of [-1, 1]) {
-      for (let k = -1; k <= 1; k++) {
-        const bx = center.x + side * (padX + 12 + rand() * 14);
-        const bz = center.z + k * 20 + (rand() - 0.5) * 5;
+      for (let k = -2; k <= 0; k++) {
+        const bx = center.x + side * (padX + 18 + rand() * 14);
+        const bz = center.z + k * 22 - 8 + (rand() - 0.5) * 5;
         const bw = 11 + rand() * 10;
         const bd = 11 + rand() * 10;
         const bh = heroH * (0.65 + rand() * 0.95);
         ringSpecs.push([bx, bz, bw, bd, bh]);
       }
-    }
-    // Far low blocks across the front boulevard (+Z, kept far enough to never block default camera)
-    for (let col = -3; col <= 3; col++) {
-      const bx = center.x + col * 24 + (rand() - 0.5) * 5;
-      const bz = this.currentBounds.max.z + 34 + rand() * 14;
-      const bw = 12 + rand() * 10;
-      const bd = 10 + rand() * 9;
-      const bh = heroH * (0.45 + rand() * 0.65);
-      ringSpecs.push([bx, bz, bw, bd, bh]);
     }
 
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);

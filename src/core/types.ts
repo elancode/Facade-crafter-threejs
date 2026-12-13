@@ -69,7 +69,7 @@ export interface StudioOptions {
 }
 
 export const DEFAULT_STUDIO_OPTIONS: StudioOptions = {
-  cityContext: true,
+  cityContext: false,
   bayWidth: 2.35,
   groundFloorHeight: 3.8,
   floorHeight: 3.4,
