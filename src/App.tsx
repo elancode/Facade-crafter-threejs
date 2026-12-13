@@ -22,6 +22,7 @@ import { dirLabel } from './core/math2d';
 import { MassingViewport } from './viewports/MassingViewport';
 import {
   GPUBackendKind,
+  ProjectedSocketBadge,
   StudioLoadSnapshot,
   WebGPUStudioViewport,
 } from './viewports/WebGPUStudioViewport';
@@ -32,7 +33,7 @@ import { MassingToolbar } from './components/MassingToolbar';
 import { RightControls } from './components/RightControls';
 import { LoadingOverlay } from './components/LoadingOverlay';
 import { ContactCard } from './components/ContactCard';
-import { WeaponModeView } from './components/WeaponModeView';
+import { WeaponSidebar, WeaponViewportOverlay } from './components/WeaponModeView';
 import { PROJECT_CONFIG, createProjectDriver } from './project/index';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { massingForSpec, type BuildingSpec, hasSeating } from './project/procedural';
@@ -45,8 +46,15 @@ import {
   type StreetParams,
   type StreetSpec,
 } from './project/street';
-import { WEAPON_PRESETS } from './weapons/generator';
-import type { WeaponBuildResult, WeaponSpec } from './weapons/types';
+import { defaultSpecForArchetype, WEAPON_PRESETS } from './weapons/generator';
+import type {
+  WeaponArchetype,
+  WeaponBuildResult,
+  WeaponCameraPreset,
+  WeaponLightingMood,
+  WeaponLODLevel,
+  WeaponSpec,
+} from './weapons/types';
 
 interface HistoryState {
   past: MassingState[];
@@ -93,6 +101,18 @@ declare global {
       getStreet: () => StreetSpec | undefined;
       setAppMode: (mode: AppMode) => void;
     };
+    __vcWeaponStudio?: {
+      isReady: () => boolean;
+      setSpec: (partial: Partial<WeaponSpec>) => void;
+      setArchetype: (arch: WeaponArchetype) => void;
+      setMood: (mood: WeaponLightingMood) => void;
+      setCameraPreset: (preset: WeaponCameraPreset) => void;
+      setExploded: (enabled: boolean) => void;
+      setShowSockets: (enabled: boolean) => void;
+      setShowCollisions: (enabled: boolean) => void;
+      getMetrics: () => WeaponBuildResult['metrics'] | null;
+      getSockets: () => WeaponBuildResult['sockets'];
+    };
   }
 }
 
@@ -112,8 +132,15 @@ export const App: React.FC = () => {
   const [weaponSpec, setWeaponSpec] = useState<WeaponSpec>(() => ({ ...WEAPON_PRESETS[0].spec }));
   const [activeWeaponPreset, setActiveWeaponPreset] = useState<string | null>(WEAPON_PRESETS[0].id);
   const [weaponBuild, setWeaponBuild] = useState<WeaponBuildResult | null>(null);
+  const [weaponMood, setWeaponMood] = useState<WeaponLightingMood>('studio');
+  const [weaponCameraPreset, setWeaponCameraPreset] = useState<WeaponCameraPreset>('hero');
+  const [weaponShowSockets, setWeaponShowSockets] = useState<boolean>(true);
+  const [weaponShowCollisions, setWeaponShowCollisions] = useState<boolean>(false);
+  const [weaponShowGrid, setWeaponShowGrid] = useState<boolean>(true);
+  const [weaponShowWireframe, setWeaponShowWireframe] = useState<boolean>(false);
+  const [weaponExploded, setWeaponExploded] = useState<boolean>(false);
   const [weaponTurntable, setWeaponTurntable] = useState<boolean>(false);
-  const [weaponResetCamNonce, setWeaponResetCamNonce] = useState<number>(0);
+  const [weaponSocketBadges, setWeaponSocketBadges] = useState<ProjectedSocketBadge[]>([]);
 
   const [history, setHistory] = useState<HistoryState>(() => ({
     past: [],
@@ -158,6 +185,7 @@ export const App: React.FC = () => {
   const massingVpRef = useRef<MassingViewport | null>(null);
   const studioVpRef = useRef<WebGPUStudioViewport | null>(null);
   const syncRef = useRef<CameraSyncManager | null>(null);
+  const prevWeaponArchetypeRef = useRef<WeaponArchetype>(weaponSpec.archetype);
 
   const stateRef = useRef<MassingState>(history.present);
   stateRef.current = history.present;
@@ -167,6 +195,8 @@ export const App: React.FC = () => {
   styleRef.current = style;
   const streetSpecRef = useRef<StreetSpec | undefined>(streetSpec);
   streetSpecRef.current = streetSpec;
+  const weaponSpecRef = useRef<WeaponSpec>(weaponSpec);
+  weaponSpecRef.current = weaponSpec;
 
   const commitState = useCallback((next: MassingState, nextFocusFaceId: string | null) => {
     setHistory((h) => ({
@@ -215,8 +245,8 @@ export const App: React.FC = () => {
     [commitState, config.scale]
   );
 
+  // Mount single shared WebGPU engine ONCE for the lifetime of the app (zero reload on mode switch!)
   useEffect(() => {
-    if (appMode !== 'architecture') return;
     if (!leftHostRef.current || !rightHostRef.current) return;
     setMassingReady(false);
 
@@ -240,6 +270,10 @@ export const App: React.FC = () => {
         onLoadSnapshot: (s) => setLoadSnapshot(s),
       }
     );
+    studioVp.setWeaponCallbacks({
+      onBuildUpdated: (res) => setWeaponBuild(res),
+      onProjectedSockets: (badges) => setWeaponSocketBadges(badges),
+    });
 
     const sync = new CameraSyncManager(massingVp, studioVp, true);
     massingVpRef.current = massingVp;
@@ -254,37 +288,72 @@ export const App: React.FC = () => {
       massingVpRef.current = null;
       studioVpRef.current = null;
     };
-  }, [appMode, config, handleCommitExtrude, handleCommitInset, handleCommitSplit]);
+  }, [config, handleCommitExtrude, handleCommitInset, handleCommitSplit]);
+
+  // Switch active workspace mode inside the shared engine instantly (0ms, no reload!)
+  useEffect(() => {
+    const isWeapons = appMode === 'weapons';
+    massingVpRef.current?.setPaused(isWeapons);
+    syncRef.current?.setEnabled(!isWeapons && cameraSync);
+    studioVpRef.current?.setStudioMode(appMode);
+    if (isWeapons && studioVpRef.current && !studioVpRef.current.getCurrentWeaponBuild()) {
+      studioVpRef.current.updateWeapon(weaponSpecRef.current, true);
+    }
+  }, [appMode, cameraSync]);
 
   useEffect(() => {
-    if (appMode !== 'architecture') return;
     massingVpRef.current?.setMassingState(history.present, selectedFaceId);
-  }, [appMode, history.present, selectedFaceId]);
+  }, [history.present, selectedFaceId]);
 
-  useEffect(() => { massingVpRef.current?.setToolMode(toolMode); }, [appMode, toolMode]);
-  useEffect(() => { massingVpRef.current?.setSplitAxis(splitAxis); }, [appMode, splitAxis]);
-  useEffect(() => { massingVpRef.current?.setFloorSnap(floorSnap); }, [appMode, floorSnap]);
+  useEffect(() => { massingVpRef.current?.setToolMode(toolMode); }, [toolMode]);
+  useEffect(() => { massingVpRef.current?.setSplitAxis(splitAxis); }, [splitAxis]);
+  useEffect(() => { massingVpRef.current?.setFloorSnap(floorSnap); }, [floorSnap]);
 
   const activeState = previewState ?? history.present;
   useEffect(() => {
-    if (appMode !== 'architecture') return;
     studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec, streetSpec);
-  }, [appMode, activeState, style, toggleA, toggleB, spec, streetSpec]);
+  }, [activeState, style, toggleA, toggleB, spec, streetSpec]);
 
-  useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [appMode, lighting]);
-  useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [appMode, postFX]);
-  useEffect(() => { syncRef.current?.setEnabled(cameraSync); }, [appMode, cameraSync]);
+  useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
+  useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
+
+  // Sync Weapon Forge state directly into the shared WebGPUStudioViewport
+  useEffect(() => {
+    const vp = studioVpRef.current;
+    if (!vp) return;
+    const archetypeChanged = prevWeaponArchetypeRef.current !== weaponSpec.archetype;
+    prevWeaponArchetypeRef.current = weaponSpec.archetype;
+    vp.updateWeapon(weaponSpec, archetypeChanged || !vp.getCurrentWeaponBuild());
+  }, [weaponSpec]);
+
+  useEffect(() => { studioVpRef.current?.applyWeaponMood(weaponMood); }, [weaponMood]);
+  useEffect(() => { studioVpRef.current?.setWeaponShowSockets(weaponShowSockets); }, [weaponShowSockets]);
+  useEffect(() => { studioVpRef.current?.setWeaponShowCollisions(weaponShowCollisions); }, [weaponShowCollisions]);
+  useEffect(() => { studioVpRef.current?.setWeaponShowGrid(weaponShowGrid); }, [weaponShowGrid]);
+  useEffect(() => { studioVpRef.current?.setWeaponShowWireframe(weaponShowWireframe); }, [weaponShowWireframe]);
+  useEffect(() => { studioVpRef.current?.setWeaponExploded(weaponExploded); }, [weaponExploded]);
+  useEffect(() => { studioVpRef.current?.setWeaponTurntable(weaponTurntable); }, [weaponTurntable]);
+
+  const handleWeaponCameraPreset = useCallback((preset: WeaponCameraPreset) => {
+    setWeaponCameraPreset(preset);
+    studioVpRef.current?.setWeaponCameraPreset(preset);
+  }, []);
 
   const handleSelectWeaponPreset = useCallback((presetId: string) => {
     const found = WEAPON_PRESETS.find((p) => p.id === presetId) ?? WEAPON_PRESETS[0];
     setWeaponSpec({ ...found.spec });
     setActiveWeaponPreset(found.id);
-    setWeaponResetCamNonce((n) => n + 1);
+    setWeaponCameraPreset('hero');
+    window.setTimeout(() => studioVpRef.current?.setWeaponCameraPreset('hero'), 0);
   }, []);
 
   const handleWeaponSpecChange = useCallback((next: WeaponSpec) => {
     setWeaponSpec(next);
     setActiveWeaponPreset(null);
+  }, []);
+
+  const handleWeaponLodChange = useCallback((lod: WeaponLODLevel) => {
+    setWeaponSpec((cur) => ({ ...cur, lod }));
   }, []);
 
   const exposedFaces = useMemo(() => computeExposedFaces(history.present), [history.present]);
@@ -595,9 +664,25 @@ export const App: React.FC = () => {
       getStreet: () => streetSpecRef.current,
       setAppMode: (mode) => setAppMode(mode),
     };
-    return () => { delete window.__vcStudio; };
+    window.__vcWeaponStudio = {
+      isReady: () => Boolean(gpuBackend && studioVpRef.current?.getCurrentWeaponBuild()),
+      setSpec: (partial) => handleWeaponSpecChange({ ...weaponSpecRef.current, ...partial }),
+      setArchetype: (arch) => handleWeaponSpecChange(defaultSpecForArchetype(arch, weaponSpecRef.current)),
+      setMood: (m) => setWeaponMood(m),
+      setCameraPreset: (p) => handleWeaponCameraPreset(p),
+      setExploded: (e) => setWeaponExploded(e),
+      setShowSockets: (s) => setWeaponShowSockets(s),
+      setShowCollisions: (c) => setWeaponShowCollisions(c),
+      getMetrics: () => studioVpRef.current?.getCurrentWeaponBuild()?.metrics ?? null,
+      getSockets: () => studioVpRef.current?.getCurrentWeaponBuild()?.sockets ?? [],
+    };
+    return () => {
+      delete window.__vcStudio;
+      delete window.__vcWeaponStudio;
+    };
   }, [
     config,
+    gpuBackend,
     massingReady,
     handleSelectPreset,
     handleCommitExtrude,
@@ -605,6 +690,8 @@ export const App: React.FC = () => {
     handleCommitInset,
     handleResetCamera,
     handleGenerateStreet,
+    handleWeaponSpecChange,
+    handleWeaponCameraPreset,
   ]);
 
   useEffect(() => {
@@ -634,22 +721,23 @@ export const App: React.FC = () => {
 
   const handleTopBarResetCamera = useCallback(() => {
     if (appMode === 'weapons') {
-      setWeaponResetCamNonce((n) => n + 1);
+      handleWeaponCameraPreset('hero');
     } else {
       handleResetCamera();
     }
-  }, [appMode, handleResetCamera]);
+  }, [appMode, handleResetCamera, handleWeaponCameraPreset]);
+
+  const isWeapons = appMode === 'weapons';
+  const isDarkWeaponMood = isWeapons && weaponMood !== 'studio';
 
   return (
     <div className="app-shell">
-      {appMode === 'architecture' && (
-        <LoadingOverlay
-          title={config.name}
-          subtitle={config.subtitle}
-          massingReady={massingReady}
-          snapshot={loadSnapshot}
-        />
-      )}
+      <LoadingOverlay
+        title={config.name}
+        subtitle={config.subtitle}
+        massingReady={massingReady}
+        snapshot={loadSnapshot}
+      />
 
       <TopBar
         config={config}
@@ -668,73 +756,107 @@ export const App: React.FC = () => {
         onResetCamera={handleTopBarResetCamera}
       />
 
-      {appMode === 'weapons' ? (
-        <WeaponModeView
-          spec={weaponSpec}
-          onChangeSpec={handleWeaponSpecChange}
-          onBuildMetrics={setWeaponBuild}
-          resetCameraNonce={weaponResetCamNonce}
-          turntable={weaponTurntable}
-          onToggleTurntable={() => setWeaponTurntable((v) => !v)}
+      <div style={{ display: isWeapons ? 'none' : 'contents' }}>
+        <GeneratorPanel
+          style={style}
+          onStyle={setStyle}
+          onLighting={setLighting}
+          onGenerate={handleGenerate}
+          onGenerateStreet={handleGenerateStreet}
+          onExport={exportSpec}
+          active={Boolean(spec)}
+          street={streetSpec}
+          selectedBuildingId={selectedStreetBuildingId}
+          onSelectBuilding={setSelectedStreetBuildingId}
+          onFocusBuilding={frameStreetBuildingCamera}
+          onFrameStreet={() => streetSpec && frameStreetCamera(streetSpec, stateRef.current)}
+          onWalkStreet={() => streetSpec && frameStreetWalkCamera(streetSpec)}
         />
-      ) : (
-        <>
-          <GeneratorPanel
-            style={style}
-            onStyle={setStyle}
-            onLighting={setLighting}
-            onGenerate={handleGenerate}
-            onGenerateStreet={handleGenerateStreet}
-            onExport={exportSpec}
-            active={Boolean(spec)}
-            street={streetSpec}
-            selectedBuildingId={selectedStreetBuildingId}
-            onSelectBuilding={setSelectedStreetBuildingId}
-            onFocusBuilding={frameStreetBuildingCamera}
-            onFrameStreet={() => streetSpec && frameStreetCamera(streetSpec, stateRef.current)}
-            onWalkStreet={() => streetSpec && frameStreetWalkCamera(streetSpec)}
-          />
+      </div>
 
-          <SplitPane
-            left={
-              <div className="viewport-pane">
-                <div ref={leftHostRef} className="canvas-host" />
-                <div className="viewport-header">
-                  <div className="view-badge">
-                    <span className="view-dot cad" />
-                    <span className="view-badge-title">MASSING STUDIO</span>
-                    <span className="view-badge-sub">Programmatic Face Extrusion</span>
-                  </div>
-                  {hoveredFace && !dragInfo && (
-                    <div className="hover-pill">
-                      {dirLabel(hoveredFace.dir)} · {hoveredFace.width.toFixed(2)}×{hoveredFace.height.toFixed(2)}m
-                    </div>
-                  )}
+      <SplitPane
+        fixedLeftWidth={isWeapons ? 344 : undefined}
+        left={
+          <div className="viewport-pane">
+            <div
+              className="viewport-pane"
+              style={{ display: isWeapons ? 'none' : 'block' }}
+            >
+              <div ref={leftHostRef} className="canvas-host" />
+              <div className="viewport-header">
+                <div className="view-badge">
+                  <span className="view-dot cad" />
+                  <span className="view-badge-title">MASSING STUDIO</span>
+                  <span className="view-badge-sub">Programmatic Face Extrusion</span>
                 </div>
-
-                <MassingToolbar
-                  scale={config.scale}
-                  toolMode={toolMode}
-                  splitAxis={splitAxis}
-                  floorSnap={floorSnap}
-                  canUndo={history.past.length > 0}
-                  canRedo={history.future.length > 0}
-                  selectedFace={selectedFace}
-                  onToolChange={setToolMode}
-                  onSplitAxisChange={setSplitAxis}
-                  onToggleFloorSnap={() => setFloorSnap((v) => !v)}
-                  onUndo={handleUndo}
-                  onRedo={handleRedo}
-                  onResetBox={() => handleSelectPreset(config.presets[0].id)}
-                  onQuickExtrude={(dist, inset = 0) => selectedFace && handleCommitExtrude(selectedFace, dist, inset)}
-                  onQuickSplit={() => selectedFace && handleCommitSplit(selectedFace, splitAxis, 0.5)}
-                  onQuickInset={() => selectedFace && handleCommitInset(selectedFace, config.scale.defaultInset)}
-                />
+                {hoveredFace && !dragInfo && (
+                  <div className="hover-pill">
+                    {dirLabel(hoveredFace.dir)} · {hoveredFace.width.toFixed(2)}×{hoveredFace.height.toFixed(2)}m
+                  </div>
+                )}
               </div>
-            }
-            right={
-              <div className="viewport-pane">
-                <div ref={rightHostRef} className="canvas-host" />
+
+              <MassingToolbar
+                scale={config.scale}
+                toolMode={toolMode}
+                splitAxis={splitAxis}
+                floorSnap={floorSnap}
+                canUndo={history.past.length > 0}
+                canRedo={history.future.length > 0}
+                selectedFace={selectedFace}
+                onToolChange={setToolMode}
+                onSplitAxisChange={setSplitAxis}
+                onToggleFloorSnap={() => setFloorSnap((v) => !v)}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                onResetBox={() => handleSelectPreset(config.presets[0].id)}
+                onQuickExtrude={(dist, inset = 0) => selectedFace && handleCommitExtrude(selectedFace, dist, inset)}
+                onQuickSplit={() => selectedFace && handleCommitSplit(selectedFace, splitAxis, 0.5)}
+                onQuickInset={() => selectedFace && handleCommitInset(selectedFace, config.scale.defaultInset)}
+              />
+            </div>
+
+            {isWeapons && (
+              <WeaponSidebar
+                spec={weaponSpec}
+                build={weaponBuild}
+                exploded={weaponExploded}
+                onToggleExploded={() => setWeaponExploded((v) => !v)}
+                onChangeSpec={handleWeaponSpecChange}
+              />
+            )}
+          </div>
+        }
+        right={
+          <div className={`viewport-pane ${isDarkWeaponMood ? 'dark-weapon-pane' : ''}`}>
+            <div ref={rightHostRef} className="canvas-host" />
+
+            {isWeapons ? (
+              <WeaponViewportOverlay
+                spec={weaponSpec}
+                build={weaponBuild}
+                gpuBackend={gpuBackend}
+                mood={weaponMood}
+                cameraPreset={weaponCameraPreset}
+                showSockets={weaponShowSockets}
+                showCollisions={weaponShowCollisions}
+                showGrid={weaponShowGrid}
+                showWireframe={weaponShowWireframe}
+                exploded={weaponExploded}
+                turntable={weaponTurntable}
+                socketBadges={weaponSocketBadges}
+                onMood={setWeaponMood}
+                onCameraPreset={handleWeaponCameraPreset}
+                onToggleSockets={() => setWeaponShowSockets((v) => !v)}
+                onToggleCollisions={() => setWeaponShowCollisions((v) => !v)}
+                onToggleGrid={() => setWeaponShowGrid((v) => !v)}
+                onToggleWireframe={() => setWeaponShowWireframe((v) => !v)}
+                onToggleExploded={() => setWeaponExploded((v) => !v)}
+                onToggleTurntable={() => setWeaponTurntable((v) => !v)}
+                onLodChange={handleWeaponLodChange}
+              />
+            ) : (
+              <>
                 <div className="viewport-header">
                   <div className="view-badge">
                     <span className="view-dot pbr" />
@@ -770,19 +892,19 @@ export const App: React.FC = () => {
                   repoSlug={config.repoSlug}
                   ready={massingReady && loadSnapshot.warmedUp}
                 />
-              </div>
-            }
-          />
+              </>
+            )}
+          </div>
+        }
+      />
 
-          {dragInfo && dragInfo.active && (
-            <div
-              className={`drag-tooltip ${dragInfo.isCarve ? 'carve' : dragInfo.isSetback ? 'setback' : ''}`}
-              style={{ left: dragInfo.screenX, top: dragInfo.screenY }}
-            >
-              {dragInfo.label}
-            </div>
-          )}
-        </>
+      {!isWeapons && dragInfo && dragInfo.active && (
+        <div
+          className={`drag-tooltip ${dragInfo.isCarve ? 'carve' : dragInfo.isSetback ? 'setback' : ''}`}
+          style={{ left: dragInfo.screenX, top: dragInfo.screenY }}
+        >
+          {dragInfo.label}
+        </div>
       )}
     </div>
   );

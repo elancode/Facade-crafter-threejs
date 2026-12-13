@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
+  Fn,
   abs,
   clamp,
   dot,
@@ -35,8 +36,31 @@ import {
 import type { BuildingSpec } from '../project/procedural';
 import type { StreetSpec } from '../project/street';
 import { TextureLoadProgress } from '../building/pbrHelpers';
+import { generateWeapon } from '../weapons/generator';
+import { WeaponMaterialLibrary } from '../weapons/materials';
+import type {
+  WeaponBuildResult,
+  WeaponCameraPreset,
+  WeaponLightingMood,
+  WeaponSpec,
+} from '../weapons/types';
 
 export type GPUBackendKind = 'WebGPU' | 'WebGL2';
+export type StudioWorkspaceMode = 'architecture' | 'weapons';
+
+export interface ProjectedSocketBadge {
+  name: string;
+  role: string;
+  color: string;
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
+export interface WeaponStudioCallbacks {
+  onBuildUpdated?: (build: WeaponBuildResult) => void;
+  onProjectedSockets?: (badges: ProjectedSocketBadge[]) => void;
+}
 
 export interface StudioLoadSnapshot {
   gpuReady: boolean;
@@ -69,6 +93,100 @@ export interface StudioViewportCallbacks {
   onLoadSnapshot?: (snapshot: StudioLoadSnapshot) => void;
 }
 
+interface SavedCameraState {
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+  near: number;
+  far: number;
+  minDistance: number;
+  maxDistance: number;
+  maxPolarAngle: number;
+}
+
+interface WeaponMoodLook {
+  bg: string | null;
+  hdriUrl: string;
+  exposure: number;
+  envIntensity: number;
+  ambientColor: string;
+  ambientIntensity: number;
+  keyColor: string;
+  keyIntensity: number;
+  fillColor: string;
+  fillIntensity: number;
+  rimColor: string;
+  rimIntensity: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiIntensity: number;
+  gridMajor: string;
+  gridMinor: string;
+  shadowOpacity: number;
+}
+
+const WEAPON_MOOD_LOOKS: Record<WeaponLightingMood, WeaponMoodLook> = {
+  studio: {
+    bg: null, // Uses crisp minimalist #ffffff studio backdrop + WebGPU GTAO
+    hdriUrl: '/hdri/daylight.hdr',
+    exposure: 1.08,
+    envIntensity: 0.95,
+    ambientColor: '#ffffff',
+    ambientIntensity: 0.65,
+    keyColor: '#fffaf2',
+    keyIntensity: 3.1,
+    fillColor: '#dbe8fa',
+    fillIntensity: 1.45,
+    rimColor: '#ffffff',
+    rimIntensity: 1.85,
+    hemiSky: '#f8fafc',
+    hemiGround: '#cfd6e0',
+    hemiIntensity: 1.15,
+    gridMajor: '#bfc8d4',
+    gridMinor: '#dfe5ed',
+    shadowOpacity: 0.14,
+  },
+  tactical: {
+    bg: '#1a2330',
+    hdriUrl: '/hdri/twilight.hdr',
+    exposure: 1.18,
+    envIntensity: 1.05,
+    ambientColor: '#b8d0f0',
+    ambientIntensity: 0.6,
+    keyColor: '#f2f7ff',
+    keyIntensity: 3.4,
+    fillColor: '#7aa7eb',
+    fillIntensity: 1.65,
+    rimColor: '#7dd3fc',
+    rimIntensity: 2.7,
+    hemiSky: '#8eaad4',
+    hemiGround: '#283244',
+    hemiIntensity: 1.1,
+    gridMajor: '#425674',
+    gridMinor: '#28364b',
+    shadowOpacity: 0.28,
+  },
+  forge: {
+    bg: '#231b17',
+    hdriUrl: '/hdri/golden_hour.hdr',
+    exposure: 1.14,
+    envIntensity: 1.05,
+    ambientColor: '#f2cfa8',
+    ambientIntensity: 0.56,
+    keyColor: '#ffdfb8',
+    keyIntensity: 3.6,
+    fillColor: '#8ba4d0',
+    fillIntensity: 1.45,
+    rimColor: '#ffad70',
+    rimIntensity: 2.7,
+    hemiSky: '#d4a678',
+    hemiGround: '#362820',
+    hemiIntensity: 1.05,
+    gridMajor: '#5e493a',
+    gridMinor: '#362a21',
+    shadowOpacity: 0.28,
+  },
+};
+
 function dirFrom(azDeg: number, elDeg: number, out = new THREE.Vector3()): THREE.Vector3 {
   const a = (azDeg * Math.PI) / 180;
   const e = (elDeg * Math.PI) / 180;
@@ -92,6 +210,7 @@ export class WebGPUStudioViewport {
   private fillLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
+  private weaponAmbientLight: THREE.AmbientLight;
   private uplights: THREE.SpotLight[] = [];
 
   private postProcessing: THREE.PostProcessing | null = null;
@@ -109,6 +228,12 @@ export class WebGPUStudioViewport {
   private postFXEnabled = true;
   private postFXFailed = false;
 
+  // Shared mode management (zero reload between Architecture and UE5 Weapons!)
+  private studioMode: StudioWorkspaceMode = 'architecture';
+  private savedArchCam: SavedCameraState | null = null;
+  private savedWeaponCam: SavedCameraState | null = null;
+
+  // Architecture content root
   private contentRoot = new THREE.Group();
   private currentBounds = new THREE.Box3();
   private currentTick?: (dt: number, elapsed: number) => void;
@@ -117,6 +242,27 @@ export class WebGPUStudioViewport {
   private lastState: MassingState | null = null;
   private lastToggleA = true;
   private lastToggleB = true;
+
+  // Weapons content root (shares exact same WebGPU renderer, scene, lights & HDRI cache!)
+  private weaponRoot = new THREE.Group();
+  private weaponAnchor = new THREE.Group();
+  private weaponSocketOverlayGroup = new THREE.Group();
+  private weaponCollisionOverlayGroup = new THREE.Group();
+  private weaponGridGroup = new THREE.Group();
+  private weaponOriginAxes: THREE.AxesHelper;
+  private weaponMaterials = new WeaponMaterialLibrary();
+  private weaponCallbacks: WeaponStudioCallbacks = {};
+  private currentWeaponBuild: WeaponBuildResult | null = null;
+  private weaponMood: WeaponLightingMood = 'studio';
+  private weaponShowSockets = true;
+  private weaponShowCollisions = false;
+  private weaponShowGrid = true;
+  private weaponShowWireframe = false;
+  private weaponTurntable = false;
+  private weaponExplodeTarget = 0;
+  private weaponExplodeAmount = 0;
+  private lastSocketProjectionMs = 0;
+  private tempProjVec = new THREE.Vector3();
 
   private resizeObserver: ResizeObserver;
   private initialized = false;
@@ -206,6 +352,8 @@ export class WebGPUStudioViewport {
     this.fillLight = new THREE.DirectionalLight('#eef1f6', 0.35);
     this.rimLight = new THREE.DirectionalLight('#ffffff', 0.35);
     this.hemiLight = new THREE.HemisphereLight('#eceef0', '#c8c3ba', 0.65);
+    this.weaponAmbientLight = new THREE.AmbientLight('#ffffff', 0.65);
+    this.weaponAmbientLight.visible = false;
 
     for (let i = 0; i < 4; i++) {
       const u = new THREE.SpotLight('#ffc884', 0, config.scale.gridSize * 0.6, Math.PI / 3.5, 0.85, 1.4);
@@ -214,8 +362,26 @@ export class WebGPUStudioViewport {
       this.scene.add(u, u.target);
     }
 
-    this.scene.add(this.keyLight, this.keyLight.target, this.fillLight, this.rimLight, this.hemiLight);
+    this.scene.add(
+      this.keyLight,
+      this.keyLight.target,
+      this.fillLight,
+      this.rimLight,
+      this.hemiLight,
+      this.weaponAmbientLight
+    );
     this.scene.add(this.contentRoot);
+
+    // Persistent Weapon Forge root (hidden until mode switches to 'weapons')
+    this.weaponRoot.visible = false;
+    this.weaponOriginAxes = new THREE.AxesHelper(0.12);
+    this.weaponAnchor.add(this.weaponSocketOverlayGroup);
+    this.weaponAnchor.add(this.weaponCollisionOverlayGroup);
+    this.weaponAnchor.add(this.weaponOriginAxes);
+    this.weaponRoot.add(this.weaponAnchor);
+    this.weaponRoot.add(this.weaponGridGroup);
+    this.scene.add(this.weaponRoot);
+    this.rebuildWeaponGrid();
 
     this.applyLighting(this.currentLighting);
     this.preloadHdris(uniqueHdriUrls);
@@ -331,11 +497,19 @@ export class WebGPUStudioViewport {
           }
           hdrTex.mapping = THREE.EquirectangularReflectionMapping;
           this.hdriCache.set(url, hdrTex);
-          const curLook = this.config.lightingLooks[this.currentLighting];
-          if (curLook.hdriUrl === url) {
-            this.scene.environment = hdrTex;
-            this.scene.background = null;
-            this.driver.setEnvironmentMap(hdrTex);
+          if (this.studioMode === 'architecture') {
+            const curLook = this.config.lightingLooks[this.currentLighting];
+            if (curLook.hdriUrl === url) {
+              this.scene.environment = hdrTex;
+              this.scene.background = null;
+              this.driver.setEnvironmentMap(hdrTex);
+            }
+          } else {
+            const wLook = WEAPON_MOOD_LOOKS[this.weaponMood];
+            if (wLook.hdriUrl === url) {
+              this.scene.environment = hdrTex;
+              this.weaponMaterials.setEnvironmentMap(hdrTex);
+            }
           }
           completed++;
           this.loadState.hdrisLoaded = completed;
@@ -353,8 +527,103 @@ export class WebGPUStudioViewport {
     }
   }
 
+  // =========================================================================
+  // UNIFIED MODE SWITCHING (0ms instant switch — zero reload!)
+  // =========================================================================
+
+  private captureCameraState(): SavedCameraState {
+    return {
+      pos: this.camera.position.clone(),
+      target: this.controls.target.clone(),
+      near: this.camera.near,
+      far: this.camera.far,
+      minDistance: this.controls.minDistance,
+      maxDistance: this.controls.maxDistance,
+      maxPolarAngle: this.controls.maxPolarAngle,
+    };
+  }
+
+  private restoreCameraState(state: SavedCameraState): void {
+    this.camera.near = state.near;
+    this.camera.far = state.far;
+    this.camera.updateProjectionMatrix();
+    this.controls.minDistance = state.minDistance;
+    this.controls.maxDistance = state.maxDistance;
+    this.controls.maxPolarAngle = state.maxPolarAngle;
+    this.camera.position.copy(state.pos);
+    this.controls.target.copy(state.target);
+    this.controls.update();
+  }
+
+  public setStudioMode(nextMode: StudioWorkspaceMode): void {
+    if (this.studioMode === nextMode) return;
+
+    // Save outgoing mode's camera state
+    if (this.studioMode === 'architecture') {
+      this.savedArchCam = this.captureCameraState();
+    } else {
+      this.savedWeaponCam = this.captureCameraState();
+    }
+
+    this.studioMode = nextMode;
+
+    if (nextMode === 'weapons') {
+      this.contentRoot.visible = false;
+      this.weaponRoot.visible = true;
+      this.weaponAmbientLight.visible = true;
+      for (const u of this.uplights) u.visible = false;
+
+      if (this.savedWeaponCam) {
+        this.restoreCameraState(this.savedWeaponCam);
+      } else {
+        this.camera.near = 0.01;
+        this.camera.far = 40;
+        this.camera.updateProjectionMatrix();
+        this.controls.minDistance = 0.14;
+        this.controls.maxDistance = 4.5;
+        this.controls.maxPolarAngle = Math.PI * 0.92;
+        if (this.currentWeaponBuild) {
+          this.setWeaponCameraPreset('hero');
+        }
+      }
+
+      this.applyWeaponMood(this.weaponMood);
+      this.handleResize();
+      this.emitProjectedSockets();
+    } else {
+      this.weaponRoot.visible = false;
+      this.contentRoot.visible = true;
+      this.weaponAmbientLight.visible = false;
+      this.weaponCallbacks.onProjectedSockets?.([]);
+
+      if (this.savedArchCam) {
+        this.restoreCameraState(this.savedArchCam);
+      } else {
+        this.camera.near = Math.max(0.05, this.config.scale.minCamDist * 0.04);
+        this.camera.far = Math.max(250, this.config.scale.maxCamDist * 4);
+        this.camera.updateProjectionMatrix();
+        this.controls.minDistance = this.config.scale.minCamDist;
+        this.controls.maxDistance = this.config.scale.maxCamDist;
+        this.controls.maxPolarAngle = Math.PI * 0.495;
+      }
+
+      this.applyLighting(this.currentLighting);
+      this.handleResize();
+    }
+  }
+
+  public getStudioMode(): StudioWorkspaceMode {
+    return this.studioMode;
+  }
+
+  // =========================================================================
+  // ARCHITECTURE LIGHTING & CONTENT
+  // =========================================================================
+
   public applyLighting(key: LightingKey): void {
     this.currentLighting = key;
+    if (this.studioMode !== 'architecture') return;
+
     const L = this.config.lightingLooks[key];
 
     this.renderer.toneMapping = L.tone;
@@ -405,6 +674,7 @@ export class WebGPUStudioViewport {
     this.keyLight.target.position.copy(center);
     this.keyLight.target.updateMatrixWorld();
     this.keyLight.shadow.radius = L.keySoftness;
+    this.keyLight.shadow.normalBias = Math.max(0.005, this.config.scale.gridSize * 0.0003);
 
     const reach = Math.max(r * 2.2, this.config.scale.gridSize * 0.22);
     const cam = this.keyLight.shadow.camera;
@@ -476,8 +746,8 @@ export class WebGPUStudioViewport {
     this.currentBounds.copy(res.bounds);
     this.currentTick = res.onTick;
 
-    // Expand orbit limits & far clip plane cleanly for wide multi-building streets
-    if (!this.currentBounds.isEmpty()) {
+    // Expand orbit limits & far clip plane cleanly for wide multi-building streets (only while in architecture mode)
+    if (this.studioMode === 'architecture' && !this.currentBounds.isEmpty()) {
       const sz = new THREE.Vector3();
       this.currentBounds.getSize(sz);
       const radius = Math.max(8, 0.5 * Math.hypot(sz.x, sz.y, sz.z));
@@ -494,7 +764,360 @@ export class WebGPUStudioViewport {
     const cachedHdri = this.hdriCache.get(this.config.lightingLooks[this.currentLighting].hdriUrl);
     if (cachedHdri) this.driver.setEnvironmentMap(cachedHdri);
 
-    this.positionStudioLights();
+    if (this.studioMode === 'architecture') {
+      this.positionStudioLights();
+    }
+  }
+
+  // =========================================================================
+  // UE5 WEAPON FORGE ENGINE METHODS (Runs on same WebGPUStudioViewport!)
+  // =========================================================================
+
+  public setWeaponCallbacks(callbacks: WeaponStudioCallbacks): void {
+    this.weaponCallbacks = callbacks;
+  }
+
+  private clearOverlayDisposing(group: THREE.Group): void {
+    while (group.children.length > 0) {
+      const c = group.children[0];
+      group.remove(c);
+      c.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) {
+          if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
+          else m.material.dispose();
+        }
+      });
+    }
+  }
+
+  private rebuildWeaponGrid(): void {
+    this.clearOverlayDisposing(this.weaponGridGroup);
+    const M = WEAPON_MOOD_LOOKS[this.weaponMood];
+
+    // 2.0m x 2.0m UE5 workbench grid (10 cm squares, 50 cm major lines)
+    const grid = new THREE.GridHelper(2.0, 20, M.gridMajor, M.gridMinor);
+    grid.position.y = 0;
+    this.weaponGridGroup.add(grid);
+
+    // WebGPU-safe TSL transparent shadow catcher plane (matches MassingViewport!)
+    const totalShadow = float(1.0).toVar();
+    const groundMat = new THREE.MeshStandardNodeMaterial({
+      color: new THREE.Color('#000000'),
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+    groundMat.receivedShadowNode = Fn(([shadow]: [ReturnType<typeof float>]) => {
+      totalShadow.mulAssign(shadow);
+      return shadow;
+    }) as unknown as THREE.Node;
+    groundMat.outputNode = vec4(
+      vec3(0.0, 0.0, 0.0),
+      float(1.0).sub(totalShadow).mul(M.shadowOpacity)
+    );
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 3.5), groundMat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = -0.002;
+    plane.receiveShadow = true;
+    this.weaponGridGroup.add(plane);
+    this.weaponGridGroup.visible = this.weaponShowGrid;
+  }
+
+  private positionWeaponLights(): void {
+    const M = WEAPON_MOOD_LOOKS[this.weaponMood];
+    const center = new THREE.Vector3(0.15, 0.05, 0);
+    if (this.currentWeaponBuild && !this.currentWeaponBuild.bounds.isEmpty()) {
+      this.currentWeaponBuild.bounds.getCenter(center);
+    }
+
+    this.weaponAmbientLight.color.set(M.ambientColor);
+    this.weaponAmbientLight.intensity = M.ambientIntensity;
+    this.weaponAmbientLight.visible = true;
+
+    this.keyLight.color.set(M.keyColor);
+    this.keyLight.intensity = M.keyIntensity;
+    this.keyLight.position.set(center.x + 1.4, center.y + 2.1, center.z + 1.7);
+    this.keyLight.target.position.copy(center);
+    this.keyLight.target.updateMatrixWorld();
+    this.keyLight.shadow.radius = 2.0;
+    this.keyLight.shadow.normalBias = 0.0025;
+
+    const cam = this.keyLight.shadow.camera;
+    cam.left = -1.2;
+    cam.right = 1.2;
+    cam.top = 1.2;
+    cam.bottom = -1.2;
+    cam.near = 0.2;
+    cam.far = 8.0;
+    cam.updateProjectionMatrix();
+
+    this.fillLight.color.set(M.fillColor);
+    this.fillLight.intensity = M.fillIntensity;
+    this.fillLight.position.set(center.x - 1.8, center.y + 0.9, center.z - 1.2);
+
+    this.rimLight.color.set(M.rimColor);
+    this.rimLight.intensity = M.rimIntensity;
+    this.rimLight.position.set(center.x - 0.5, center.y + 1.5, center.z - 2.0);
+
+    this.hemiLight.color.set(M.hemiSky);
+    this.hemiLight.groundColor.set(M.hemiGround);
+    this.hemiLight.intensity = M.hemiIntensity;
+  }
+
+  public applyWeaponMood(mood: WeaponLightingMood): void {
+    this.weaponMood = mood;
+    this.rebuildWeaponGrid();
+    if (this.studioMode !== 'weapons') return;
+
+    const M = WEAPON_MOOD_LOOKS[mood];
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = M.exposure;
+    this.scene.environmentIntensity = M.envIntensity;
+    this.scene.background = M.bg ? new THREE.Color(M.bg) : null;
+    this.scene.fog = null;
+
+    // Neutral clean film grade for white Studio mode
+    this.gradeContrast.value = 1.04;
+    this.gradeSaturation.value = 1.04;
+    this.gradeVignette.value = 0.05;
+    this.gradeGrain.value = 0.002;
+    this.gradeTemperature.value = 0.0;
+    this.gradeSplitTone.value = 0.02;
+
+    const cachedHdri = this.hdriCache.get(M.hdriUrl) ?? this.hdriCache.get('/hdri/daylight.hdr') ?? null;
+    if (cachedHdri) {
+      this.scene.environment = cachedHdri;
+      this.weaponMaterials.setEnvironmentMap(cachedHdri);
+    }
+
+    this.positionWeaponLights();
+  }
+
+  public updateWeapon(spec: WeaponSpec, resetCamera = false): WeaponBuildResult {
+    const oldRoot = this.weaponAnchor.getObjectByName('WeaponRoot');
+    if (oldRoot) {
+      this.weaponAnchor.remove(oldRoot);
+      oldRoot.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+      });
+    }
+
+    const M = WEAPON_MOOD_LOOKS[this.weaponMood];
+    const cachedHdri = this.hdriCache.get(M.hdriUrl) ?? this.hdriCache.get('/hdri/daylight.hdr') ?? null;
+    this.weaponMaterials.setEnvironmentMap(cachedHdri);
+    const mats = this.weaponMaterials.applySpec(spec);
+    for (const m of Object.values(mats)) {
+      m.wireframe = this.weaponShowWireframe;
+    }
+
+    const build = generateWeapon(spec, mats);
+    this.currentWeaponBuild = build;
+    this.weaponAnchor.add(build.root);
+
+    const floorY = build.bounds.isEmpty() ? -0.2 : build.bounds.min.y - 0.045;
+    this.weaponGridGroup.position.y = floorY;
+
+    // Rebuild socket gizmos (WebGPU-safe standard depth-tested markers + axes)
+    this.clearOverlayDisposing(this.weaponSocketOverlayGroup);
+    for (const sock of build.sockets) {
+      const gizmo = new THREE.Group();
+      gizmo.position.set(...sock.position);
+      gizmo.rotation.set(...sock.rotation);
+
+      const dotGeo = new THREE.SphereGeometry(0.008, 10, 8);
+      const dotMat = new THREE.MeshBasicMaterial({ color: sock.color });
+      const dot = new THREE.Mesh(dotGeo, dotMat);
+      gizmo.add(dot);
+
+      const axes = new THREE.AxesHelper(0.045);
+      gizmo.add(axes);
+
+      this.weaponSocketOverlayGroup.add(gizmo);
+    }
+    this.weaponSocketOverlayGroup.visible = this.weaponShowSockets;
+
+    // Rebuild UBX collision wireframes
+    this.clearOverlayDisposing(this.weaponCollisionOverlayGroup);
+    for (const box of build.collisions) {
+      const g = new THREE.BoxGeometry(box.size[0], box.size[1], box.size[2]);
+      const fillMat = new THREE.MeshBasicMaterial({
+        color: '#22c55e',
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+      });
+      const fill = new THREE.Mesh(g, fillMat);
+      fill.position.set(...box.center);
+      this.weaponCollisionOverlayGroup.add(fill);
+
+      const edgesGeo = new THREE.EdgesGeometry(g);
+      const lineMat = new THREE.LineBasicMaterial({ color: '#4ade80' });
+      const wire = new THREE.LineSegments(edgesGeo, lineMat);
+      wire.position.set(...box.center);
+      this.weaponCollisionOverlayGroup.add(wire);
+    }
+    this.weaponCollisionOverlayGroup.visible = this.weaponShowCollisions;
+
+    this.applyWeaponExplodeOffset(this.weaponExplodeAmount);
+
+    if (this.studioMode === 'weapons') {
+      this.positionWeaponLights();
+      if (resetCamera) {
+        this.setWeaponCameraPreset('hero');
+      }
+      this.emitProjectedSockets();
+    }
+
+    this.weaponCallbacks.onBuildUpdated?.(build);
+    return build;
+  }
+
+  public getCurrentWeaponBuild(): WeaponBuildResult | null {
+    return this.currentWeaponBuild;
+  }
+
+  public setWeaponShowSockets(enabled: boolean): void {
+    this.weaponShowSockets = enabled;
+    this.weaponSocketOverlayGroup.visible = enabled;
+    this.weaponOriginAxes.visible = enabled;
+    this.emitProjectedSockets();
+  }
+
+  public setWeaponShowCollisions(enabled: boolean): void {
+    this.weaponShowCollisions = enabled;
+    this.weaponCollisionOverlayGroup.visible = enabled;
+  }
+
+  public setWeaponShowGrid(enabled: boolean): void {
+    this.weaponShowGrid = enabled;
+    this.weaponGridGroup.visible = enabled;
+  }
+
+  public setWeaponShowWireframe(enabled: boolean): void {
+    this.weaponShowWireframe = enabled;
+    for (const mat of Object.values(this.weaponMaterials.getMaterials())) {
+      mat.wireframe = enabled;
+      mat.needsUpdate = true;
+    }
+  }
+
+  public setWeaponExploded(enabled: boolean): void {
+    this.weaponExplodeTarget = enabled ? 1 : 0;
+  }
+
+  public setWeaponTurntable(enabled: boolean): void {
+    this.weaponTurntable = enabled;
+    if (!enabled) {
+      this.weaponAnchor.rotation.y = 0;
+    }
+  }
+
+  public setWeaponCameraPreset(preset: WeaponCameraPreset): void {
+    if (!this.currentWeaponBuild || this.currentWeaponBuild.bounds.isEmpty()) return;
+    if (this.studioMode !== 'weapons') return;
+
+    this.weaponAnchor.rotation.y = 0;
+    const b = this.currentWeaponBuild.bounds;
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    b.getCenter(center);
+    b.getSize(size);
+    const maxDim = Math.max(0.24, Math.hypot(size.x, size.y, size.z));
+    const aspectPad = this.camera.aspect < 1.3 ? 1.15 : 1.0;
+    const dist = Math.max(0.54, maxDim * 1.85 * aspectPad);
+
+    if (preset === 'hero') {
+      this.controls.target.copy(center);
+      this.camera.position.set(center.x + dist * 0.36, center.y + dist * 0.24, center.z + dist * 0.94);
+    } else if (preset === 'side') {
+      this.controls.target.copy(center);
+      this.camera.position.set(center.x, center.y + 0.01, center.z + dist * 1.05);
+    } else if (preset === 'top') {
+      this.controls.target.copy(center);
+      this.camera.position.set(center.x, center.y + dist * 1.12, center.z + 0.02);
+    } else if (preset === 'fps') {
+      const muzzle = this.currentWeaponBuild.sockets.find((s) => s.role === 'muzzle' || s.role === 'blade-tip');
+      const aimX = muzzle ? muzzle.position[0] : b.max.x;
+      const aimY = muzzle ? muzzle.position[1] : center.y;
+      this.controls.target.set(aimX + 0.35, aimY - 0.01, 0);
+      this.camera.position.set(b.min.x - 0.24, aimY + 0.085, -0.11);
+    } else if (preset === 'ads') {
+      const ads = this.currentWeaponBuild.sockets.find((s) => s.role === 'ads');
+      const muzzle = this.currentWeaponBuild.sockets.find((s) => s.role === 'muzzle' || s.role === 'blade-tip');
+      const y = ads ? ads.position[1] : (muzzle ? muzzle.position[1] : center.y + 0.05);
+      const startX = ads ? ads.position[0] - 0.22 : b.min.x - 0.22;
+      this.controls.target.set(b.max.x + 0.5, y, 0);
+      this.camera.position.set(startX, y + 0.002, 0);
+    } else if (preset === 'closeup') {
+      this.controls.target.set(center.x - size.x * 0.08, center.y + size.y * 0.08, 0);
+      this.camera.position.set(center.x + dist * 0.12, center.y + dist * 0.16, dist * 0.44);
+    }
+    this.controls.update();
+    this.emitProjectedSockets();
+  }
+
+  private applyWeaponExplodeOffset(t: number): void {
+    if (!this.currentWeaponBuild) return;
+    for (const info of this.currentWeaponBuild.partInfos) {
+      const part = this.currentWeaponBuild.parts.get(info.name);
+      if (!part) continue;
+      part.position.set(
+        info.explodeOffset[0] * t,
+        info.explodeOffset[1] * t,
+        info.explodeOffset[2] * t
+      );
+    }
+  }
+
+  private emitProjectedSockets(): void {
+    if (!this.weaponCallbacks.onProjectedSockets) return;
+    if (this.studioMode !== 'weapons' || !this.weaponShowSockets || !this.currentWeaponBuild) {
+      this.weaponCallbacks.onProjectedSockets([]);
+      return;
+    }
+
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w <= 0 || h <= 0) return;
+
+    this.weaponAnchor.updateMatrixWorld(true);
+    const badges: ProjectedSocketBadge[] = this.currentWeaponBuild.sockets.map((sock) => {
+      this.tempProjVec.set(sock.position[0], sock.position[1], sock.position[2]);
+      this.tempProjVec.applyMatrix4(this.weaponAnchor.matrixWorld);
+      this.tempProjVec.project(this.camera);
+      const visible = this.tempProjVec.z > -1 && this.tempProjVec.z < 1;
+      const rawX = (this.tempProjVec.x * 0.5 + 0.5) * w;
+      const rawY = (-this.tempProjVec.y * 0.5 + 0.5) * h;
+      return {
+        name: sock.name,
+        role: sock.role,
+        color: sock.color,
+        x: Math.max(10, Math.min(w - 138, rawX)),
+        y: Math.max(56, Math.min(h - 68, rawY)),
+        visible,
+      };
+    });
+
+    const visibleBadges = badges.filter((b) => b.visible).sort((a, b) => a.y - b.y);
+    const minDy = 22;
+    const minDx = 112;
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < visibleBadges.length; i++) {
+        for (let j = i + 1; j < visibleBadges.length; j++) {
+          const a = visibleBadges[i];
+          const b = visibleBadges[j];
+          if (Math.abs(a.x - b.x) < minDx && Math.abs(a.y - b.y) < minDy) {
+            const push = (minDy - Math.abs(a.y - b.y)) * 0.55;
+            a.y = Math.max(56, a.y - push);
+            b.y = Math.min(h - 68, b.y + push);
+          }
+        }
+      }
+    }
+
+    this.weaponCallbacks.onProjectedSockets(badges);
   }
 
   public isFullyWarmedUp(): boolean {
@@ -502,11 +1125,15 @@ export class WebGPUStudioViewport {
   }
 
   private handleResize(): void {
-    const w = Math.max(1, this.container.clientWidth);
-    const h = Math.max(1, this.container.clientHeight);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w < 2 || h < 2) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.studioMode === 'weapons') {
+      this.emitProjectedSockets();
+    }
   }
 
   private renderFrame = (): void => {
@@ -518,12 +1145,32 @@ export class WebGPUStudioViewport {
     this.elapsed += dt;
     this.gradeTime.value += dt;
 
-    this.controls.update();
-    this.currentTick?.(dt, this.elapsed);
+    if (this.studioMode === 'weapons') {
+      if (Math.abs(this.weaponExplodeTarget - this.weaponExplodeAmount) > 0.001) {
+        this.weaponExplodeAmount += (this.weaponExplodeTarget - this.weaponExplodeAmount) * Math.min(1, dt * 10);
+        this.applyWeaponExplodeOffset(this.weaponExplodeAmount);
+      }
+      if (this.weaponTurntable) {
+        this.weaponAnchor.rotation.y += dt * 0.45;
+      }
+    }
 
-    if (this.postProcessing && this.postFXEnabled && !this.postFXFailed) {
+    this.controls.update();
+    if (this.studioMode === 'architecture') {
+      this.currentTick?.(dt, this.elapsed);
+    }
+
+    // Use white-composited PostProcessing in Architecture mode (and light Studio weapons mode);
+    // render directly in dark Tactical/Forge weapon moods so dark backgrounds stay crisp.
+    const usePostFX =
+      this.postProcessing &&
+      this.postFXEnabled &&
+      !this.postFXFailed &&
+      (this.studioMode === 'architecture' || this.weaponMood === 'studio');
+
+    if (usePostFX) {
       try {
-        this.postProcessing.render();
+        this.postProcessing!.render();
       } catch {
         this.postFXFailed = true;
         this.renderer.render(this.scene, this.camera);
@@ -532,12 +1179,17 @@ export class WebGPUStudioViewport {
       this.renderer.render(this.scene, this.camera);
     }
 
+    if (this.studioMode === 'weapons' && this.weaponShowSockets && now - this.lastSocketProjectionMs > 40) {
+      this.lastSocketProjectionMs = now;
+      this.emitProjectedSockets();
+    }
+
     if (
       !this.loadState.warmedUp &&
       this.loadState.gpuReady &&
       this.loadState.texturesLoaded >= this.loadState.texturesTotal &&
       this.loadState.hdrisLoaded >= this.loadState.hdrisTotal &&
-      this.contentRoot.children.length > 0
+      (this.contentRoot.children.length > 0 || this.currentWeaponBuild !== null)
     ) {
       this.warmupFramesRemaining--;
       if (this.warmupFramesRemaining <= 0) {
@@ -559,6 +1211,19 @@ export class WebGPUStudioViewport {
         if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
       });
     }
+    const oldWeapon = this.weaponAnchor.getObjectByName('WeaponRoot');
+    if (oldWeapon) {
+      this.weaponAnchor.remove(oldWeapon);
+      oldWeapon.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+      });
+    }
+    this.clearOverlayDisposing(this.weaponSocketOverlayGroup);
+    this.clearOverlayDisposing(this.weaponCollisionOverlayGroup);
+    this.clearOverlayDisposing(this.weaponGridGroup);
+    this.weaponOriginAxes.dispose();
+    this.weaponMaterials.dispose();
+
     for (const tex of this.hdriCache.values()) tex.dispose();
     this.hdriCache.clear();
     this.driver.dispose();

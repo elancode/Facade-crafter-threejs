@@ -4,12 +4,14 @@ interface SplitPaneProps {
   left: React.ReactNode;
   right: React.ReactNode;
   initialRatio?: number;
+  fixedLeftWidth?: number;
 }
 
 export const SplitPane: React.FC<SplitPaneProps> = ({
   left,
   right,
   initialRatio = 0.5,
+  fixedLeftWidth,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [ratio, setRatio] = useState(initialRatio);
@@ -37,23 +39,30 @@ export const SplitPane: React.FC<SplitPaneProps> = ({
     };
   }, [dragging, onPointerMove, onPointerUp]);
 
+  const isFixed = typeof fixedLeftWidth === 'number';
+
   return (
     <div ref={containerRef} className="split-container">
-      <div className="split-pane" style={{ width: `${ratio * 100}%` }}>
+      <div
+        className="split-pane"
+        style={isFixed ? { width: `${fixedLeftWidth}px`, flexShrink: 0 } : { width: `${ratio * 100}%` }}
+      >
         {left}
       </div>
 
-      <div
-        className={`split-divider ${dragging ? 'dragging' : ''}`}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDoubleClick={() => setRatio(0.5)}
-        title="Drag to resize split view · Double-click to reset 50/50"
-      >
-        <div className="split-divider-grip" />
-      </div>
+      {!isFixed && (
+        <div
+          className={`split-divider ${dragging ? 'dragging' : ''}`}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDoubleClick={() => setRatio(0.5)}
+          title="Drag to resize split view · Double-click to reset 50/50"
+        >
+          <div className="split-divider-grip" />
+        </div>
+      )}
 
       <div className="split-pane" style={{ flex: 1 }}>
         {right}

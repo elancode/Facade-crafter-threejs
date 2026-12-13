@@ -45,6 +45,7 @@ export class MassingViewport {
   private resizeObserver: ResizeObserver;
   private initialized = false;
   private disposed = false;
+  private paused = false;
 
   private massingGroup = new THREE.Group();
   private overlayGroup = new THREE.Group();
@@ -825,16 +826,24 @@ export class MassingViewport {
     el.addEventListener('pointerup', this.onPointerUp);
   }
 
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!paused && this.initialized) {
+      this.handleResize();
+    }
+  }
+
   private handleResize(): void {
-    const w = Math.max(1, this.container.clientWidth);
-    const h = Math.max(1, this.container.clientHeight);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w < 2 || h < 2) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   }
 
   private renderFrame = (): void => {
-    if (this.disposed || !this.initialized) return;
+    if (this.disposed || !this.initialized || this.paused) return;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   };

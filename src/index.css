@@ -1536,13 +1536,18 @@ body,
 /* ==========================================================================
    Weapon 3D Viewport & Projected Socket Callouts
    ========================================================================== */
+.dark-weapon-pane,
+.dark-weapon-pane .canvas-host {
+  background: #1a2330;
+}
+
 .weapon-viewport-pane {
   position: relative;
   flex: 1;
   min-width: 0;
   height: 100%;
   overflow: hidden;
-  background: #e9eef4;
+  background: #ffffff;
 }
 
 .weapon-viewport-pane.dark-theme {
