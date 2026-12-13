@@ -2048,6 +2048,9 @@ function tokyoOpening(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,a:numb
   const c=(a+z)/2;
   f.addBox(b,'iron',c-.023,lo,-.10,c+.023,hi,.012);
   if(door){
+    for(const x of [c-.083,c+.083]){
+      for(const y of [lo+.91,lo+1.14])f.addBox(b,'steel',x-.012,y,-.06,x+.012,y+.022,.018);
+    }
     f.addBox(b,'steel',c-.10,lo+.90,.018,c-.065,lo+1.17,.065);
     f.addBox(b,'steel',c+.065,lo+.90,.018,c+.10,lo+1.17,.065);
   }
@@ -2094,10 +2097,14 @@ function buildTokyoUpper(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,y0:
     for(let y=y0+.45;y<y1;y+=1.8)f.addBox(b,'iron',w-.28,y,.018,w-.20,y+.045,.12);
   }
 }
+// Both the facade and the interior must agree on the customer circulation aisle.
+function tokyoDoorLeft(seed:number,width:number){
+  return seeded(seed+Math.round(width*97))()>.5;
+}
 function buildTokyoRestaurantFront(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,lo:number,hi:number,spec:BuildingSpec,primary:boolean,entrances:EntranceSpot[]):number {
   const w=f.width,h=hi-lo,ramen=spec.business==='Ramen shop',sushi=spec.business==='Sushi bar';
   const r=seeded(spec.seed+Math.round(w*97));
-  const cladding:ShopMatKey=sushi?'accentWood':ramen?'iron':'counterWood';
+  const cladding:ShopMatKey=sushi?'upperWall':ramen?'iron':'counterWood';
   if(!primary||w<2.1||h<2.7){
     // Side and rear service walls are not copies of the main storefront.
     if(w>2.5&&h>=2.7){
@@ -2115,13 +2122,13 @@ function buildTokyoRestaurantFront(b:MaterialGeometryBatcher<ShopMatKey>,f:Facad
     }else f.addBox(b,'upperWall',0,lo,-.23,w,hi,0,1.5);
     return w>2.5&&h>=2.7?1:0;
   }
-  const head=Math.min(lo+2.32,hi-.85),doorW=Math.min(1.65,w*.40);
-  const leftDoor=r()>.5;
+  const head=Math.min(lo+2.32,hi-.85),doorW=Math.min((sushi?1.35:1.58)+r()*.22,w*.40);
+  const leftDoor=tokyoDoorLeft(spec.seed,w);
   const door0=leftDoor?Math.min(.38,w*.08):w-doorW-Math.min(.38,w*.08);
   const door1=door0+doorW;
   const a=leftDoor?door1+.35:.38,z=leftDoor?w-.38:door0-.35;
   const hasWindow=z-a>.65;
-  const sill=lo+(sushi?1.00:.88);
+  const sill=lo+(sushi?1.35:ramen?.90:1.04);
   const windowHead=head-.10;
   const wall=(a:number,z:number,y0:number,y1:number)=>{if(z>a+.001&&y1>y0+.001)f.addBox(b,cladding,a,y0,-.20,z,y1,.025,1.45)};
   wall(0,w,head,hi);
@@ -2130,7 +2137,7 @@ function buildTokyoRestaurantFront(b:MaterialGeometryBatcher<ShopMatKey>,f:Facad
   for(const op of openings){wall(prev,op.a,lo,head);wall(op.a,op.z,lo,op.lo);wall(op.a,op.z,op.hi,head);prev=op.z;}
   wall(prev,w,lo,head);
   // Narrow aluminum sliding entry and an opaque lower wall, unlike a boutique showcase.
-  tokyoOpening(b,f,door0,door1,lo+.035,head,'vitrineGlass',true);
+  tokyoOpening(b,f,door0,door1,lo+.035,head,'vitrineGlass',!sushi);
   f.addBox(b,'sidewalk',door0,lo,-.25,door1,lo+.038,.21);
   if(hasWindow){
     tokyoOpening(b,f,a,z,sill,windowHead);
@@ -2140,35 +2147,103 @@ function buildTokyoRestaurantFront(b:MaterialGeometryBatcher<ShopMatKey>,f:Facad
       for(let i=0;i<=slats;i++){const s=a+(z-a)*i/slats;f.addBox(b,'accentWood',s-.021,sill,.015,s+.021,windowHead,.07);}
     }
   }
-  // Small, flat Japanese sign and a shallow metal rain hood. No striped café awnings.
-  const signY=head+.18,signTop=Math.min(hi-.16,signY+.64),signW=Math.min(w-.28,ramen?4.3:sushi?3.0:3.6),sc=w/2;
-  f.addBox(b,'iron',sc-signW/2-.035,signY-.035,.028,sc+signW/2+.035,signTop+.035,.085);
-  f.addQuad(b,'fasciaSign',sc-signW/2,signY,sc+signW/2,signTop,.092);
-  f.addBox(b,'iron',.08,head+.03,.025,w-.08,head+.115,.56);
-  f.addBox(b,'steel',.12,head+.115,.05,w-.12,head+.145,.53);
-  f.addBox(b,'warmGlow',.22,head+.015,.35,w-.22,head+.035,.40);
-  // Split fabric noren over the entrance; actual business text supplied by the texture.
-  const rodY=head-.08,panels=3;
-  f.addBox(b,'iron',door0-.06,rodY-.015,.20,door1+.06,rodY+.015,.235);
-  for(let i=0;i<panels;i++){
-    const l=door0+doorW*i/panels+.016,rr=door0+doorW*(i+1)/panels-.016;
-    const bot=rodY-(sushi?.62:.48);
-    b.addQuadUV('noren',f.pt(l,bot,.23),f.pt(rr,bot,.23),f.pt(rr,rodY,.23),f.pt(l,rodY,.23),[i/panels,0],[(i+1)/panels,0],[(i+1)/panels,1],[i/panels,1]);
+  // A plaster lintel over sushi, board siding over the pub, a tiled dado at the noodle shop.
+  const timber:ShopMatKey=sushi?'accentWood':'counterWood';
+  const eave=sushi?.82:ramen?.56:.74;
+  const box=(key:ShopMatKey,x:number,y:number,d:number,x2:number,y2:number,d2:number)=>
+    f.addBox(b,key,x,y,d,x2,y2,d2);
+  if(sushi){
+    // Two sliding lattice leaves with a solid kick panel and a narrow central grip.
+    for(let i=0;i<2;i++){
+      const l=door0+i*doorW/2, right=l+doorW/2;
+      box(timber,l+.01,lo+.05,.036,right-.01,lo+.38,.078);
+      for(const y of [lo+.38,lo+.87,lo+1.24,head-.07]){
+        box(timber,l+.01,y,.036,right-.01,y+.045,.082);
+      }
+      for(let j=0;j<=6;j++){
+        const x=l+.028+(doorW/2-.056)*j/6;
+        box(timber,x-.016,lo+.38,.082,x+.016,head-.025,.114);
+      }
+    }
   }
-  // Small menu panel and vertically stacked paper lanterns.
+  if(!sushi){
+    const count=Math.ceil(w/(ramen?.24:.15));
+    for(let i=1;i<count;i++){
+      const x=w*i/count;
+      box(ramen?'iron':timber,x-.012,head+.16,.025,x+.012,hi-.015,.05);
+    }
+  }
+  for(const x of [0,door0-.105,door1,w-.105]){
+    box(timber,x,lo,.025,x+.105,head+.03,.13);
+  }
   if(hasWindow){
-    const menuA=leftDoor?z-.37:a,menuB=menuA+.34;
-    f.addBox(b,'iron',menuA-.02,lo+1.0,.04,menuB+.02,lo+1.70,.092);
-    f.addQuad(b,'jpMenu',menuA,lo+1.03,menuB,lo+1.67,.10);
+    box(timber,a-.04,lo+.06,.025,z+.04,lo+.13,.09);
+    if(ramen){
+      const count=Math.ceil((z-a)/.32);
+      for(let i=0;i<count;i++)for(let j=0;j<4;j++){
+        const x=a+i*(z-a)/count;
+        box('porcelain',x,lo+.14+j*.17,.025,x+(z-a)/count-.009,lo+.302+j*.17,.047);
+      }
+    }else{
+      const count=Math.ceil((z-a)/.115);
+      for(let i=0;i<=count;i++){
+        const x=a+i*(z-a)/count;
+        box(timber,x-.022,lo+.13,.025,x+.022,sill-.05,.068);
+      }
+    }
   }
-  const lampS=leftDoor?Math.min(w-.2,door1+.14):Math.max(.2,door0-.14);
-  if(ramen||!sushi){
-    const pt=f.pt(lampS,head-.36,.50);
-    b.addCylinder('iron',pt[0],pt[1]+.23,pt[1]+.40,pt[2],.022,.022,8);
-    b.addCylinder('flowerRed',pt[0],pt[1]-.23,pt[1]+.23,pt[2],.155,.155,18);
-    for(let y=pt[1]-.20;y<pt[1]+.22;y+=.065)b.addCylinder('iron',pt[0],y,y+.009,pt[2],.157,.157,18);
-    b.addCylinder('iron',pt[0],pt[1]-.26,pt[1]-.23,pt[2],.112,.14,14);
-    b.addCylinder('iron',pt[0],pt[1]+.23,pt[1]+.26,pt[2],.14,.112,14);
+  // Shallow metal drip edge and exposed rafter tails below deeper timber eaves.
+  box(ramen?'iron':timber,0,head+.03,.025,w,head+.12,eave);
+  box('iron',0,head+.12,0,w,head+.155,eave+.03);
+  if(!ramen)for(let x=.15;x<w-.07;x+=.42)box(timber,x,head-.045,.13,x+.062,head+.03,eave-.04);
+  const sc=w/2, half=Math.min(w/2-.15,ramen?2.15:sushi?.85:1.45);
+  const signY=head+.23,signTop=Math.min(hi-.11,signY+(sushi?.42:.77));
+  if(spec.signage!==false && signTop>signY+.12){
+    box(timber,sc-half-.03,signY-.03,.025,sc+half+.03,signTop+.03,.11);
+    f.addQuad(b,'fasciaSign',sc-half,signY,sc+half,signTop,.111,true);
+  }
+  const rodY=head-.105, panels=ramen?4:3;
+  for(const x of [door0,door1])box('iron',x-.018,rodY-.02,.03,x+.018,head+.03,.246);
+  box('iron',door0-.06,rodY-.015,.20,door1+.06,rodY+.015,.235);
+  // Ripple each fabric drop while keeping the weave continuous across the folds.
+  for(let i=0;i<panels;i++){
+    const bot=rodY-(sushi?.86:ramen?.52:.63)+r()*.035;
+    const point=(k:number,top:boolean)=>{
+      const x=door0+doorW*i/panels+.009+(doorW/panels-.018)*k/8;
+      return f.pt(x,top?rodY:bot,.236+(top?.005:.022)*Math.sin(k*1.57));
+    };
+    for(let k=0;k<8;k++){
+      const u=(i+k/8)/panels,v=u+1/(8*panels);
+      b.addQuadUV('noren',point(k,false),point(k+1,false),point(k+1,true),point(k,true),[u,0],[v,0],[v,1],[u,1]);
+    }
+  }
+  if(hasWindow && !sushi && spec.signage!==false){
+    const x=leftDoor?z-.37:a;
+    box('iron',x-.02,lo+1,.035,x+.36,lo+1.7,.105);
+    f.addQuad(b,'jpMenu',x,lo+1.03,x+.34,lo+1.67,.106,true);
+  }
+  if(sushi){
+    // A low stone threshold and a single framed paper light.
+    const x=leftDoor?door1+.16:door0-.16;
+    box('curb',door0-.04,lo, .21,door1+.04,lo+.038,.61);
+    box(timber,x-.093,lo+1.12,.025,x+.093,lo+1.72,.175);
+    box('warmGlow',x-.071,lo+1.16,.175,x+.071,lo+1.68,.18);
+    for(let j=1;j<4;j++)box(timber,x-.075,lo+1.15+j*.13,.18,x+.075,lo+1.16+j*.13,.19);
+  }else{
+    const n=ramen||!hasWindow?1:Math.max(2,Math.floor((z-a)/(.48+r()*.17)));
+    for(let i=0;i<n;i++){
+      const s=n===1?(leftDoor?door1+.17:door0-.17):a+(i+.5)*(z-a)/n;
+      const [x,y,d]=f.pt(s,head-(ramen?.43:.37),eave-.15);
+      const radius=ramen?.18:.146;
+      const ring=(key:ShopMatKey,l:number,t:number,r0:number,r1=r0)=>b.addCylinder(key,x,y+l,y+t,d,r0,r1,14);
+      ring('iron',.23,head+.03-y,.012);
+      const paper:ShopMatKey=!ramen&&i%3===1?'porcelain':'flowerRed';
+      ring(paper,-.15,.15,radius);
+      ring(paper,-.215,-.15,radius*.7,radius);
+      ring(paper,.15,.215,radius,radius*.7);
+      for(let j=-3;j<=3;j++)ring('iron',j*.046,j*.046+.006,radius+.002);
+      for(const h of [-.245,.215])ring('iron',h,h+.03,radius*.72);
+    }
   }
   const ent=f.pt((door0+door1)/2,lo,0);
   entrances.push({x:ent[0],z:ent[2],ox:f.ox,oz:f.oz,rx:f.rx,rz:f.rz});
@@ -2213,11 +2288,31 @@ function buildBusinessInterior(b:MaterialGeometryBatcher<ShopMatKey>,box:Massing
   const retail=isRetail(spec.business),r=seeded(spec.seed),shelfDepth=.36;
   if(spec.business==='Ramen shop' || spec.business==='Sushi bar' || spec.business==='Izakaya'){
     const ramen=spec.business==='Ramen shop', sushi=spec.business==='Sushi bar';
-    const a=x0+.36,end=x1-.36,z=z0+Math.min(2.0,d*.43);
+    const a=x0+.36,end=x1-.36,z=Math.max(z0+Math.min(2.0,d*.43),z1-2.25);
     b.addBox('counterWood',a,.06,z-.32,end,.98,z+.32);
     b.addBox('counterTop',a-.04,.98,z-.38,end+.04,1.06,z+.38);
+    // Suspended task lighting and a low pass shelf behind the seats.
+    const lamps=Math.max(1,Math.floor((end-a)/1.15));
+    for(let i=0;i<lamps;i++){
+      const x=a+(end-a)*(i+.5)/lamps;
+      b.addCylinder('iron',x,2.07,cy,z,.012,.012,6);
+      b.addCylinder(sushi?'accentWood':'iron',x,1.94,2.07,z,.17,.055,12);
+      b.addCylinder('warmGlow',x,1.915,1.94,z,.135,.135,12);
+    }
+    b.addBox('counterWood',a,1.06,z-.36,end,1.30,z-.28);
+    b.addBox('accentWood',a,1.30,z-.39,end,1.34,z-.23);
+    if(!ramen&&!sushi){
+      for(let i=0;i<Math.min(18,Math.floor((end-a)/.18));i++){
+        const x=a+.09+.18*i;
+        const h=1.52+r()*.12;
+        const glass=i%2?'bottleGreen':'bottleAmber';
+        b.addCylinder(glass,x,1.34,h,z-.31,.056,.047,8);
+        b.addCylinder(glass,x,h,h+.095,z-.31,.024,.022,8);
+        b.addCylinder('porcelain',x,1.38,1.47,z-.31,.057,.056,8);
+      }
+    }
     // A real service aisle, stainless preparation line and overhead extractor.
-    const kitchenZ=z0+.30;
+    const kitchenZ=Math.max(z0+.30,z-1.68);
     b.addBox('steel',a,.06,kitchenZ-.18,end,.88,kitchenZ+.25);
     b.addBox('steel',a,.88,kitchenZ-.22,end,.96,kitchenZ+.29);
     if(ramen){
@@ -2235,16 +2330,16 @@ function buildBusinessInterior(b:MaterialGeometryBatcher<ShopMatKey>,box:Massing
       b.addCylinder(ramen?'pastryGold':'porcelain',x,1.145,1.16,z+.15,.11,.11,12);
       if(sushi)b.addBox('flowerRed',x-.055,1.16,z+.11,x+.055,1.20,z+.18);
       if(ramen){
-        b.addBox('accentWood',x-.075,1.167,z+.12,x+.12,1.179,z+.132);
-        b.addBox('accentWood',x-.075,1.167,z+.15,x+.12,1.179,z+.162);
+        b.addBox('accentWood',x-.075,1.16,z+.12,x+.12,1.179,z+.132);
+        b.addBox('accentWood',x-.075,1.16,z+.15,x+.12,1.179,z+.162);
       }
       b.addCylinder('iron',x,.06,.085,z+.82,.19,.19,12);
       b.addCylinder('iron',x,.085,.62,z+.82,.036,.036,12);
       b.addCylinder(ramen?'flowerRed':'chairAccent',x,.62,.71,z+.82,.19,.19,16);
     }
     // Ticket vending machine, with a screen, price-button matrix, and collection slot.
-    if(ramen&&w>2.8&&d>3.3){
-      const x=x0+.34,zz=z1-.84;
+    if(ramen&&w>2.8&&d>4.5){
+      const x=tokyoDoorLeft(spec.seed,w+.64)?x1-.34:x0+.34,zz=z1-.46;
       b.addBox('porcelain',x-.26,.06,zz-.24,x+.26,1.58,zz+.24);
       b.addBox('iron',x-.20,1.13,zz+.241,x+.20,1.43,zz+.264);
       b.addBox('warmGlow',x-.16,1.18,zz+.265,x+.16,1.38,zz+.271);

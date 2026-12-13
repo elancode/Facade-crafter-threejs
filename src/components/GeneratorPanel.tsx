@@ -25,6 +25,7 @@ export function GeneratorPanel({style,onStyle,onGenerate,onExport,active}:Props)
     <button style={{...input,cursor:'pointer'}} onClick={()=>apply(randomSpec(spec,nextSeed()))}>Randomize size</button>
     <button style={{...input,cursor:'pointer'}} onClick={onExport}>Export JSON</button>
     <div style={{display:'flex',gap:5,alignItems:'center',borderLeft:'1px solid #d5dce4',paddingLeft:10}}>
+      {style==='style-c' && <label style={label}>Restaurant signs<input type="checkbox" checked={spec.signage!==false} onChange={e=>apply({...spec,signage:e.target.checked})}/></label>}
       <span style={{fontSize:10,color:'#56616d',fontWeight:600}}>Tokyo quick starts</span>
       {(['Ramen shop','Sushi bar','Izakaya'] as const).map(b=><button key={b} style={{...input,cursor:'pointer'}} onClick={()=>{onStyle('style-c');apply({...spec,type:'Mixed-use',business:b,floors:b==='Ramen shop'?2:3,width:b==='Ramen shop'?5.5:6,depth:8.5,roof:'Regional',weathering:b==='Sushi bar'?10:40});}}>{b}</button>)}
     </div>

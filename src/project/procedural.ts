@@ -14,6 +14,7 @@ export interface BuildingSpec {
   depth: number;
   roof: RoofType;
   weathering: number;
+  signage?: boolean;
 }
 export const DEFAULT_SPEC: BuildingSpec = {type:'Mixed-use', business:'Coffee shop',seed:48291,floors:3,width:8,depth:9,roof:'Regional',weathering:25};
 export const isSingleStory = (t:BuildingType) => ['Single-story shop','Warehouse','Market hall'].includes(t);

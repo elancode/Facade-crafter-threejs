@@ -1478,10 +1478,14 @@ export class ShopfrontMaterials {
     if(spec && style==='style-c' && ['Ramen shop','Sushi bar','Izakaya'].includes(spec.business)){
       const {label}=signIdentity(spec,style),ramen=spec.business==='Ramen shop',sushi=spec.business==='Sushi bar';
       // Three panels share one continuous Japanese word, with no coffee branding.
-      nctx.fillStyle=ramen?'#eee5d1':sushi?'#34455d':'#833c2c';nctx.fillRect(0,0,nc.width,nc.height);
-      nctx.fillStyle=ramen?'#272522':'#f7eedd';nctx.textAlign='center';nctx.textBaseline='middle';
-      nctx.font='bold 55px sans-serif';nctx.fillText(label,nc.width/2,nc.height*.49,nc.width*.90);
-      nctx.strokeStyle=ramen?'#8f3027':'#e4d4ad';nctx.lineWidth=4;nctx.beginPath();nctx.moveTo(10,nc.height*.80);nctx.lineTo(nc.width-10,nc.height*.80);nctx.stroke();
+      nctx.fillStyle=ramen?'#ac271a':sushi?'#34455d':'#833c2c';nctx.fillRect(0,0,nc.width,nc.height);
+      nctx.fillStyle='#f7eedd';nctx.textAlign='center';nctx.textBaseline='middle';
+      if(spec.signage!==false){
+        const glyphs=Array.from(label);
+        nctx.font='bold 152px serif';
+        glyphs.forEach((glyph,i)=>nctx.fillText(glyph,nc.width*(i+.5)/glyphs.length,nc.height*.49,nc.width*.78/glyphs.length));
+      }
+      nctx.strokeStyle='#e4d4ad';nctx.lineWidth=4;nctx.beginPath();nctx.moveTo(10,nc.height*.80);nctx.lineTo(nc.width-10,nc.height*.80);nctx.stroke();
       mctx.fillStyle='#e9dfc7';mctx.fillRect(0,0,mc.width,mc.height);
       mctx.fillStyle='#252522';mctx.textAlign='center';mctx.textBaseline='middle';mctx.font='bold 35px sans-serif';mctx.fillText(label,mc.width/2,45,mc.width*.92);
       const rows=ramen?['醤油ラーメン','味噌ラーメン','塩ラーメン','餃子']:sushi?['にぎり','まぐろ','おまかせ','味噌汁']:['焼き鳥','枝豆','唐揚げ','お酒'];
