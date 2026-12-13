@@ -2035,7 +2035,7 @@ function buildSoffitPatch(
  * Generates the complete, 100% dynamic Facade Crafter PBR scene from any MassingState.
  */
 // Independent Tokyo restaurant grammar. No European boutique storefront components.
-function isTokyoRestaurant(style:StyleKey,spec?:BuildingSpec):spec is BuildingSpec {
+function isTokyoRestaurant(style:StyleKey,spec?:BuildingSpec):boolean {
   return style==='style-c' && !!spec && ['Ramen shop','Sushi bar','Izakaya'].includes(spec.business);
 }
 function tokyoOpening(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,a:number,z:number,lo:number,hi:number,glass:ShopMatKey='vitrineGlass',door=false):void {
@@ -2275,7 +2275,6 @@ function buildBusinessInterior(b:MaterialGeometryBatcher<ShopMatKey>,box:Massing
     b.addBox('counterTop',a-.04,.98,z-.4,end+.04,1.06,z+.4);
     for(let x=a+.3;x<end-.12;x+=.65){
       b.addCylinder('porcelain',x,1.06,1.15,z,.105,.16,12);
-      if(spec.business==='Sushi bar')b.addBox('flowerRed',x-.06,1.15,z-.035,x+.06,1.20,z+.035);
       b.addCylinder('iron',x,.06,.58,z+.84,.045,.045,10);
       b.addCylinder('chairAccent',x,.58,.67,z+.84,.18,.18,12);
     }
