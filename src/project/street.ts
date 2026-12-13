@@ -30,8 +30,11 @@ import {
   addBistroTableSet,
   addChalkboardEasel,
   addFireHydrant,
+  addParkedBicycle,
   addParkedScooter,
   addPottedLaurel,
+  addSidewalkBollard,
+  addTrashBin,
   addTreePitGrate,
   addUtilityCabinet,
   addVintageStreetlamp,
@@ -961,18 +964,38 @@ export function generateStreetScene(
     }
   }
 
-  // Stop bars before each crosswalk + dashed roadway centerline
+  // Stop bars before each crosswalk + regional dashed roadway centerline
   const roadMidZ = (roadMinZ + roadMaxZ) * 0.5;
   const dashStart = swMinX + 0.8;
   const dashEnd = swMaxX - 0.8;
+  const centerLineMat: ShopMatKey =
+    style === 'style-b' || style === 'style-d' || style === 'style-e' || style === 'style-g' ? 'pastryGold' : 'crosswalk';
   for (let x = dashStart; x + 2.2 <= dashEnd; x += 4.4) {
-    streetBatcher.addBox('crosswalk', x, cwY0, roadMidZ - 0.075, x + 2.2, cwY1, roadMidZ + 0.075, 1.0);
+    streetBatcher.addBox(centerLineMat, x, cwY0, roadMidZ - 0.075, x + 2.2, cwY1, roadMidZ + 0.075, 1.0);
+  }
+  // White stop bars on right-hand approach lanes before each crosswalk
+  streetBatcher.addBox('crosswalk', swMinX - 0.25, cwY0, roadMidZ + 0.25, swMinX + 0.15, cwY1, roadMaxZ - 0.35, 1.0);
+  streetBatcher.addBox('crosswalk', swMaxX - 0.15, cwY0, roadMinZ + 0.35, swMaxX + 0.25, cwY1, roadMidZ - 0.25, 1.0);
+
+  // Cast-iron roadway manhole covers & slotted gutter storm drain grates along both curbs
+  for (let mx = swMinX + 5.5; mx <= swMaxX - 5.5; mx += 13.5) {
+    const mz = roadMidZ + (Math.round(mx) % 2 === 0 ? -1.45 : 1.45);
+    streetBatcher.addCylinder('iron', mx, cwY0, cwY1 + 0.004, mz, 0.36, 0.36, 14);
+    streetBatcher.addCylinder('steel', mx, cwY1, cwY1 + 0.006, mz, 0.31, 0.31, 14);
+  }
+  for (let gx = swMinX + 3.2; gx <= swMaxX - 3.2; gx += 12.0) {
+    for (const gz of [roadMinZ + 0.28, roadMaxZ - 0.28]) {
+      streetBatcher.addBox('iron', gx - 0.34, cwY0, gz - 0.18, gx + 0.34, cwY1 + 0.004, gz + 0.18, 0.5);
+      for (let sl = -2; sl <= 2; sl++) {
+        streetBatcher.addBox('steel', gx + sl * 0.12 - 0.02, cwY1 + 0.002, gz - 0.14, gx + sl * 0.12 + 0.02, cwY1 + 0.007, gz + 0.14, 0.3);
+      }
+    }
   }
 
   // === UNIFIED STREET FURNITURE: LAMPS, TREES, BISTRO TERRACES & PLANTERS ===
   const placed: PlacedCircle[] = [];
   const foliagePalette: FoliagePaletteKind =
-    style === 'style-a' || style === 'style-e'
+    style === 'style-a' || style === 'style-e' || style === 'style-h'
       ? 'olive'
       : style === 'style-b' || style === 'style-d' || style === 'style-f'
         ? 'emerald'
@@ -1011,12 +1034,14 @@ export function generateStreetScene(
 
     const northLampZ = roadMinZ - 0.62;
     const southLampZ = roadMaxZ + 0.62;
+    const northLampXs: number[] = [];
 
     for (let i = 0; i < lampCount; i++) {
       const lx = swMinX + 1.2 + i * lampSpacing;
       if (canPlace(lx, northLampZ, 0.34, 0.85)) {
         const addLight = lampLightsRemaining > 0 && (lampCount <= 4 || i % 2 === 0 || i === lampCount - 1);
         addVintageStreetlamp(streetBatcher, lx, -0.004, northLampZ, style, dynamicLights, addLight);
+        northLampXs.push(lx);
         if (addLight) lampLightsRemaining--;
         reserve(lx, northLampZ, 0.56);
       }
@@ -1032,43 +1057,90 @@ export function generateStreetScene(
       }
     }
 
-    // Boulevard trees in flush iron tree-pit grates (staggered between lamps, clear of buildings)
+    // Subtle catenary overhead utility/street wires between north curb poles (Tokyo, China, Mumbai, Italy)
+    if (
+      (style === 'style-c' || style === 'style-f' || style === 'style-g' || style === 'style-h') &&
+      northLampXs.length >= 2
+    ) {
+      const wireY = style === 'style-g' ? 4.25 : 3.25;
+      for (let i = 0; i < northLampXs.length - 1; i++) {
+        const xA = northLampXs[i];
+        const xB = northLampXs[i + 1];
+        const span = xB - xA;
+        const sag = Math.min(0.45, span * 0.032);
+        const pts: [number, number, number][] = [];
+        for (let s = 0; s <= 5; s++) {
+          const t = s / 5;
+          pts.push([xA + span * t, wireY - 4 * t * (1 - t) * sag, northLampZ]);
+        }
+        streetBatcher.addTube('iron', pts, 0.008, 8, 4);
+      }
+    }
+
+    // Boulevard trees in flush iron tree-pit grates (fuller varied silhouettes, staggered between lamps)
     const treeStep = 14.5;
     const northTreeZ = roadMinZ - 0.92;
     const southTreeZ = roadMaxZ + 0.92;
     let treeSeed = 709 + (street.seed % 997);
+    let treeIdx = 0;
     for (let tx = swMinX + 4.2; tx <= swMaxX - 4.2; tx += treeStep) {
+      const tScale = 0.94 + (treeIdx % 3) * 0.09;
+      treeIdx++;
       if (canPlace(tx, northTreeZ, 0.68, 1.65)) {
         addTreePitGrate(streetBatcher, tx, -0.004, northTreeZ);
-        streetFoliage.addArchitecturalTree(tx, 0.04, northTreeZ, 0.82, treeSeed++, foliagePalette);
+        streetFoliage.addArchitecturalTree(tx, 0.04, northTreeZ, tScale, treeSeed++, foliagePalette);
         reserve(tx, northTreeZ, 1.05);
       }
       if (bothSides) {
         const stx = tx + treeStep * 0.5;
         if (stx <= swMaxX - 3.5 && canPlace(stx, southTreeZ, 0.68, 1.65)) {
           addTreePitGrate(streetBatcher, stx, -0.004, southTreeZ);
-          streetFoliage.addArchitecturalTree(stx, 0.04, southTreeZ, 0.82, treeSeed++, foliagePalette);
+          streetFoliage.addArchitecturalTree(stx, 0.04, southTreeZ, tScale * 0.96, treeSeed++, foliagePalette);
           reserve(stx, southTreeZ, 1.05);
         }
       }
     }
 
-    // Lived-in urban street props: fire hydrants, utility cabinets & parked e-scooters
+    // Lived-in urban street props across all regions: bollards, trash bins, hydrants, cabinets, bicycles & scooters
     if (studioOptions.residentsDensity > 0.15) {
+      // Corner pedestrian bollards flanking crosswalk ends
+      for (const bx of [swMinX + 0.55, swMaxX - 0.55]) {
+        if (canPlace(bx, roadMinZ - 0.36, 0.18, 0.65)) {
+          addSidewalkBollard(streetBatcher, bx, -0.004, roadMinZ - 0.36);
+          reserve(bx, roadMinZ - 0.36, 0.28);
+        }
+        if (canPlace(bx, roadMaxZ + 0.36, 0.18, 0.65)) {
+          addSidewalkBollard(streetBatcher, bx, -0.004, roadMaxZ + 0.36);
+          reserve(bx, roadMaxZ + 0.36, 0.28);
+        }
+      }
+
+      // Regional municipal trash / recycling bins spaced along the sidewalk
+      for (let tbx = swMinX + 2.4; tbx <= swMaxX - 2.4; tbx += 15.0) {
+        if (canPlace(tbx, northLampZ - 0.10, 0.36, 0.85)) {
+          addTrashBin(streetBatcher, tbx, -0.004, northLampZ - 0.10, style);
+          reserve(tbx, northLampZ - 0.10, 0.48);
+        }
+      }
+
       if (canPlace(swMaxX - 2.2, northLampZ, 0.30, 0.85)) {
         addFireHydrant(streetBatcher, swMaxX - 2.2, -0.004, northLampZ);
         reserve(swMaxX - 2.2, northLampZ, 0.45);
       }
-      if ((style === 'style-g' || style === 'style-b' || style === 'style-c') && canPlace(swMinX + 3.2, northLampZ - 0.15, 0.5, 0.9)) {
+      if ((style === 'style-g' || style === 'style-b' || style === 'style-c' || style === 'style-d') && canPlace(swMinX + 3.2, northLampZ - 0.15, 0.5, 0.9)) {
         addUtilityCabinet(streetBatcher, swMinX + 3.2, -0.004, northLampZ - 0.15, 0);
         reserve(swMinX + 3.2, northLampZ - 0.15, 0.65);
       }
-      if (style === 'style-g' || style === 'style-f' || style === 'style-c') {
-        for (let sx = swMinX + 6.5; sx <= swMaxX - 5.5; sx += 11.5) {
-          if (canPlace(sx, northLampZ - 0.18, 0.52, 0.85)) {
+
+      // Parked bicycles & regional scooters along curbs
+      for (let sx = swMinX + 6.5; sx <= swMaxX - 5.5; sx += 11.5) {
+        if (canPlace(sx, northLampZ - 0.18, 0.52, 0.85)) {
+          if (style === 'style-g' || style === 'style-f' || (style === 'style-h' && Math.round(sx) % 2 === 0)) {
             addParkedScooter(streetBatcher, sx, -0.004, northLampZ - 0.18, 0.38, sx % 2 > 1 ? 'flowerRed' : 'mint');
-            reserve(sx, northLampZ - 0.18, 0.72);
+          } else {
+            addParkedBicycle(streetBatcher, sx, -0.004, northLampZ - 0.18, 1.48, sx % 2 > 1 ? 'flowerRed' : 'denim');
           }
+          reserve(sx, northLampZ - 0.18, 0.72);
         }
       }
     }

@@ -789,7 +789,8 @@ function addProjectingMidSign(
   yBot: number,
   signLen: number,
   signH: number,
-  matKey: 'projSignA' | 'projSignB'
+  matKey: 'projSignA' | 'projSignB',
+  tileIdx = 0
 ): void {
   const d0 = 0.24;
   const d1 = d0 + signLen;
@@ -809,7 +810,16 @@ function addProjectingMidSign(
   // Solid 3D dark-iron lightbox cabinet housing
   frame.addBeveledBox(b, 'iron', sPos - halfT, yBot, d0, sPos + halfT, yTop, d1, 0.015, 0.6);
 
-  // Double-sided illuminated graphic faces with exact [0..1] UVs
+  // 2x2 atlas quadrant UVs (inset 0.004 to prevent mipmap edge bleed)
+  const t = ((tileIdx % 4) + 4) % 4;
+  const col = t % 2;
+  const row = Math.floor(t / 2);
+  const u0 = col * 0.5 + 0.004;
+  const u1 = (col + 1) * 0.5 - 0.004;
+  const v1 = 1.0 - row * 0.5 - 0.004;
+  const v0 = 1.0 - (row + 1) * 0.5 + 0.004;
+
+  // Double-sided illuminated graphic faces with exact quadrant UVs
   const pad = 0.03;
   const sR = sPos + halfT + 0.006;
   const sL = sPos - halfT - 0.006;
@@ -819,10 +829,10 @@ function addProjectingMidSign(
     frame.pt(sR, yBot + pad, d0 + pad),
     frame.pt(sR, yTop - pad, d0 + pad),
     frame.pt(sR, yTop - pad, d1 - pad),
-    [0, 0],
-    [1, 0],
-    [1, 1],
-    [0, 1]
+    [u0, v0],
+    [u1, v0],
+    [u1, v1],
+    [u0, v1]
   );
   b.addQuadUV(
     matKey,
@@ -830,10 +840,10 @@ function addProjectingMidSign(
     frame.pt(sL, yBot + pad, d1 - pad),
     frame.pt(sL, yTop - pad, d1 - pad),
     frame.pt(sL, yTop - pad, d0 + pad),
-    [0, 0],
-    [1, 0],
-    [1, 1],
-    [0, 1]
+    [u0, v0],
+    [u1, v0],
+    [u1, v1],
+    [u0, v1]
   );
 }
 
@@ -946,6 +956,74 @@ export function addUtilityCabinet(
   geoP.dispose();
   geoB.dispose();
   geoC.dispose();
+}
+
+/** Regional municipal sidewalk trash / recycling bin. */
+export function addTrashBin(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  y0: number,
+  cz: number,
+  style: StyleKey
+): void {
+  if (style === 'style-g') {
+    // Dual-compartment blue/green Chinese urban recycling bin
+    b.addBeveledBox('denim', cx - 0.32, y0, cz - 0.16, cx - 0.02, y0 + 0.78, cz + 0.16, 0.012, 0.6);
+    b.addBeveledBox('shopfront', cx + 0.02, y0, cz - 0.16, cx + 0.32, y0 + 0.78, cz + 0.16, 0.012, 0.6);
+    b.addBox('steel', cx - 0.34, y0 + 0.78, cz - 0.18, cx + 0.34, y0 + 0.86, cz + 0.18, 0.5);
+    return;
+  }
+  const bodyMat: ShopMatKey = style === 'style-a' || style === 'style-h' ? 'shopfront' : style === 'style-b' || style === 'style-d' ? 'steel' : 'iron';
+  b.addCylinder(bodyMat, cx, y0 + 0.04, y0 + 0.78, cz, 0.21, 0.23, 12);
+  b.addCylinder('iron', cx, y0, y0 + 0.05, cz, 0.23, 0.23, 12);
+  b.addCylinder('iron', cx, y0 + 0.78, y0 + 0.92, cz, 0.24, 0.18, 12);
+  b.addCylinder('brass', cx, y0 + 0.76, y0 + 0.79, cz, 0.242, 0.242, 12);
+}
+
+/** Classic cast-iron pedestrian sidewalk bollard with brass collar ring. */
+export function addSidewalkBollard(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  y0: number,
+  cz: number
+): void {
+  b.addCylinder('iron', cx, y0, y0 + 0.12, cz, 0.095, 0.082, 10);
+  b.addCylinder('iron', cx, y0 + 0.12, y0 + 0.82, cz, 0.068, 0.058, 10);
+  b.addCylinder('brass', cx, y0 + 0.70, y0 + 0.75, cz, 0.064, 0.064, 10);
+  b.addSphere('iron', cx, y0 + 0.84, cz, 0.062, 10, 8);
+}
+
+/** Crisp urban parked bicycle leaning near curb / shopfront (works across all regions!). */
+export function addParkedBicycle(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  y0: number,
+  cz: number,
+  yaw: number,
+  frameMat: ShopMatKey = 'denim'
+): void {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const pt = (lx: number, ly: number, lz: number): [number, number, number] => [
+    cx + lx * c + lz * s,
+    y0 + ly,
+    cz - lx * s + lz * c,
+  ];
+  // Front & rear tires + silver hubs
+  for (const wz of [-0.52, 0.52]) {
+    b.addOrientedCylinder('iron', pt(-0.025, 0.32, wz), pt(0.025, 0.32, wz), 0.31, 0.31, 14);
+    b.addOrientedCylinder('steel', pt(-0.032, 0.32, wz), pt(0.032, 0.32, wz), 0.07, 0.07, 8);
+  }
+  // Diamond tubular frame
+  b.addOrientedCylinder(frameMat, pt(0, 0.32, -0.52), pt(0, 0.76, -0.14), 0.016, 0.016, 6);
+  b.addOrientedCylinder(frameMat, pt(0, 0.32, -0.52), pt(0, 0.34, -0.05), 0.015, 0.015, 6);
+  b.addOrientedCylinder(frameMat, pt(0, 0.34, -0.05), pt(0, 0.76, -0.14), 0.018, 0.018, 6);
+  b.addOrientedCylinder(frameMat, pt(0, 0.34, -0.05), pt(0, 0.74, 0.36), 0.018, 0.018, 6);
+  b.addOrientedCylinder(frameMat, pt(0, 0.76, -0.14), pt(0, 0.74, 0.36), 0.016, 0.016, 6);
+  // Fork + stem + handlebars + saddle
+  b.addOrientedCylinder('steel', pt(0, 0.32, 0.52), pt(0, 0.94, 0.33), 0.016, 0.016, 6);
+  b.addOrientedCylinder('iron', pt(-0.24, 0.94, 0.31), pt(0.24, 0.94, 0.31), 0.014, 0.014, 6);
+  b.addOrientedCylinder('iron', pt(0, 0.84, -0.22), pt(0, 0.84, -0.06), 0.038, 0.032, 6);
 }
 
 /** Flush wrought-iron tree-pit grate framing sidewalk street trees cleanly. */
@@ -1662,15 +1740,48 @@ function addHangingLaundryLine(
 ): void {
   const span = s1 - s0;
   if (span < 0.75) return;
-  frame.addBox(b, 'steel', s0, yLine - 0.01, dLine - 0.01, s1, yLine + 0.01, dLine + 0.01, 0.4);
-  const palette: ShopMatKey[] = ['flowerRed', 'denim', 'pastryGold', 'mint', 'porcelain', 'rose'];
-  const count = Math.min(4, Math.max(2, Math.floor(span / 0.42)));
+  const sag = Math.min(0.08, span * 0.045);
+  const wirePts: [number, number, number][] = [];
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4;
+    const s = s0 + span * t;
+    const drop = 4 * t * (1 - t) * sag;
+    wirePts.push(frame.pt(s, yLine - drop, dLine));
+  }
+  b.addTube('steel', wirePts, 0.006, 6, 4);
+
+  // Muted natural linen, cream, faded denim & warm neutral fabrics (no bright primary blocks!)
+  const palette: ShopMatKey[] = ['curtain', 'porcelain', 'denim', 'rattan', 'trim'];
+  const count = Math.min(3, Math.max(2, Math.floor(span / 0.56)));
   for (let k = 0; k < count; k++) {
-    const cx = s0 + 0.18 + ((span - 0.36) * (k + 0.5)) / count;
-    const cw = 0.22 + hash2(seedVal + k * 7, 13) * 0.12;
-    const ch = 0.34 + hash2(seedVal + k * 11, 29) * 0.24;
+    const t = (k + 0.5) / count;
+    const jitter = (hash2(seedVal + k * 5, 31) - 0.5) * 0.08;
+    const tf = Math.max(0.14, Math.min(0.86, t + jitter));
+    const cx = s0 + span * tf;
+    const localY = yLine - 4 * tf * (1 - tf) * sag;
+    const kind = hash2(seedVal + k * 13, 17);
     const mat = palette[Math.floor(hash2(seedVal + k * 19, 43) * palette.length)];
-    frame.addBox(b, mat, cx - cw * 0.5, yLine - ch, dLine - 0.018, cx + cw * 0.5, yLine - 0.01, dLine + 0.018, 0.6);
+    if (kind < 0.45) {
+      // Draped T-shirt / blouse with short sleeves
+      const bw = 0.24 + hash2(seedVal + k * 7, 13) * 0.07;
+      const bh = 0.36 + hash2(seedVal + k * 11, 29) * 0.10;
+      frame.addBox(b, mat, cx - bw * 0.5, localY - bh, dLine - 0.014, cx + bw * 0.5, localY - 0.01, dLine + 0.014, 0.6);
+      frame.addBox(b, mat, cx - bw * 0.82, localY - 0.14, dLine - 0.012, cx - bw * 0.48, localY - 0.02, dLine + 0.012, 0.5);
+      frame.addBox(b, mat, cx + bw * 0.48, localY - 0.14, dLine - 0.012, cx + bw * 0.82, localY - 0.02, dLine + 0.012, 0.5);
+    } else if (kind < 0.78) {
+      // Narrow folded bath towel
+      const tw = 0.18 + hash2(seedVal + k * 7, 13) * 0.06;
+      const th = 0.44 + hash2(seedVal + k * 11, 29) * 0.14;
+      frame.addBox(b, mat, cx - tw * 0.5, localY - th, dLine - 0.016, cx + tw * 0.5, localY - 0.01, dLine + 0.016, 0.6);
+    } else {
+      // Wide light linen sheet
+      const sw = 0.34 + hash2(seedVal + k * 7, 13) * 0.08;
+      const sh = 0.48 + hash2(seedVal + k * 11, 29) * 0.16;
+      frame.addBox(b, mat, cx - sw * 0.5, localY - sh, dLine - 0.012, cx + sw * 0.5, localY - 0.01, dLine + 0.012, 0.6);
+    }
+    // Tiny wooden clothespins at top corners
+    frame.addBox(b, 'accentWood', cx - 0.06, localY - 0.015, dLine - 0.016, cx - 0.04, localY + 0.022, dLine + 0.016, 0.3);
+    frame.addBox(b, 'accentWood', cx + 0.04, localY - 0.015, dLine - 0.016, cx + 0.06, localY + 0.022, dLine + 0.016, 0.3);
   }
 }
 
@@ -2274,38 +2385,41 @@ function buildUpperFacade(
     if (frame.dir === '+z' && usableW >= 3.0 && spec?.signage !== false) {
       const pierL = sMin + Math.max(0.24, marginL * 0.48);
       const pierR = sMax - Math.max(0.24, marginR * 0.48);
-      const signRoll = hash2((spec?.seed ?? 31) + lvlIdx * 29, Math.round(frame.plane * 17 + W * 11));
+      const signSeed = (spec?.seed ?? 31) + lvlIdx * 29 + Math.round(frame.plane * 17 + W * 11);
+      const signRoll = hash2(signSeed, 19);
+      const tileA = Math.floor(hash2(signSeed, 41) * 4);
+      const tileB = Math.floor(hash2(signSeed + 7, 53) * 4);
 
       if (style === 'style-g') {
         // Hong Kong / Chinese urban streetscape: layered projecting lightboxes jutting out from 2nd–4th floors!
         if (lvlIdx === 0) {
-          addProjectingMidSign(b, frame, pierL, sy0 + 0.45, 2.05, 0.86, 'projSignA');
+          addProjectingMidSign(b, frame, pierL, sy0 + 0.45, 2.05, 0.86, 'projSignA', tileA);
           if (usableW >= 5.0) {
-            addProjectingMidSign(b, frame, pierR, sy0 + 0.92, 1.38, 0.72, 'projSignB');
+            addProjectingMidSign(b, frame, pierR, sy0 + 0.92, 1.38, 0.72, 'projSignB', tileB);
           }
         } else if (lvlIdx === 1 && signRoll < 0.78) {
           const sPick = signRoll < 0.42 ? pierR : pierL;
-          addProjectingMidSign(b, frame, sPick, sy0 + 0.55, 1.72, 0.78, signRoll < 0.42 ? 'projSignA' : 'projSignB');
+          addProjectingMidSign(b, frame, sPick, sy0 + 0.55, 1.72, 0.78, signRoll < 0.42 ? 'projSignA' : 'projSignB', (tileA + 1) % 4);
         } else if (lvlIdx === 2 && signRoll < 0.45 && usableW >= 4.8) {
-          addProjectingMidSign(b, frame, pierL, sy0 + 0.62, 1.45, 0.70, 'projSignB');
+          addProjectingMidSign(b, frame, pierL, sy0 + 0.62, 1.45, 0.70, 'projSignB', (tileB + 2) % 4);
         }
       } else if (style === 'style-c') {
         // Tokyo: crisp double-sided projecting izakaya & coffee lightboxes on 2nd–3rd floors
         if (lvlIdx === 0) {
-          addProjectingMidSign(b, frame, pierR, sy0 + 0.58, 1.32, 0.66, signRoll < 0.5 ? 'projSignA' : 'projSignB');
+          addProjectingMidSign(b, frame, pierR, sy0 + 0.58, 1.32, 0.66, signRoll < 0.5 ? 'projSignA' : 'projSignB', tileA);
         } else if (lvlIdx === 1 && signRoll < 0.55) {
-          addProjectingMidSign(b, frame, pierL, sy0 + 0.62, 1.18, 0.60, signRoll < 0.5 ? 'projSignB' : 'projSignA');
+          addProjectingMidSign(b, frame, pierL, sy0 + 0.62, 1.18, 0.60, signRoll < 0.5 ? 'projSignB' : 'projSignA', tileB);
         }
       } else if (style === 'style-b' || style === 'style-d') {
         // NYC SoHo / Midtown: projecting vintage neon/deli sign on the side opposite any fire escape
         if (lvlIdx === 0) {
           const sPick = hasFireEscapeFacade ? (fePreferRight ? pierL : pierR) : signRoll < 0.5 ? pierL : pierR;
-          addProjectingMidSign(b, frame, sPick, sy0 + 0.52, 1.34, 0.66, signRoll < 0.55 ? 'projSignA' : 'projSignB');
+          addProjectingMidSign(b, frame, sPick, sy0 + 0.52, 1.34, 0.66, signRoll < 0.55 ? 'projSignA' : 'projSignB', tileA);
         }
       } else if (lvlIdx === 0) {
         // Paris (PHARMACIE/TABAC), Italy (TRATTORIA/TABACCHI), California, Mumbai: classic projecting enamel sign
         const sPick = signRoll < 0.5 ? pierR : pierL;
-        addProjectingMidSign(b, frame, sPick, sy0 + 0.48, 1.12, 0.56, signRoll < 0.55 ? 'projSignA' : 'projSignB');
+        addProjectingMidSign(b, frame, sPick, sy0 + 0.48, 1.12, 0.56, signRoll < 0.55 ? 'projSignA' : 'projSignB', tileA);
       }
 
       // Authentic wall-mounted municipal street-name plaques on convex building corners (Paris, Rome, HK, Mumbai)
@@ -2314,6 +2428,48 @@ function buildUpperFacade(
           addCornerStreetSign(b, frame, sy0 + 0.14, 'left', style);
         } else if (rightEnd === 'convex') {
           addCornerStreetSign(b, frame, sy0 + 0.14, 'right', style);
+        }
+      }
+    }
+
+    // === EXTERNAL RAIN DOWNSPOUTS & SIDE-WALL UTILITY PLUMBING (ALL REGIONS) ===
+    if (usableW >= 2.2) {
+      const pipeMat: ShopMatKey = style === 'style-a' || style === 'style-g' || style === 'style-c' ? 'steel' : 'iron';
+      // Run a vertical galvanized/iron rainwater downspout along one convex outer corner per facade
+      const dsSide = frame.dir === '+z' ? (rightEnd === 'convex' ? 'right' : null) : leftEnd === 'convex' ? 'left' : null;
+      if (dsSide) {
+        const dsS = dsSide === 'left' ? sMin + 0.12 : sMax - 0.12;
+        const pBot = frame.pt(dsS, sy0, 0.055);
+        const pTop = frame.pt(dsS, sy1, 0.055);
+        b.addOrientedCylinder(pipeMat, pBot, pTop, 0.042, 0.042, 7);
+        // Horizontal wall mounting strap collars every half-story
+        for (const frac of [0.25, 0.75]) {
+          const cy = sy0 + sh * frac;
+          frame.addBox(b, 'iron', dsS - 0.06, cy - 0.018, 0.0, dsS + 0.06, cy + 0.018, 0.095, 0.4);
+        }
+        // Cast-iron rain collector hopper box right below crowning cornice
+        if (isTopStory) {
+          frame.addBeveledBox(b, pipeMat, dsS - 0.11, sy1 - 0.34, 0.01, dsS + 0.11, sy1 - 0.14, 0.14, 0.012, 0.5);
+        }
+      }
+
+      // Side / alley wall architectural detailing (electrical conduit, meter boxes, exhaust louver vents)
+      if (frame.dir !== '+z' && usableW >= 3.0) {
+        const utilRoll = hash2((spec?.seed ?? 17) + lvlIdx * 13, Math.round(frame.plane * 23));
+        const uS = sMin + usableW * (0.28 + utilRoll * 0.44);
+        if (lvlIdx === 0) {
+          // Vertical electrical conduit & wall-mounted utility junction box
+          b.addOrientedCylinder('iron', frame.pt(uS, sy0, 0.032), frame.pt(uS, sy1, 0.032), 0.022, 0.022, 6);
+          frame.addBeveledBox(b, 'steel', uS - 0.16, sy0 + 0.65, 0.0, uS + 0.16, sy0 + 1.15, 0.14, 0.012, 0.5);
+        }
+        if (utilRoll < 0.65) {
+          // Square galvanized wall exhaust louver grille
+          const vS = sMin + usableW * (utilRoll < 0.32 ? 0.76 : 0.24);
+          const vY = sy0 + sh * 0.62;
+          frame.addBox(b, 'steel', vS - 0.18, vY - 0.18, 0.0, vS + 0.18, vY + 0.18, 0.045, 0.5);
+          for (let lv = -2; lv <= 2; lv++) {
+            frame.addBox(b, 'iron', vS - 0.15, vY + lv * 0.06 - 0.012, 0.035, vS + 0.15, vY + lv * 0.06 + 0.012, 0.065, 0.4);
+          }
         }
       }
     }
@@ -2922,10 +3078,22 @@ function buildRoofPatch(
     b.addBeveledBox('cornice', bhX - bhW * 0.54, y + bhH, bhZ - bhD * 0.54, bhX + bhW * 0.54, y + bhH + 0.14, bhZ + bhD * 0.54, 0.015, 1.0);
     // Bulkhead doorway
     b.addBox('iron', bhX - 0.40, y + 0.04, bhZ + bhD * 0.5 - 0.02, bhX + 0.40, y + 1.65, bhZ + bhD * 0.5 + 0.04, 0.6);
-    // Horizontal cylindrical solar water heater tank atop bulkhead!
-    b.addOrientedCylinder('steel', [bhX - 0.65, y + bhH + 0.55, bhZ], [bhX + 0.65, y + bhH + 0.55, bhZ], 0.36, 0.36, 14);
-    b.addBox('iron', bhX - 0.55, y + bhH + 0.14, bhZ - 0.24, bhX - 0.47, y + bhH + 0.32, bhZ + 0.24, 0.5);
-    b.addBox('iron', bhX + 0.47, y + bhH + 0.14, bhZ - 0.24, bhX + 0.55, y + bhH + 0.32, bhZ + 0.24, 0.5);
+    // Horizontal cylindrical solar water heater tank + angled evacuated glass solar collector panel atop bulkhead!
+    b.addOrientedCylinder('steel', [bhX - 0.65, y + bhH + 0.55, bhZ - 0.15], [bhX + 0.65, y + bhH + 0.55, bhZ - 0.15], 0.34, 0.34, 14);
+    b.addBox('iron', bhX - 0.55, y + bhH + 0.14, bhZ - 0.36, bhX - 0.47, y + bhH + 0.36, bhZ + 0.10, 0.5);
+    b.addBox('iron', bhX + 0.47, y + bhH + 0.14, bhZ - 0.36, bhX + 0.55, y + bhH + 0.36, bhZ + 0.10, 0.5);
+    b.addQuad(
+      'upperGlass',
+      [bhX - 0.62, y + bhH + 0.16, bhZ + 0.52],
+      [bhX + 0.62, y + bhH + 0.16, bhZ + 0.52],
+      [bhX + 0.62, y + bhH + 0.56, bhZ - 0.06],
+      [bhX - 0.62, y + bhH + 0.56, bhZ - 0.06],
+      1.0,
+      1.0
+    );
+    for (const dx of [-0.58, 0.58]) {
+      b.addOrientedCylinder('iron', [bhX + dx, y + bhH + 0.15, bhZ + 0.52], [bhX + dx, y + bhH + 0.56, bhZ - 0.06], 0.02, 0.02, 6);
+    }
     // Roof access iron ladder along side of bulkhead
     const lx = bhX + bhW * 0.5 + 0.06;
     b.addBox('iron', lx, y + 0.05, bhZ - 0.18, lx + 0.03, y + bhH + 0.42, bhZ - 0.14, 0.4);
@@ -2940,12 +3108,20 @@ function buildRoofPatch(
     b.addBox('iron', ax - 0.48, y + 2.25, az - 0.012, ax + 0.48, y + 2.28, az + 0.012, 0.4);
     b.addBox('iron', ax - 0.32, y + 2.52, az - 0.012, ax + 0.32, y + 2.55, az + 0.012, 0.4);
   } else if (style === 'style-f' && isPrimaryRoof && w >= 2.8 && d >= 2.6) {
-    // Mumbai rooftop overhead water tank on concrete plinth piers
+    // Mumbai rooftop overhead water tank on concrete plinth piers + feeder pipe + stairwell bulkhead
     const tX = x0 + Math.min(1.5, w * 0.30);
     const tZ = z0 + Math.min(1.4, d * 0.32);
     b.addBox('cornice', tX - 0.62, y + 0.02, tZ - 0.56, tX + 0.62, y + 0.45, tZ + 0.56, 1.0);
     b.addCylinder('iron', tX, y + 0.45, y + 1.62, tZ, 0.56, 0.56, 16);
     b.addCylinder('steel', tX, y + 1.62, y + 1.72, tZ, 0.58, 0.46, 16);
+    b.addOrientedCylinder('steel', [tX + 0.52, y + 0.55, tZ], [tX + 1.15, y + 0.06, tZ], 0.032, 0.032, 6);
+    if (w >= 4.8 && d >= 3.8) {
+      const bhX = x1 - 1.5;
+      const bhZ = z0 + 1.4;
+      b.addBox('upperWall', bhX - 0.95, y + 0.02, bhZ - 0.75, bhX + 0.95, y + 1.85, bhZ + 0.75, 1.3);
+      b.addBeveledBox('cornice', bhX - 1.0, y + 1.85, bhZ - 0.80, bhX + 1.0, y + 1.98, bhZ + 0.80, 0.015, 1.0);
+      b.addBox('iron', bhX - 0.36, y + 0.04, bhZ + 0.74, bhX + 0.36, y + 1.55, bhZ + 0.79, 0.6);
+    }
   } else if (isPrimaryRoof && w >= 2.8 && d >= 2.6) {
     const skW = Math.min(w - 2.0, 2.8);
     const skD = Math.min(d - 2.0, 1.8);
@@ -2984,6 +3160,19 @@ function buildRoofPatch(
   } else if (!isPrimaryRoof && w >= 2.2 && d >= 2.0 && style !== 'style-a') {
     b.addBox('iron', midX - 0.32, y + 0.025, midZ - 0.28, midX + 0.32, y + 0.32, midZ + 0.28, 0.8);
     b.addBeveledBox('steel', midX - 0.36, y + 0.32, midZ - 0.32, midX + 0.36, y + 0.39, midZ + 0.32, 0.014, 0.8);
+  }
+
+  // Commercial rooftop HVAC condenser bank on wide flat roofs (NYC, Tokyo, Mumbai, Chinese)
+  if (isPrimaryRoof && w >= 4.4 && d >= 3.4 && (style === 'style-b' || style === 'style-c' || style === 'style-d' || style === 'style-g')) {
+    const hvX = x0 + Math.min(1.45, w * 0.24);
+    const hvZ = z1 - Math.min(1.75, d * 0.28);
+    for (let u = 0; u < 2; u++) {
+      const ux = hvX + u * 0.92;
+      if (ux + 0.45 > x1 - 0.6) break;
+      b.addBeveledBox('steel', ux - 0.38, y + 0.04, hvZ - 0.32, ux + 0.38, y + 0.78, hvZ + 0.32, 0.015, 0.7);
+      b.addCylinder('iron', ux, y + 0.77, y + 0.82, hvZ, 0.24, 0.24, 12);
+      b.addBox('iron', ux - 0.30, y + 0.14, hvZ + 0.31, ux + 0.30, y + 0.62, hvZ + 0.34, 0.5);
+    }
   }
 }
 

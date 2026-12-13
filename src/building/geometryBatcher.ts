@@ -816,42 +816,64 @@ export class BotanicalFoliageBatcher {
     this.addTaperedSegment(p0, p1, baseR, baseR * 0.72, 8);
     this.addTaperedSegment(p1, p2, baseR * 0.72, baseR * 0.48, 7);
 
-    const canopyCenter = new THREE.Vector3(p2.x, p2.y + 1.35 * scale, p2.z);
-    const boughCount = 6;
+    const canopyCenter = new THREE.Vector3(p2.x, p2.y + 1.48 * scale, p2.z);
+    const boughCount = 8;
     for (let b = 0; b < boughCount; b++) {
-      const az = (b / boughCount) * Math.PI * 2 + (rand() - 0.5) * 0.4;
-      const len = (1.1 + rand() * 0.55) * scale;
-      const lift = (0.85 + rand() * 0.65) * scale;
-      const start = p1.clone().lerp(p2, 0.45 + (b % 3) * 0.24);
+      const az = (b / boughCount) * Math.PI * 2 + (rand() - 0.5) * 0.38;
+      const len = (1.25 + rand() * 0.62) * scale;
+      const lift = (0.92 + rand() * 0.72) * scale;
+      const start = p1.clone().lerp(p2, 0.42 + (b % 3) * 0.25);
       const end = new THREE.Vector3(
         start.x + Math.cos(az) * len,
         start.y + lift,
         start.z + Math.sin(az) * len
       );
-      this.addTaperedSegment(start, end, baseR * 0.42, baseR * 0.15, 6);
+      this.addTaperedSegment(start, end, baseR * 0.44, baseR * 0.14, 6);
 
-      const cards = 13;
+      const cards = 18;
       for (let c = 0; c < cards; c++) {
-        const rad = (0.35 + rand() * 0.75) * scale;
+        const rad = (0.34 + rand() * 0.85) * scale;
         const a1 = rand() * Math.PI * 2;
-        const a2 = (rand() - 0.35) * Math.PI * 0.7;
+        const a2 = (rand() - 0.32) * Math.PI * 0.75;
         const pos = new THREE.Vector3(
           end.x + Math.cos(a1) * Math.cos(a2) * rad,
-          end.y + Math.sin(a2) * rad * 0.72 + 0.18 * scale,
+          end.y + Math.sin(a2) * rad * 0.76 + 0.20 * scale,
           end.z + Math.sin(a1) * Math.cos(a2) * rad
         );
         const col = palette[Math.floor(rand() * palette.length)];
-        const shade = 0.85 + Math.max(0, (pos.y - p2.y) / (2.4 * scale)) * 0.28;
+        const shade = 0.82 + Math.max(0, (pos.y - p2.y) / (2.6 * scale)) * 0.30;
         this.addCurvedLeafCard(
           pos,
           canopyCenter,
-          (0.66 + rand() * 0.42) * scale,
+          (0.72 + rand() * 0.46) * scale,
           rand() * Math.PI * 2,
           (rand() - 0.5) * 1.1,
           (rand() - 0.5) * 0.9,
           [Math.min(1, col[0] * shade), Math.min(1, col[1] * shade), Math.min(1, col[2] * shade)]
         );
       }
+    }
+    // Lush upper crown cluster so boulevard trees have full organic silhouettes
+    for (let c = 0; c < 18; c++) {
+      const rad = (0.28 + rand() * 0.95) * scale;
+      const a1 = rand() * Math.PI * 2;
+      const a2 = (rand() - 0.15) * Math.PI * 0.6;
+      const pos = new THREE.Vector3(
+        canopyCenter.x + Math.cos(a1) * Math.cos(a2) * rad,
+        canopyCenter.y + 0.55 * scale + Math.sin(a2) * rad * 0.65,
+        canopyCenter.z + Math.sin(a1) * Math.cos(a2) * rad
+      );
+      const col = palette[Math.floor(rand() * palette.length)];
+      const shade = 0.94 + rand() * 0.16;
+      this.addCurvedLeafCard(
+        pos,
+        canopyCenter,
+        (0.76 + rand() * 0.44) * scale,
+        rand() * Math.PI * 2,
+        (rand() - 0.5) * 1.0,
+        (rand() - 0.5) * 0.8,
+        [Math.min(1, col[0] * shade), Math.min(1, col[1] * shade), Math.min(1, col[2] * shade)]
+      );
     }
   }
 

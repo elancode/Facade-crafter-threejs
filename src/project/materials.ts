@@ -771,7 +771,7 @@ function drawRooftopChineseSignCanvas(
   ctx.restore();
 }
 
-/** Mid-facade projecting horizontal/square lightbox & enamel signboards tailored per country/region! */
+/** 2x2 atlas of 4 distinct mid-facade projecting lightboxes / enamel signboards per material (8 unique signs per region!). */
 function drawProjectingSignCanvas(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -779,7 +779,6 @@ function drawProjectingSignCanvas(
   style: StyleKey,
   variant: 'A' | 'B'
 ): void {
-  ctx.save();
   type SignSpec = {
     bg: string;
     border: string;
@@ -791,189 +790,166 @@ function drawProjectingSignCanvas(
     glow?: string;
     font: string;
   };
-  let cfg: SignSpec;
-  if (style === 'style-g') {
-    cfg =
-      variant === 'A'
-        ? {
-            bg: '#181a20',
-            border: '#f0e9dc',
-            innerBorder: '#ff4230',
-            fg: '#ff4636',
-            subFg: '#ffcf86',
-            title: '雅翠火鍋小廚',
-            sub: 'HOT POT · SEAFOOD · 2/F',
-            glow: '#ff2b1c',
-            font: '"Noto Sans SC", "Microsoft YaHei", sans-serif',
-          }
-        : {
-            bg: '#f7f1e3',
-            border: '#b82a20',
-            innerBorder: '#1f5a52',
-            fg: '#15544b',
-            subFg: '#a8261d',
-            title: '筷子記 · 麵檔',
-            sub: 'NOODLES · TEA · 澳門食麵',
-            font: '"Noto Sans SC", "Microsoft YaHei", sans-serif',
-          };
-  } else if (style === 'style-a') {
-    cfg =
-      variant === 'A'
-        ? {
-            bg: '#123a2c',
-            border: '#e5c785',
-            fg: '#fff7e4',
-            subFg: '#e2c27c',
-            title: 'PHARMACIE',
-            sub: 'HERBORISTERIE · PARIS',
-            font: 'Georgia, serif',
-          }
-        : {
-            bg: '#7d1e22',
-            border: '#f4d998',
-            fg: '#fff5dc',
-            subFg: '#f2d38a',
-            title: 'TABAC · PRESSE',
-            sub: 'CAFÉ · BRASSERIE',
-            font: 'Georgia, serif',
-          };
-  } else if (style === 'style-h') {
-    cfg =
-      variant === 'A'
-        ? {
-            bg: '#f4ebda',
-            border: '#6c211d',
-            innerBorder: '#b68942',
-            fg: '#5e1a17',
-            subFg: '#284a36',
-            title: 'TRATTORIA',
-            sub: 'CUCINA ROMANA · VINI',
-            font: 'Georgia, serif',
-          }
-        : {
-            bg: '#1c2b3c',
-            border: '#e8d7b2',
-            fg: '#ffffff',
-            subFg: '#e5c680',
-            title: 'T · TABACCHI',
-            sub: 'CAFFÈ · GELATERIA',
-            font: 'Georgia, serif',
-          };
-  } else if (style === 'style-b' || style === 'style-d') {
-    cfg =
-      variant === 'A'
-        ? {
-            bg: '#162921',
-            border: '#e5b85c',
-            innerBorder: '#e24c38',
-            fg: '#fff2d2',
-            subFg: '#ff8a5c',
-            title: style === 'style-d' ? 'DELI · BAGELS' : 'PIZZA · ESPRESSO',
-            sub: 'OPEN 24 HOURS · NEW YORK',
-            glow: '#ff9638',
-            font: '"Trebuchet MS", "Arial Black", sans-serif',
-          }
-        : {
-            bg: '#8a1e20',
-            border: '#f5e8cc',
-            fg: '#ffffff',
-            subFg: '#f2cf84',
-            title: style === 'style-d' ? 'BOOKS · RECORDS' : 'GALLERY · BAR',
-            sub: style === 'style-d' ? 'MIDTOWN · 2ND FLOOR' : 'SOHO · EST. 1978',
-            font: '"Trebuchet MS", sans-serif',
-          };
-  } else if (style === 'style-c') {
-    cfg =
-      variant === 'A'
-        ? {
-            bg: '#f6f2e8',
-            border: '#1c2f4a',
-            innerBorder: '#b82a24',
-            fg: '#182942',
-            subFg: '#b82a24',
-            title: '居酒屋 · 焼鳥',
-            sub: 'IZAKAYA · 2F',
-            font: '"Noto Sans JP", sans-serif',
-          }
-        : {
-            bg: '#141d30',
-            border: '#19e6ff',
-            fg: '#fff4d8',
-            subFg: '#26ecff',
-            title: '純喫茶 · 珈琲',
-            sub: 'COFFEE · ROASTERY',
-            glow: '#19e6ff',
-            font: '"Noto Sans JP", sans-serif',
-          };
-  } else if (style === 'style-e') {
-    cfg =
-      variant === 'A'
-        ? {
-            bg: '#f6ecd8',
-            border: '#9e472b',
-            fg: '#7a311a',
-            subFg: '#2b676e',
-            title: 'SUNSET CAFÉ',
-            sub: 'BAKERY · PATIO',
-            font: 'Georgia, serif',
-          }
-        : {
-            bg: '#235c63',
-            border: '#f3d79e',
-            fg: '#fff6e4',
-            subFg: '#f0cf8c',
-            title: 'PALM MARKET',
-            sub: 'FRESH · ORGANIC',
-            font: '"Trebuchet MS", sans-serif',
-          };
-  } else {
-    // Mumbai
-    cfg =
-      variant === 'A'
-        ? {
-            bg: '#164d52',
-            border: '#f4c052',
-            fg: '#fff4d6',
-            subFg: '#f5c458',
-            title: 'IRANI CHAI · BAKERY',
-            sub: 'EST. 1938 · COLABA',
-            font: 'Georgia, serif',
-          }
-        : {
-            bg: '#8c2620',
-            border: '#f6d178',
-            fg: '#fff6df',
-            subFg: '#f6ce72',
-            title: 'SILKS & EMPORIUM',
-            sub: 'TEXTILES · SOUTH MUMBAI',
-            font: 'Georgia, serif',
-          };
-  }
 
-  ctx.fillStyle = cfg.bg;
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = cfg.border;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, w - 20, h - 20);
-  if (cfg.innerBorder) {
-    ctx.strokeStyle = cfg.innerBorder;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(24, 24, w - 48, h - 48);
+  const F_CN = '"Noto Sans SC", "Microsoft YaHei", sans-serif';
+  const F_JP = '"Noto Sans JP", sans-serif';
+  const F_SERIF = 'Georgia, serif';
+  const F_SANS = '"Trebuchet MS", "Arial Black", sans-serif';
+
+  const specsByStyle: Record<StyleKey, { A: SignSpec[]; B: SignSpec[] }> = {
+    'style-g': {
+      A: [
+        { bg: '#181a20', border: '#f0e9dc', innerBorder: '#ff4230', fg: '#ff4636', subFg: '#ffcf86', title: '雅翠火鍋小廚', sub: 'HOT POT · SEAFOOD · 2/F', glow: '#ff2b1c', font: F_CN },
+        { bg: '#14385c', border: '#f6d57a', innerBorder: '#4cc9ff', fg: '#fff6dc', subFg: '#7ce2ff', title: '永和豆漿大王', sub: 'SOY MILK · DIM SUM · 24H', glow: '#3cc4ff', font: F_CN },
+        { bg: '#8c1d18', border: '#f7d87c', fg: '#ffe79e', subFg: '#ffffff', title: '金龍燒臘茶室', sub: 'ROAST DUCK · CANTONESE', glow: '#ffb840', font: F_CN },
+        { bg: '#123e36', border: '#e9d38e', innerBorder: '#4ef0b2', fg: '#fff8e2', subFg: '#7effcc', title: '同仁堂大藥房', sub: 'HERBAL MEDICINE · PHARMACY', glow: '#38e8a8', font: F_CN },
+      ],
+      B: [
+        { bg: '#f7f1e3', border: '#b82a20', innerBorder: '#1f5a52', fg: '#15544b', subFg: '#a8261d', title: '筷子記 · 麵檔', sub: 'NOODLES · WONTON · 2/F', font: F_CN },
+        { bg: '#f5efe2', border: '#183f6e', innerBorder: '#c43428', fg: '#153864', subFg: '#b82a20', title: '老街理髮廳', sub: 'BARBER · SALON · 3/F', font: F_CN },
+        { bg: '#22262e', border: '#ffbe38', fg: '#ffd05c', subFg: '#ff7a6b', title: '香港茶餐廳', sub: 'MILK TEA · BAKERY · CAFÉ', glow: '#ffb020', font: F_CN },
+        { bg: '#f4e6c4', border: '#8a231c', fg: '#7c1a15', subFg: '#2a4a3e', title: '福臨門酒樓', sub: 'BANQUET · TEA HOUSE', font: F_CN },
+      ],
+    },
+    'style-a': {
+      A: [
+        { bg: '#123a2c', border: '#e5c785', fg: '#fff7e4', subFg: '#e2c27c', title: 'PHARMACIE', sub: 'HERBORISTERIE · PARIS', font: F_SERIF },
+        { bg: '#1b2c4a', border: '#ebd296', fg: '#ffffff', subFg: '#e5c982', title: 'LIBRAIRIE', sub: 'LIVRES ANCIENS · MARAIS', font: F_SERIF },
+        { bg: '#5a1e24', border: '#f0d494', fg: '#fff6e0', subFg: '#eccb82', title: 'BOULANGERIE', sub: 'PAIN AU LEVAIN · ARTISAN', font: F_SERIF },
+        { bg: '#233c32', border: '#d8bc78', fg: '#f8f1df', subFg: '#d6b974', title: 'OPTICIEN', sub: 'LUNETTERIE DE PARIS', font: F_SERIF },
+      ],
+      B: [
+        { bg: '#7d1e22', border: '#f4d998', fg: '#fff5dc', subFg: '#f2d38a', title: 'TABAC · PRESSE', sub: 'CAFÉ · BRASSERIE', font: F_SERIF },
+        { bg: '#f5efe2', border: '#1d3a2f', innerBorder: '#c4a462', fg: '#17352a', subFg: '#7c2824', title: 'PÂTISSERIE', sub: 'SALON DE THÉ · CAFÉ', font: F_SERIF },
+        { bg: '#262b34', border: '#e4c37a', fg: '#fff4d8', subFg: '#d8b468', title: 'BISTROT · VINS', sub: 'CUISINE FRANÇAISE', font: F_SERIF },
+        { bg: '#f4ede0', border: '#6e2328', fg: '#5a191f', subFg: '#264438', title: 'FLEURISTE', sub: 'BOUQUETS · JARDIN', font: F_SERIF },
+      ],
+    },
+    'style-h': {
+      A: [
+        { bg: '#f4ebda', border: '#6c211d', innerBorder: '#b68942', fg: '#5e1a17', subFg: '#284a36', title: 'TRATTORIA', sub: 'CUCINA ROMANA · VINI', font: F_SERIF },
+        { bg: '#224532', border: '#ebd192', fg: '#fff8e8', subFg: '#e5c680', title: 'FARMACIA', sub: 'ERBORISTERIA · ROMA', font: F_SERIF },
+        { bg: '#70221c', border: '#f2d796', fg: '#fff5df', subFg: '#eccb80', title: 'ENOTECA', sub: 'VINI PREGIATI · BAR', font: F_SERIF },
+        { bg: '#f6efe0', border: '#264937', innerBorder: '#9e5332', fg: '#234232', subFg: '#8c3b22', title: 'GELATERIA', sub: 'ARTIGIANALE · CAFFÈ', font: F_SERIF },
+      ],
+      B: [
+        { bg: '#1c2b3c', border: '#e8d7b2', fg: '#ffffff', subFg: '#e5c680', title: 'T · TABACCHI', sub: 'CAFFÈ · LOTTO', font: F_SERIF },
+        { bg: '#f3e9d6', border: '#8c3824', fg: '#782b1a', subFg: '#2d4b3a', title: 'FORNO · PANE', sub: 'PIZZA AL TAGLIO · 1928', font: F_SERIF },
+        { bg: '#3c291e', border: '#e6c57a', fg: '#fff3d6', subFg: '#dfb868', title: 'OSTERIA', sub: 'PASTA FRESCA · APERITIVO', font: F_SERIF },
+        { bg: '#f7f0e2', border: '#22364d', fg: '#1c2e42', subFg: '#8c2a22', title: 'LIBRERIA', sub: 'ARTE · STAMPE ANTICHE', font: F_SERIF },
+      ],
+    },
+    'style-b': {
+      A: [
+        { bg: '#162921', border: '#e5b85c', innerBorder: '#e24c38', fg: '#fff2d2', subFg: '#ff8a5c', title: 'PIZZA · ESPRESSO', sub: 'OPEN LATE · SOHO NYC', glow: '#ff9638', font: F_SANS },
+        { bg: '#1d2738', border: '#f0e4cc', fg: '#ffffff', subFg: '#e5c278', title: 'BOOKSHOP', sub: 'RARE EDITIONS · ART', font: F_SERIF },
+        { bg: '#5a1e1e', border: '#f2d28a', fg: '#fff4dc', subFg: '#f0c878', title: 'JAZZ · LOUNGE', sub: 'LIVE NIGHTLY · COCKTAILS', glow: '#ff7a3c', font: F_SANS },
+        { bg: '#24292e', border: '#d8b468', fg: '#f8f0dc', subFg: '#c9a65e', title: 'TAILOR · STUDIO', sub: 'BESPOKE · EST. 1974', font: F_SERIF },
+      ],
+      B: [
+        { bg: '#8a1e20', border: '#f5e8cc', fg: '#ffffff', subFg: '#f2cf84', title: 'GALLERY · BAR', sub: 'SOHO · EST. 1978', font: F_SANS },
+        { bg: '#f4ede0', border: '#242b34', fg: '#1e242c', subFg: '#8c2822', title: 'ROASTERY', sub: 'SMALL BATCH · COFFEE', font: F_SANS },
+        { bg: '#1f3b32', border: '#ebd296', fg: '#fff6e2', subFg: '#e2c27a', title: 'BODEGA · DELI', sub: 'SANDWICHES · 24 HRS', font: F_SANS },
+        { bg: '#26232a', border: '#f0c86e', fg: '#fff3d2', subFg: '#ff9058', title: 'VINYL · RECORDS', sub: 'BUY · SELL · TRADE', glow: '#ff9a42', font: F_SANS },
+      ],
+    },
+    'style-d': {
+      A: [
+        { bg: '#162921', border: '#e5b85c', innerBorder: '#e24c38', fg: '#fff2d2', subFg: '#ff8a5c', title: 'DELI · BAGELS', sub: 'OPEN 24 HOURS · MIDTOWN', glow: '#ff9638', font: F_SANS },
+        { bg: '#182436', border: '#d8b66c', fg: '#fff7e4', subFg: '#d8b66c', title: 'STEAKHOUSE', sub: 'PRIME CUTS · BAR', font: F_SERIF },
+        { bg: '#781d22', border: '#f4d996', fg: '#ffffff', subFg: '#f4d080', title: 'THEATER · PUB', sub: 'DRAFT BEER · GRILL', glow: '#ff8a48', font: F_SANS },
+        { bg: '#232830', border: '#e2c278', fg: '#fff6e0', subFg: '#c9a860', title: 'WATCHMAKER', sub: 'JEWELRY · 2ND FLOOR', font: F_SERIF },
+      ],
+      B: [
+        { bg: '#8a1e20', border: '#f5e8cc', fg: '#ffffff', subFg: '#f2cf84', title: 'BOOKS · RECORDS', sub: 'MIDTOWN · 2ND FLOOR', font: F_SANS },
+        { bg: '#f3ece0', border: '#1c2a3a', fg: '#182434', subFg: '#8c2420', title: 'COFFEE · BAKERY', sub: 'ESPRESSO · PASTRIES', font: F_SANS },
+        { bg: '#1c3b2e', border: '#f0d28c', fg: '#fff7e6', subFg: '#e6c57a', title: 'PHARMACY', sub: 'PRESCRIPTIONS · 24H', font: F_SANS },
+        { bg: '#242a34', border: '#e8c474', fg: '#fff2d4', subFg: '#ff9852', title: 'DINER · GRILL', sub: 'BREAKFAST ALL DAY', glow: '#ff9848', font: F_SANS },
+      ],
+    },
+    'style-c': {
+      A: [
+        { bg: '#f6f2e8', border: '#1c2f4a', innerBorder: '#b82a24', fg: '#182942', subFg: '#b82a24', title: '居酒屋 · 焼鳥', sub: 'IZAKAYA · 2F', font: F_JP },
+        { bg: '#1a2d4c', border: '#f2ead8', fg: '#ffffff', subFg: '#f0cf82', title: '中華そば · 麺', sub: 'RAMEN · GYOZA · 1F', font: F_JP },
+        { bg: '#8a221d', border: '#f6e4bc', fg: '#fff5dc', subFg: '#f6d282', title: '江戸前 · 寿司', sub: 'SUSHI · SAKE BAR', font: F_JP },
+        { bg: '#f4efe2', border: '#244a3c', fg: '#1c3e32', subFg: '#7c3422', title: '古書店 · 書籍', sub: 'BOOKS · GALLERY · 3F', font: F_JP },
+      ],
+      B: [
+        { bg: '#141d30', border: '#19e6ff', fg: '#fff4d8', subFg: '#26ecff', title: '純喫茶 · 珈琲', sub: 'COFFEE · ROASTERY', glow: '#19e6ff', font: F_JP },
+        { bg: '#28162e', border: '#ff42a8', fg: '#fff0f8', subFg: '#ff6ec2', title: 'レコード · BAR', sub: 'JAZZ · VINYL · 2F', glow: '#ff3ca0', font: F_JP },
+        { bg: '#f5f0e6', border: '#2a2a2e', fg: '#202024', subFg: '#9e2e24', title: '和菓子 · 甘味', sub: 'MATCHA · SWEETS', font: F_JP },
+        { bg: '#1d3632', border: '#e8cc86', fg: '#fff7e4', subFg: '#e6c87e', title: '美容室 · SALON', sub: 'HAIR STUDIO · AOYAMA', font: F_JP },
+      ],
+    },
+    'style-e': {
+      A: [
+        { bg: '#f6ecd8', border: '#9e472b', fg: '#7a311a', subFg: '#2b676e', title: 'SUNSET CAFÉ', sub: 'BAKERY · PATIO', font: F_SERIF },
+        { bg: '#235a62', border: '#f3d89c', fg: '#fff8ea', subFg: '#f0cf88', title: 'SURF & CO.', sub: 'BOARDS · APPAREL', font: F_SANS },
+        { bg: '#9e4428', border: '#f8ebd0', fg: '#fff6e4', subFg: '#f4d48c', title: 'TAQUERIA', sub: 'FRESH · AGUA FRESCA', font: F_SANS },
+        { bg: '#f5ede0', border: '#386246', fg: '#2b5038', subFg: '#9e472b', title: 'BOTANICA', sub: 'PLANTS · CERAMICS', font: F_SERIF },
+      ],
+      B: [
+        { bg: '#235c63', border: '#f3d79e', fg: '#fff6e4', subFg: '#f0cf8c', title: 'PALM MARKET', sub: 'FRESH · ORGANIC', font: F_SANS },
+        { bg: '#f7efe0', border: '#245862', fg: '#1e4a52', subFg: '#a84e2c', title: 'COASTAL BOOKS', sub: 'COFFEE · RECORDS', font: F_SERIF },
+        { bg: '#4e6b48', border: '#f5e6c8', fg: '#fff8ec', subFg: '#f0d28c', title: 'WINE · BISTRO', sub: 'LOCAL · SEASONAL', font: F_SERIF },
+        { bg: '#c47a2c', border: '#fff2d8', fg: '#fff9ec', subFg: '#244e54', title: 'GELATO · BAR', sub: 'SUNSET BLVD', font: F_SANS },
+      ],
+    },
+    'style-f': {
+      A: [
+        { bg: '#164d52', border: '#f4c052', fg: '#fff4d6', subFg: '#f5c458', title: 'IRANI CHAI · BAKERY', sub: 'EST. 1938 · COLABA', font: F_SERIF },
+        { bg: '#7c2220', border: '#f5cf72', fg: '#fff6df', subFg: '#f5cc6e', title: 'BOMBAY SPICES', sub: 'TEA · MASALA · EMPORIUM', font: F_SERIF },
+        { bg: '#1d3c68', border: '#f2c866', fg: '#fff7e4', subFg: '#f0c45e', title: 'ART GALLERY', sub: 'KALA GHODA · STUDIO', font: F_SERIF },
+        { bg: '#24523a', border: '#f4cc74', fg: '#fff6e0', subFg: '#f0c66c', title: 'CHEMIST · HERBAL', sub: 'AYURVEDA · PHARMACY', font: F_SERIF },
+      ],
+      B: [
+        { bg: '#8c2620', border: '#f6d178', fg: '#fff6df', subFg: '#f6ce72', title: 'SILKS & EMPORIUM', sub: 'TEXTILES · SOUTH MUMBAI', font: F_SERIF },
+        { bg: '#f6ecd4', border: '#184e52', innerBorder: '#c97b24', fg: '#144448', subFg: '#962c22', title: 'BOOKSTALL', sub: 'NEW & RARE · EST. 1945', font: F_SERIF },
+        { bg: '#263f66', border: '#f4c65c', fg: '#fff5dd', subFg: '#f4c458', title: 'TAILORS · DRAPERS', sub: 'BESPOKE SUITING', font: F_SERIF },
+        { bg: '#9e541c', border: '#fae2a6', fg: '#fff7e4', subFg: '#fae09e', title: 'SWEETS · MITHAI', sub: 'ROYAL CONFECTIONERS', font: F_SERIF },
+      ],
+    },
+  };
+
+  const list = specsByStyle[style][variant];
+  const cw = w * 0.5;
+  const ch = h * 0.5;
+
+  for (let i = 0; i < 4; i++) {
+    const cfg = list[i % list.length];
+    const ox = (i % 2) * cw;
+    const oy = Math.floor(i / 2) * ch;
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.beginPath();
+    ctx.rect(0, 0, cw, ch);
+    ctx.clip();
+
+    ctx.fillStyle = cfg.bg;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = cfg.border;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, cw - 20, ch - 20);
+    if (cfg.innerBorder) {
+      ctx.strokeStyle = cfg.innerBorder;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(24, 24, cw - 48, ch - 48);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (cfg.glow) {
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = cfg.glow;
+    }
+    ctx.fillStyle = cfg.fg;
+    ctx.font = `900 ${Math.round(ch * 0.34)}px ${cfg.font}`;
+    ctx.fillText(cfg.title, cw * 0.5, ch * 0.43, cw * 0.86);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = cfg.subFg;
+    ctx.font = `700 ${Math.round(ch * 0.145)}px "Segoe UI", sans-serif`;
+    ctx.fillText(cfg.sub, cw * 0.5, ch * 0.74, cw * 0.86);
+    ctx.restore();
   }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  if (cfg.glow) {
-    ctx.shadowBlur = 14;
-    ctx.shadowColor = cfg.glow;
-  }
-  ctx.fillStyle = cfg.fg;
-  ctx.font = `900 ${Math.round(h * 0.34)}px ${cfg.font}`;
-  ctx.fillText(cfg.title, w * 0.5, h * 0.43, w * 0.86);
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = cfg.subFg;
-  ctx.font = `700 ${Math.round(h * 0.145)}px "Segoe UI", sans-serif`;
-  ctx.fillText(cfg.sub, w * 0.5, h * 0.74, w * 0.86);
-  ctx.restore();
 }
 
 /** Authentic municipal street-name plaque / pole blade tailored to each country! */
@@ -1350,17 +1326,114 @@ export class ShopfrontMaterials {
       })
     );
 
-    // Pale architectural model street (roof base tinted #c8cbd0 + asphalt tactile grain)
+    // Realistic weathered urban charcoal asphalt with aggregate grain, subtle tire wear & sealed cracks
+    const asphaltRoadTex = createCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#474b52';
+      ctx.fillRect(0, 0, w, h);
+      let s = 42019;
+      const rnd = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      // Subtle darker longitudinal tire-wear bands
+      for (const bandY of [h * 0.24, h * 0.72]) {
+        const g = ctx.createLinearGradient(0, bandY - 56, 0, bandY + 56);
+        g.addColorStop(0, 'rgba(28,31,36,0)');
+        g.addColorStop(0.5, 'rgba(28,31,36,0.22)');
+        g.addColorStop(1, 'rgba(28,31,36,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, bandY - 56, w, 112);
+      }
+      // Fine mineral aggregate speckle
+      for (let i = 0; i < 9500; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const tone = rnd() > 0.5 ? 115 + Math.floor(rnd() * 38) : 42 + Math.floor(rnd() * 26);
+        ctx.fillStyle = `rgba(${tone},${tone + 2},${tone + 5},0.34)`;
+        ctx.fillRect(x, y, 1.4, 1.4);
+      }
+      // Subtle dark tar-sealed micro-cracks
+      ctx.strokeStyle = 'rgba(24,26,30,0.42)';
+      ctx.lineWidth = 1.4;
+      for (let c = 0; c < 5; c++) {
+        let cx = rnd() * w;
+        let cy = rnd() * h;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        for (let st = 0; st < 12; st++) {
+          cx += (rnd() - 0.35) * 28;
+          cy += (rnd() - 0.5) * 22;
+          ctx.lineTo(cx, cy);
+        }
+        ctx.stroke();
+      }
+    });
+    asphaltRoadTex.wrapS = THREE.RepeatWrapping;
+    asphaltRoadTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(asphaltRoadTex);
+
+    // Subtle weathered architectural plaster/stucco with vertical rainwater runoff streaks & patch patina
+    const weatheredPlasterTex = createCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#eceae4';
+      ctx.fillRect(0, 0, w, h);
+      let s = 91843;
+      const rnd = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      // Soft plaster blotches & tonal patina
+      for (let i = 0; i < 65; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const r = 24 + rnd() * 68;
+        const dark = rnd() > 0.42;
+        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+        g.addColorStop(0, dark ? 'rgba(92,86,78,0.08)' : 'rgba(255,253,248,0.09)');
+        g.addColorStop(1, 'rgba(120,115,108,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      // Subtle vertical rainwater runoff streaks (most intense near top of each course)
+      for (let i = 0; i < 42; i++) {
+        const x = rnd() * w;
+        const y0 = rnd() * h * 0.45;
+        const len = 70 + rnd() * 210;
+        const sw = 2 + rnd() * 6;
+        const g = ctx.createLinearGradient(0, y0, 0, y0 + len);
+        g.addColorStop(0, 'rgba(72,68,62,0.13)');
+        g.addColorStop(0.6, 'rgba(72,68,62,0.05)');
+        g.addColorStop(1, 'rgba(72,68,62,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y0, sw, len);
+      }
+      // Faint horizontal masonry/formwork seam lines
+      ctx.fillStyle = 'rgba(85,80,74,0.07)';
+      for (let sy = 64; sy < h; sy += 128) {
+        ctx.fillRect(0, sy, w, 2);
+      }
+      // Fine mineral speckle
+      for (let i = 0; i < 3600; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const v = rnd() > 0.5 ? 245 : 155;
+        ctx.fillStyle = `rgba(${v},${v - 2},${v - 5},0.16)`;
+        ctx.fillRect(x, y, 1.5, 1.5);
+      }
+    });
+    weatheredPlasterTex.wrapS = THREE.RepeatWrapping;
+    weatheredPlasterTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(weatheredPlasterTex);
+
     const streetMat = this.track(
       new THREE.MeshStandardMaterial({
-        map: roof.map,
+        map: asphaltRoadTex,
         normalMap: asphalt.normalMap,
-        normalScale: new THREE.Vector2(1.05, 1.05),
+        normalScale: new THREE.Vector2(1.3, 1.3),
         roughnessMap: asphalt.roughnessMap,
         aoMap: asphalt.aoMap,
-        aoMapIntensity: 0.55,
-        color: '#c8cbd0',
-        roughness: 0.9,
+        aoMapIntensity: 0.72,
+        color: '#b8bcc2',
+        roughness: 0.88,
       })
     );
 
@@ -1570,7 +1643,7 @@ export class ShopfrontMaterials {
       );
       this.bladeMats.push(rooftopSign);
 
-      const projATex = createCanvasTexture(512, 256, (ctx, w, h) =>
+      const projATex = createCanvasTexture(1024, 512, (ctx, w, h) =>
         drawProjectingSignCanvas(ctx, w, h, style, 'A')
       );
       this.canvasTextures.push(projATex);
@@ -1587,7 +1660,7 @@ export class ShopfrontMaterials {
       );
       this.bladeMats.push(projSignA);
 
-      const projBTex = createCanvasTexture(512, 256, (ctx, w, h) =>
+      const projBTex = createCanvasTexture(1024, 512, (ctx, w, h) =>
         drawProjectingSignCanvas(ctx, w, h, style, 'B')
       );
       this.canvasTextures.push(projBTex);
@@ -1971,7 +2044,7 @@ export class ShopfrontMaterials {
         // Tokyo Timber / Kissa
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: plaster.map,
+            map: weatheredPlasterTex,
             normalMap: plaster.normalMap,
             normalScale: new THREE.Vector2(1.05, 1.05),
             roughnessMap: plaster.roughnessMap,
@@ -2181,7 +2254,7 @@ export class ShopfrontMaterials {
         // California Suburb — Sun-washed Mission Stucco, Natural Redwood Timber & Terracotta Clay
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: plaster.map,
+            map: weatheredPlasterTex,
             normalMap: plaster.normalMap,
             normalScale: new THREE.Vector2(1.25, 1.25),
             roughnessMap: plaster.roughnessMap,
@@ -2282,7 +2355,7 @@ export class ShopfrontMaterials {
         // Mumbai — South Mumbai Heritage Art Deco / Kala Ghoda Ochre Plaster, White Bands & Vivid Teal Teak
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: plaster.map,
+            map: weatheredPlasterTex,
             normalMap: plaster.normalMap,
             normalScale: new THREE.Vector2(1.3, 1.3),
             roughnessMap: plaster.roughnessMap,
@@ -2384,7 +2457,7 @@ export class ShopfrontMaterials {
         // Chinese Urban Block — warm weathered off-white concrete plaster, raw grey slab bands & charcoal tiled plinth!
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: plaster.map,
+            map: weatheredPlasterTex,
             normalMap: plaster.normalMap,
             normalScale: new THREE.Vector2(1.25, 1.25),
             roughnessMap: plaster.roughnessMap,
@@ -2484,7 +2557,7 @@ export class ShopfrontMaterials {
         // Italian / Rome Trastevere — sun-baked Roman ochre/terracotta plaster, deep olive timber shopfronts & travertine trim!
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: plaster.map,
+            map: weatheredPlasterTex,
             normalMap: plaster.normalMap,
             normalScale: new THREE.Vector2(1.25, 1.25),
             roughnessMap: plaster.roughnessMap,
