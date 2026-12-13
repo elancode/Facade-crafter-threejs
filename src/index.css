@@ -1542,7 +1542,15 @@ body,
   min-width: 0;
   height: 100%;
   overflow: hidden;
-  background: #11161f;
+  background: #e9eef4;
+}
+
+.weapon-viewport-pane.dark-theme {
+  background: #1c2533;
+}
+
+.weapon-viewport-pane .canvas-host {
+  background: transparent;
 }
 
 .weapon-cam-bar {

@@ -52,21 +52,21 @@ interface FinishPalette {
 
 const FINISH_PALETTES: Record<WeaponFinishPreset, FinishPalette> = {
   'tactical-matte': {
-    receiverColor: '#2d3238',
-    receiverMetalness: 0.84,
-    receiverRoughness: 0.42,
-    barrelColor: '#21252a',
-    barrelMetalness: 0.92,
-    barrelRoughness: 0.34,
-    polymerColor: '#1e2125',
-    polymerRoughness: 0.72,
-    gripColor: '#17191c',
-    woodColor: '#5c3b23',
-    bladeColor: '#9ea8b3',
-    bladeMetalness: 0.95,
-    bladeRoughness: 0.24,
-    brassColor: '#b5944d',
-    railColor: '#1f2328',
+    receiverColor: '#3f4650',
+    receiverMetalness: 0.82,
+    receiverRoughness: 0.36,
+    barrelColor: '#30363f',
+    barrelMetalness: 0.9,
+    barrelRoughness: 0.28,
+    polymerColor: '#2b3038',
+    polymerRoughness: 0.68,
+    gripColor: '#23272e',
+    woodColor: '#694429',
+    bladeColor: '#b5c0cc',
+    bladeMetalness: 0.94,
+    bladeRoughness: 0.2,
+    brassColor: '#c7a456',
+    railColor: '#2c323b',
     useCarbon: false,
     useDamascus: false,
   },
@@ -628,7 +628,7 @@ export class WeaponMaterialLibrary {
         mat.roughnessMap = null;
       }
       mat.envMap = this.envMap;
-      mat.envMapIntensity = 1.05;
+      mat.envMapIntensity = 1.35;
       mat.needsUpdate = true;
     };
 
