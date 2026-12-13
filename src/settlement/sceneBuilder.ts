@@ -26,14 +26,65 @@ import {
 } from './types';
 
 type EnvMatKey = 'water' | 'grass' | 'riverbed' | 'quayStone';
+type Pt2 = [number, number];
 
-function distPtToSegSq(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
-  const vx = x1 - x0;
-  const vz = z1 - z0;
-  const lenSq = vx * vx + vz * vz;
-  if (lenSq < 1e-6) return (px - x0) ** 2 + (pz - z0) ** 2;
-  const t = Math.max(0, Math.min(1, ((px - x0) * vx + (pz - z0) * vz) / lenSq));
-  return (px - (x0 + vx * t)) ** 2 + (pz - (z0 + vz * t)) ** 2;
+function addConvexPolyCap<K extends string>(
+  batcher: MaterialGeometryBatcher<K>,
+  mat: K,
+  poly: Pt2[],
+  y: number,
+  uvScale: number
+): void {
+  if (poly.length < 3) return;
+  let cx = 0;
+  let cz = 0;
+  for (const [x, z] of poly) {
+    cx += x;
+    cz += z;
+  }
+  cx /= poly.length;
+  cz /= poly.length;
+  const inv = 1 / Math.max(0.1, uvScale);
+  const cPt: [number, number, number] = [cx, y, cz];
+  const cUv: [number, number] = [cx * inv, cz * inv];
+
+  // CCW in (X-right, Z-down) -> reverse winding so upward normal (+Y) faces sky!
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    batcher.addTriangleUV(
+      mat,
+      cPt,
+      [b[0], y, b[1]],
+      [a[0], y, a[1]],
+      cUv,
+      [b[0] * inv, b[1] * inv],
+      [a[0] * inv, a[1] * inv]
+    );
+  }
+}
+
+function addConvexPolyWalls<K extends string>(
+  batcher: MaterialGeometryBatcher<K>,
+  mat: K,
+  poly: Pt2[],
+  yBot: number,
+  yTop: number,
+  uvScale = 1.5
+): void {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    batcher.addQuad(
+      mat,
+      [a[0], yBot, a[1]],
+      [b[0], yBot, b[1]],
+      [b[0], yTop, b[1]],
+      [a[0], yTop, a[1]],
+      uvScale,
+      Math.max(0.2, yTop - yBot)
+    );
+  }
 }
 
 function addFountain(
@@ -82,17 +133,15 @@ function addWoodenPierAndBoat(
   const z1 = bankZ + dirZ * pierLen;
   const zMin = Math.min(z0, z1);
   const zMax = Math.max(z0, z1);
-  // Timber deck & pilings
   batcher.addBox('accentWood', px - pierW * 0.5, -0.26, zMin, px + pierW * 0.5, -0.16, zMax, 1.4);
   for (const sx of [-pierW * 0.42, pierW * 0.42]) {
     for (const tz of [zMin + 0.3, (zMin + zMax) * 0.5, zMax - 0.3]) {
       batcher.addCylinder('counterWood', px + sx, -1.6, 0.15, tz, 0.09, 0.09, 8);
     }
   }
-  // Moored wooden rowboat beside the pier
   const bx = px + pierW * 0.5 + 1.05;
   const bz = bankZ + dirZ * (pierLen * 0.65);
-  const yaw = (seed % 5 - 2) * 0.08;
+  const yaw = ((seed % 5) - 2) * 0.08;
   batcher.addRotatedBox('counterWood', bx, -0.44, bz, 3.2, 0.34, 1.15, 0, yaw, 0, 1.2);
   batcher.addRotatedBox('accentWood', bx, -0.29, bz, 2.7, 0.10, 0.92, 0, yaw, 0, 1.2);
   batcher.addRotatedBox('trim', bx, -0.24, bz, 0.35, 0.08, 0.98, 0, yaw, 0, 1.0);
@@ -120,7 +169,7 @@ function addBridge(
     const y0 = -0.10 + Math.sin(t0 * Math.PI) * archRise;
     const y1 = -0.10 + Math.sin(t1 * Math.PI) * archRise;
     const ym = (y0 + y1) * 0.5;
-    const deckMat: ShopMatKey = br.isFootbridge ? 'accentWood' : 'sidewalk';
+    const deckMat: ShopMatKey = br.isFootbridge ? 'accentWood' : 'street';
 
     batcher.addQuad(
       deckMat,
@@ -135,7 +184,6 @@ function addBridge(
     const thickness = 0.52 + (1 - Math.sin(tm * Math.PI)) * 0.65;
     envBatcher.addBox('quayStone', br.x - hw, ym - thickness, z0, br.x + hw, ym + 0.06, z1, 2.0);
 
-    // Stone parapets + stone coping cap
     for (const side of [-1, 1]) {
       const px0 = side === -1 ? br.x - hw : br.x + hw - 0.42;
       const px1 = side === -1 ? br.x - hw + 0.42 : br.x + hw;
@@ -144,7 +192,6 @@ function addBridge(
     }
   }
 
-  // Stone abutments + mid-river cutwater piers
   for (const ez of [br.zStart + 0.55, br.zEnd - 0.55]) {
     envBatcher.addBox('quayStone', br.x - hw - 0.45, -1.75, ez - 1.15, br.x + hw + 0.45, 0.14, ez + 1.15, 2.0);
   }
@@ -172,13 +219,12 @@ function addLandmark(
   const cx = lm.x;
   const cz = lm.z;
 
-  // Stepped stone courtyard podium
-  batcher.addBeveledBox('curb', cx - hw - 1.4, -0.06, cz - hd - 1.4, cx + hw + 1.4, 0.22, cz + hd + 1.4, 0.04, 1.6);
-  batcher.addBeveledBox('sidewalk', cx - hw - 0.7, 0.22, cz - hd - 0.7, cx + hw + 0.7, 0.48, cz + hd + 0.7, 0.03, 1.5);
+  batcher.addBeveledBox('curb', cx - hw - 1.2, -0.04, cz - hd - 1.2, cx + hw + 1.2, 0.22, cz + hd + 1.2, 0.04, 1.6);
+  batcher.addBeveledBox('sidewalk', cx - hw - 0.6, 0.22, cz - hd - 0.6, cx + hw + 0.6, 0.46, cz + hd + 0.6, 0.03, 1.5);
 
   if (lm.kind === 'pagoda') {
     const tiers = 3;
-    let curY = 0.48;
+    let curY = 0.46;
     for (let t = 0; t < tiers; t++) {
       const shrink = 1 - t * 0.19;
       const tw = hw * shrink;
@@ -187,9 +233,7 @@ function addLandmark(
       const wallW = tw * 0.76;
       const wallD = td * 0.76;
 
-      // Core timber/plaster chamber
       batcher.addBox('upperWall', cx - wallW, curY, cz - wallD, cx + wallW, curY + th, cz + wallD, 2.0);
-      // Warm glowing lattice window bands on all 4 faces
       const winY0 = curY + th * 0.28;
       const winY1 = curY + th * 0.74;
       batcher.addBox('upperRoomWarm', cx - wallW * 0.55, winY0, cz + wallD - 0.02, cx + wallW * 0.55, winY1, cz + wallD + 0.06, 1.0);
@@ -197,7 +241,6 @@ function addLandmark(
       batcher.addBox('upperRoomWarm', cx + wallW - 0.02, winY0, cz - wallD * 0.55, cx + wallW + 0.06, winY1, cz + wallD * 0.55, 1.0);
       batcher.addBox('upperRoomWarm', cx - wallW - 0.06, winY0, cz - wallD * 0.55, cx - wallW + 0.02, winY1, cz + wallD * 0.55, 1.0);
 
-      // Vermilion lacquered perimeter colonnade pillars & dark timber railings
       const colW = tw * 0.92;
       const colD = td * 0.92;
       for (const sx of [-colW, 0, colW]) {
@@ -208,18 +251,15 @@ function addLandmark(
       for (const sx of [-colW, colW]) {
         batcher.addCylinder('flowerRed', cx + sx, curY, curY + th, cz, 0.14, 0.13, 8);
       }
-      // Balcony balustrade rail
       const rY = curY + 0.78;
       batcher.addBox('flowerRed', cx - colW, rY, cz + colD - 0.06, cx + colW, rY + 0.12, cz + colD + 0.06, 1.0);
       batcher.addBox('flowerRed', cx - colW, rY, cz - colD - 0.06, cx + colW, rY + 0.12, cz - colD + 0.06, 1.0);
       batcher.addBox('flowerRed', cx - colW - 0.06, rY, cz - colD, cx - colW + 0.06, rY + 0.12, cz + colD, 1.0);
       batcher.addBox('flowerRed', cx + colW - 0.06, rY, cz - colD, cx + colW + 0.06, rY + 0.12, cz + colD, 1.0);
 
-      // Dark timber eaves fascia + sweeping curved pagoda roof
       batcher.addBox('shopfront', cx - colW, curY + th - 0.25, cz - colD, cx + colW, curY + th + 0.05, cz + colD, 1.5);
       batcher.addCurvedRoofTier('roof', cx - tw, cx + tw, cz - td, cz + td, curY + th - 0.04, 1.4, 1.15, 0.62, 1.6);
 
-      // Hanging corner lanterns on the ground tier
       if (t === 0) {
         for (const sx of [-colW * 0.85, colW * 0.85]) {
           batcher.addSphere('lampGlobe', cx + sx, curY + th - 0.55, cz + colD + 0.22, 0.24, 10, 8);
@@ -227,7 +267,6 @@ function addLandmark(
       }
       curY += th + 0.52;
     }
-    // Ornate golden finial spire
     batcher.addCylinder('brass', cx, curY + 0.4, curY + 3.0, cz, 0.16, 0.04, 10);
     batcher.addSphere('brass', cx, curY + 1.5, cz, 0.28, 10, 8);
     batcher.addSphere('brass', cx, curY + 2.2, cz, 0.20, 10, 8);
@@ -236,13 +275,13 @@ function addLandmark(
 
   if (lm.kind === 'shrine') {
     const baseH = 4.4;
-    batcher.addBox('upperWall', cx - hw * 0.80, 0.48, cz - hd * 0.76, cx + hw * 0.80, baseH, cz + hd * 0.76, 2.2);
+    batcher.addBox('upperWall', cx - hw * 0.80, 0.46, cz - hd * 0.76, cx + hw * 0.80, baseH, cz + hd * 0.76, 2.2);
     batcher.addBox('upperRoomWarm', cx - hw * 0.45, 1.1, cz + hd * 0.75, cx + hw * 0.45, 3.2, cz + hd * 0.80, 1.2);
     for (const sx of [-hw * 0.78, -hw * 0.28, hw * 0.28, hw * 0.78]) {
-      batcher.addCylinder('flowerRed', cx + sx, 0.48, baseH + 0.1, cz + hd * 0.88, 0.22, 0.20, 12);
+      batcher.addCylinder('flowerRed', cx + sx, 0.46, baseH + 0.1, cz + hd * 0.88, 0.22, 0.20, 12);
     }
     batcher.addCurvedRoofTier('roof', cx - hw, cx + hw, cz - hd, cz + hd, baseH - 0.08, 2.7, 1.35, 0.75, 1.8);
-    const tz = cz + hd + 2.6;
+    const tz = cz + hd + 2.4;
     for (const sx of [-1.9, 1.9]) {
       batcher.addCylinder('flowerRed', cx + sx, 0.0, 4.3, tz, 0.19, 0.17, 10);
     }
@@ -251,24 +290,21 @@ function addLandmark(
     return;
   }
 
-  // Bell Tower / Clock Tower (Paris, Rome, SoHo, Midtown, California, Mumbai)
+  // Bell Tower / Clock Tower
   const podiumH = 5.6;
-  batcher.addBox('upperWall', cx - hw, 0.48, cz - hd, cx + hw, podiumH, cz + hd, 2.4);
+  batcher.addBox('upperWall', cx - hw, 0.46, cz - hd, cx + hw, podiumH, cz + hd, 2.4);
   batcher.addBeveledBox('cornice', cx - hw - 0.28, podiumH - 0.1, cz - hd - 0.28, cx + hw + 0.28, podiumH + 0.30, cz + hd + 0.28, 0.04, 1.6);
-  // Corner stone pilasters
   for (const sx of [-hw, hw]) {
     for (const sz of [-hd, hd]) {
-      batcher.addBox('trim', cx + sx - 0.34, 0.48, cz + sz - 0.34, cx + sx + 0.34, podiumH, cz + sz + 0.34, 1.5);
+      batcher.addBox('trim', cx + sx - 0.34, 0.46, cz + sz - 0.34, cx + sx + 0.34, podiumH, cz + sz + 0.34, 1.5);
     }
   }
-  // Portal & glowing transom
-  batcher.addBox('accentWood', cx - 1.3, 0.48, cz + hd - 0.12, cx + 1.3, 3.2, cz + hd + 0.14, 1.2);
+  batcher.addBox('accentWood', cx - 1.3, 0.46, cz + hd - 0.12, cx + 1.3, 3.2, cz + hd + 0.14, 1.2);
   batcher.addBox('upperRoomWarm', cx - 1.1, 3.3, cz + hd - 0.05, cx + 1.1, 4.2, cz + hd + 0.12, 1.0);
-  batcher.addBox('trim', cx - 1.65, 0.48, cz + hd - 0.1, cx - 1.3, 4.4, cz + hd + 0.22, 1.2);
-  batcher.addBox('trim', cx + 1.3, 0.48, cz + hd - 0.1, cx + 1.65, 4.4, cz + hd + 0.22, 1.2);
+  batcher.addBox('trim', cx - 1.65, 0.46, cz + hd - 0.1, cx - 1.3, 4.4, cz + hd + 0.22, 1.2);
+  batcher.addBox('trim', cx + 1.3, 0.46, cz + hd - 0.1, cx + 1.65, 4.4, cz + hd + 0.22, 1.2);
   batcher.addBox('trim', cx - 1.65, 4.3, cz + hd - 0.1, cx + 1.65, 4.65, cz + hd + 0.22, 1.2);
 
-  // Slender tower shaft with tall windows
   const tw = hw * 0.56;
   const td = hd * 0.56;
   const belfryY = lm.height - 3.8;
@@ -309,35 +345,6 @@ function addLandmark(
   batcher.addCylinder('brass', cx, spireTop - 0.1, spireTop + 1.5, cz, 0.07, 0.02, 8);
 }
 
-// Compute smooth mitered left/right vertex normals along a polyline
-function computePolylineNormals(pts: [number, number][]): [number, number][] {
-  const n = pts.length;
-  const norms: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    let tx = 0;
-    let tz = 0;
-    if (i > 0) {
-      const dx = pts[i][0] - pts[i - 1][0];
-      const dz = pts[i][1] - pts[i - 1][1];
-      const l = Math.hypot(dx, dz) || 1;
-      tx += dx / l;
-      tz += dz / l;
-    }
-    if (i < n - 1) {
-      const dx = pts[i + 1][0] - pts[i][0];
-      const dz = pts[i + 1][1] - pts[i][1];
-      const l = Math.hypot(dx, dz) || 1;
-      tx += dx / l;
-      tz += dz / l;
-    }
-    const tl = Math.hypot(tx, tz) || 1;
-    tx /= tl;
-    tz /= tl;
-    norms.push([-tz, tx]);
-  }
-  return norms;
-}
-
 export function generateSettlementScene(
   settlement: SettlementSpec,
   style: StyleKey,
@@ -363,17 +370,16 @@ export function generateSettlementScene(
         ? 'emerald'
         : 'fern';
 
-  const { bounds, riverDef, roads, junctions } = settlement;
-
-  // === 1. 600m HORIZON COUNTRYSIDE GROUND SKIRT + WINDING RIVER + STONE QUAYS ===
+  const { bounds, riverDef, urbanHulls, blocks } = settlement;
   const horizonX = 300;
   const horizonZ = 300;
 
+  // === 1. HORIZON COUNTRYSIDE SKIRT + WINDING RIVER + STONE QUAYS ===
   if (riverDef.enabled) {
     const segs = 110;
     const totalW = horizonX * 2;
     const hw = riverDef.halfWidth;
-    const quayW = 2.6;
+    const quayW = 2.8;
 
     for (let i = 0; i < segs; i++) {
       const x0 = -horizonX + (i / segs) * totalW;
@@ -386,87 +392,19 @@ export function generateSettlementScene(
       const nBank1 = cz1 - hw;
       const sBank0 = cz0 + hw;
       const sBank1 = cz1 + hw;
+      const inTown = xm >= bounds.minX - 18 && xm <= bounds.maxX + 18;
+      const qW = inTown ? quayW : 0.7;
 
-      const inTown = xm >= bounds.minX - 16 && xm <= bounds.maxX + 16;
-      const qW = inTown ? quayW : 0.6;
+      envBatcher.addQuad('grass', [x0, -0.24, -horizonZ], [x0, -0.24, nBank0 - qW], [x1, -0.24, nBank1 - qW], [x1, -0.24, -horizonZ], 24, 24);
+      envBatcher.addQuad('grass', [x0, -0.24, sBank0 + qW], [x0, -0.24, horizonZ], [x1, -0.24, horizonZ], [x1, -0.24, sBank1 + qW], 24, 24);
 
-      // North & South countryside meadow ground all the way to horizon
-      envBatcher.addQuad(
-        'grass',
-        [x0, -0.24, -horizonZ],
-        [x0, -0.24, nBank0 - qW],
-        [x1, -0.24, nBank1 - qW],
-        [x1, -0.24, -horizonZ],
-        24,
-        24
-      );
-      envBatcher.addQuad(
-        'grass',
-        [x0, -0.24, sBank0 + qW],
-        [x0, -0.24, horizonZ],
-        [x1, -0.24, horizonZ],
-        [x1, -0.24, sBank1 + qW],
-        24,
-        24
-      );
+      envBatcher.addQuad('quayStone', [x0, -0.04, nBank0 - qW], [x0, -0.04, nBank0], [x1, -0.04, nBank1], [x1, -0.04, nBank1 - qW], 2.6, 2.6);
+      envBatcher.addQuad('quayStone', [x0, -0.04, sBank0], [x0, -0.04, sBank0 + qW], [x1, -0.04, sBank1 + qW], [x1, -0.04, sBank1], 2.6, 2.6);
+      envBatcher.addQuad('quayStone', [x0, -0.04, nBank0], [x0, -1.65, nBank0], [x1, -1.65, nBank1], [x1, -0.04, nBank1], 2.2, 2.2);
+      envBatcher.addQuad('quayStone', [x1, -0.04, sBank1], [x1, -1.65, sBank1], [x0, -1.65, sBank0], [x0, -0.04, sBank0], 2.2, 2.2);
 
-      // Stone quay promenades & vertical stone embankment walls
-      envBatcher.addQuad(
-        'quayStone',
-        [x0, -0.04, nBank0 - qW],
-        [x0, -0.04, nBank0],
-        [x1, -0.04, nBank1],
-        [x1, -0.04, nBank1 - qW],
-        2.6,
-        2.6
-      );
-      envBatcher.addQuad(
-        'quayStone',
-        [x0, -0.04, sBank0],
-        [x0, -0.04, sBank0 + qW],
-        [x1, -0.04, sBank1 + qW],
-        [x1, -0.04, sBank1],
-        2.6,
-        2.6
-      );
-      envBatcher.addQuad(
-        'quayStone',
-        [x0, -0.04, nBank0],
-        [x0, -1.65, nBank0],
-        [x1, -1.65, nBank1],
-        [x1, -0.04, nBank1],
-        2.2,
-        2.2
-      );
-      envBatcher.addQuad(
-        'quayStone',
-        [x1, -0.04, sBank1],
-        [x1, -1.65, sBank1],
-        [x0, -1.65, sBank0],
-        [x0, -0.04, sBank0],
-        2.2,
-        2.2
-      );
-
-      // Riverbed & rippled water surface
-      envBatcher.addQuad(
-        'riverbed',
-        [x0, -1.58, nBank0],
-        [x0, -1.58, sBank0],
-        [x1, -1.58, sBank1],
-        [x1, -1.58, nBank1],
-        8,
-        8
-      );
-      envBatcher.addQuad(
-        'water',
-        [x0, -0.50, nBank0],
-        [x0, -0.50, sBank0],
-        [x1, -0.50, sBank1],
-        [x1, -0.50, nBank1],
-        7,
-        7
-      );
+      envBatcher.addQuad('riverbed', [x0, -1.58, nBank0], [x0, -1.58, sBank0], [x1, -1.58, sBank1], [x1, -1.58, nBank1], 8, 8);
+      envBatcher.addQuad('water', [x0, -0.50, nBank0], [x0, -0.50, sBank0], [x1, -0.50, sBank1], [x1, -0.50, nBank1], 7, 7);
 
       if (inTown && i % 2 === 0 && showTerrace) {
         const nearBridge = settlement.bridges.some((b) => Math.abs(xm - b.x) < b.width * 0.72);
@@ -477,198 +415,99 @@ export function generateSettlementScene(
       }
     }
 
-    // Wooden riverside piers & moored rowboats
-    const pierXs = settlement.scale === 'Village' ? [-20, 22] : [-12, 50, -48];
+    const pierXs = settlement.scale === 'Village' ? [-18, 20] : [-10, 48, -48];
     pierXs.forEach((px, idx) => {
       const nearBridge = settlement.bridges.some((b) => Math.abs(px - b.x) < b.width * 0.9);
       if (!nearBridge) {
         const rz = sampleRiverCenterZ(riverDef, px);
         const side: 1 | -1 = idx % 2 === 0 ? 1 : -1;
-        addWoodenPierAndBoat(
-          batcher,
-          px,
-          side === 1 ? rz - riverDef.halfWidth : rz + riverDef.halfWidth,
-          side,
-          settlement.seed + idx * 31
-        );
+        addWoodenPierAndBoat(batcher, px, side === 1 ? rz - riverDef.halfWidth : rz + riverDef.halfWidth, side, settlement.seed + idx * 31);
       }
     });
   } else {
     envBatcher.addBox('grass', -horizonX, -0.35, -horizonZ, horizonX, -0.24, horizonZ, 24.0);
   }
 
-  // === 2. ARCHED STONE BRIDGES ===
+  // === 2. SEAMLESS CONTINUOUS STREET NETWORK (URBAN HULLS AT ROAD LEVEL) ===
+  const roadMat: ShopMatKey = settlement.scale === 'Village' ? 'curb' : 'street';
+  for (const hull of urbanHulls) {
+    addConvexPolyCap(batcher, roadMat, hull, -0.14, settlement.scale === 'Village' ? 2.4 : 4.6);
+  }
+
+  // === 3. RAISED POLYGONAL URBAN BLOCKS, CURBS, SQUARES, PARKS & STREETLAMPS ===
+  let treeSeed = 911 + (settlement.seed % 997);
+  let streetLampLights = 6;
+
+  for (const blk of blocks) {
+    if (blk.kind === 'park') {
+      addConvexPolyCap(envBatcher, 'grass', blk.poly, -0.01, 6.0);
+      addConvexPolyWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
+      // Park trees & benches
+      for (const [vx, vz] of blk.poly) {
+        const tx = blk.cx + (vx - blk.cx) * 0.65;
+        const tz = blk.cz + (vz - blk.cz) * 0.65;
+        foliage.addArchitecturalTree(tx, 0.01, tz, 1.05, treeSeed++, foliagePalette);
+      }
+      foliage.addArchitecturalTree(blk.cx, 0.01, blk.cz, 1.25, treeSeed++, foliagePalette);
+      if (showTerrace) {
+        addParkBench(batcher, blk.cx - 3.5, blk.cz, Math.PI * 0.5);
+        addParkBench(batcher, blk.cx + 3.5, blk.cz, -Math.PI * 0.5);
+      }
+    } else if (blk.kind === 'square') {
+      addConvexPolyCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
+      addConvexPolyWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
+      if (blk.hasFountain) {
+        addFountain(batcher, envBatcher, blk.cx, blk.cz + 3.0);
+      }
+      for (const [vx, vz] of blk.poly) {
+        const tx = blk.cx + (vx - blk.cx) * 0.72;
+        const tz = blk.cz + (vz - blk.cz) * 0.72;
+        // Don't plant on top of landmark at north end
+        if (tz < blk.cz - 2.5) continue;
+        addTreePitGrate(batcher, tx, 0.0, tz);
+        foliage.addArchitecturalTree(tx, 0.02, tz, 1.0, treeSeed++, foliagePalette);
+      }
+      if (showTerrace) {
+        addParkBench(batcher, blk.cx - 4.6, blk.cz + 3.0, Math.PI * 0.5);
+        addParkBench(batcher, blk.cx + 4.6, blk.cz + 3.0, -Math.PI * 0.5);
+      }
+    } else {
+      // Dense Urban Block Island: raised continuous stone sidewalk & courtyard paving!
+      addConvexPolyCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
+      addConvexPolyWalls(batcher, 'curb', blk.poly, -0.145, 0.015, 1.5);
+
+      // Courtyard tree(s) in the enclosed center of larger urban blocks (Parisian courtyard feel!)
+      if (blk.area > 580) {
+        foliage.addArchitecturalTree(blk.cx, 0.01, blk.cz, 1.05, treeSeed++, foliagePalette);
+      }
+
+      // Vintage streetlamps along block sidewalk edges
+      if (showTerrace) {
+        for (let e = 0; e < blk.poly.length; e++) {
+          const a = blk.poly[e];
+          const b = blk.poly[(e + 1) % blk.poly.length];
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (len < 12) continue;
+          const mx = (a[0] + b[0]) * 0.5;
+          const mz = (a[1] + b[1]) * 0.5;
+          // Nudge slightly inward from curb
+          const inx = -(b[1] - a[1]) / len;
+          const inz = (b[0] - a[0]) / len;
+          const lx = mx + inx * 0.55;
+          const lz = mz + inz * 0.55;
+          const addLight = streetLampLights > 0 && e === 0;
+          addVintageStreetlamp(batcher, lx, -0.005, lz, style, dynamicLights, addLight);
+          if (addLight) streetLampLights--;
+        }
+      }
+    }
+  }
+
+  // === 4. ARCHED STONE BRIDGES ===
   let bridgeLightsBudget = 2;
   for (const br of settlement.bridges) {
     addBridge(batcher, envBatcher, br, style, dynamicLights, showTerrace && bridgeLightsBudget > 0);
     if (!br.isFootbridge && bridgeLightsBudget > 0) bridgeLightsBudget--;
-  }
-
-  // === 3. CURVED POLYLINE ROADS, CLEAN TRIMMED SIDEWALKS & ROUNDED JUNCTIONS ===
-  const isPointInAnyOtherRoadAsphalt = (px: number, pz: number, selfId: string): boolean => {
-    for (const other of roads) {
-      if (other.id === selfId) continue;
-      const clearSq = (other.roadWidth * 0.5 + 0.25) ** 2;
-      for (let s = 0; s < other.pts.length - 1; s++) {
-        if (distPtToSegSq(px, pz, other.pts[s][0], other.pts[s][1], other.pts[s + 1][0], other.pts[s + 1][1]) < clearSq) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
-
-  const isPointInAnyJunction = (px: number, pz: number, extraPad = 0.2): boolean => {
-    for (const j of junctions) {
-      if (Math.hypot(px - j.x, pz - j.z) < j.radius + extraPad) return true;
-    }
-    return false;
-  };
-
-  const isOverRiver = (px: number, pz: number): boolean => {
-    if (!riverDef.enabled) return false;
-    const rz = sampleRiverCenterZ(riverDef, px);
-    return Math.abs(pz - rz) < riverDef.halfWidth + 1.4;
-  };
-
-  let streetLampLights = 6;
-
-  for (const rd of roads) {
-    const pts = rd.pts;
-    const norms = computePolylineNormals(pts);
-    const hw = rd.roadWidth * 0.5;
-    const sw = rd.sidewalkWidth;
-    const isAlley = rd.kind === 'alley';
-    const roadMat: ShopMatKey = rd.cobblestone ? 'sidewalk' : 'street';
-    const roadY = rd.cobblestone ? -0.10 : -0.145;
-    const swY = isAlley ? -0.095 : -0.012;
-
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x0, z0] = pts[i];
-      const [x1, z1] = pts[i + 1];
-      const mx = (x0 + x1) * 0.5;
-      const mz = (z0 + z1) * 0.5;
-      if (isOverRiver(mx, mz)) continue;
-
-      const [nx0, nz0] = norms[i];
-      const [nx1, nz1] = norms[i + 1];
-
-      // Roadway quad
-      batcher.addQuad(
-        roadMat,
-        [x0 - nx0 * hw, roadY, z0 - nz0 * hw],
-        [x0 + nx0 * hw, roadY, z0 + nz0 * hw],
-        [x1 + nx1 * hw, roadY, z1 + nz1 * hw],
-        [x1 - nx1 * hw, roadY, z1 - nz1 * hw],
-        rd.cobblestone ? 1.8 : 4.2,
-        rd.cobblestone ? 1.8 : 4.2
-      );
-
-      // Left & Right Sidewalks + Curbs — STRICTLY TRIMMED around junctions & other road asphalt!
-      if (!isAlley && sw > 0.4) {
-        for (const side of [-1, 1] as const) {
-          const smx = mx + ((nx0 + nx1) * 0.5) * side * (hw + sw * 0.5);
-          const smz = mz + ((nz0 + nz1) * 0.5) * side * (hw + sw * 0.5);
-          if (isPointInAnyJunction(smx, smz, 0.35) || isPointInAnyOtherRoadAsphalt(smx, smz, rd.id)) {
-            continue;
-          }
-          const in0x = x0 + nx0 * side * hw;
-          const in0z = z0 + nz0 * side * hw;
-          const out0x = x0 + nx0 * side * (hw + sw);
-          const out0z = z0 + nz0 * side * (hw + sw);
-          const in1x = x1 + nx1 * side * hw;
-          const in1z = z1 + nz1 * side * hw;
-          const out1x = x1 + nx1 * side * (hw + sw);
-          const out1z = z1 + nz1 * side * (hw + sw);
-
-          if (side === 1) {
-            batcher.addQuad('sidewalk', [in0x, swY, in0z], [out0x, swY, out0z], [out1x, swY, out1z], [in1x, swY, in1z], 1.4, 1.4);
-          } else {
-            batcher.addQuad('sidewalk', [out0x, swY, out0z], [in0x, swY, in0z], [in1x, swY, in1z], [out1x, swY, out1z], 1.4, 1.4);
-          }
-          // Vertical curb riser face
-          batcher.addQuad(
-            'curb',
-            [in0x, roadY, in0z],
-            [in1x, roadY, in1z],
-            [in1x, swY + 0.015, in1z],
-            [in0x, swY + 0.015, in0z],
-            1.4,
-            0.3
-          );
-
-          // Curved boulevard streetlamps spaced organically along sidewalks
-          if (showTerrace && rd.kind !== 'riverside' && i % 3 === 1 && side === (i % 2 === 0 ? 1 : -1)) {
-            const lx = (in0x + in1x) * 0.5 + ((nx0 + nx1) * 0.5) * side * 0.42;
-            const lz = (in0z + in1z) * 0.5 + ((nz0 + nz1) * 0.5) * side * 0.42;
-            if (!isPointInAnyJunction(lx, lz, 1.8) && !isOverRiver(lx, lz)) {
-              const addLight = streetLampLights > 0 && i % 6 === 1;
-              addVintageStreetlamp(batcher, lx, swY, lz, style, dynamicLights, addLight);
-              if (addLight) streetLampLights--;
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // Stamp clean rounded junction paving discs so angled intersections join seamlessly with ZERO cracks
-  for (const j of junctions) {
-    if (isOverRiver(j.x, j.z)) continue;
-    const jMat: ShopMatKey = j.cobblestone ? 'sidewalk' : 'street';
-    const jY = j.cobblestone ? -0.098 : -0.143;
-    batcher.addCylinder(jMat, j.x, jY - 0.06, jY, j.z, j.radius, j.radius, 18);
-  }
-
-  // === 4. PLAZAS, VILLAGE GREEN & PARKS (ROTATED TO MATCH CURVED TOWN) ===
-  let treeSeed = 911 + (settlement.seed % 997);
-  for (const pl of settlement.plazas) {
-    const cosR = Math.cos(pl.rotY);
-    const sinR = Math.sin(pl.rotY);
-    const toW = (lx: number, lz: number): [number, number] => [
-      pl.cx + lx * cosR + lz * sinR,
-      pl.cz - lx * sinR + lz * cosR,
-    ];
-
-    if (pl.kind === 'square') {
-      batcher.addRotatedBox('sidewalk', pl.cx, -0.05, pl.cz, pl.width, 0.14, pl.depth, 0, pl.rotY, 0, 1.5);
-      batcher.addRotatedBox('curb', pl.cx, -0.03, pl.cz, pl.width + 0.45, 0.12, pl.depth + 0.45, 0, pl.rotY, 0, 1.4);
-    } else {
-      envBatcher.addRotatedBox('grass', pl.cx, -0.06, pl.cz, pl.width, 0.14, pl.depth, 0, pl.rotY, 0, 4.0);
-      batcher.addRotatedBox('sidewalk', pl.cx, 0.015, pl.cz, 2.4, 0.03, pl.depth, 0, pl.rotY, 0, 1.4);
-      batcher.addRotatedBox('sidewalk', pl.cx, 0.015, pl.cz, pl.width, 0.03, 2.4, 0, pl.rotY, 0, 1.4);
-    }
-
-    if (pl.hasFountain) {
-      addFountain(batcher, envBatcher, pl.cx, pl.cz);
-    }
-
-    const hw = pl.width * 0.5 - 2.2;
-    const hd = pl.depth * 0.5 - 2.2;
-    const treeOffsets: [number, number][] = [
-      [-hw, -hd],
-      [hw, -hd],
-      [-hw, hd],
-      [hw, hd],
-    ];
-    if (pl.width > 20) treeOffsets.push([0, -hd], [0, hd]);
-    for (const [lx, lz] of treeOffsets) {
-      const [tx, tz] = toW(lx, lz);
-      if (pl.kind === 'square') addTreePitGrate(batcher, tx, 0.02, tz);
-      foliage.addArchitecturalTree(tx, 0.04, tz, 1.05, treeSeed++, foliagePalette);
-    }
-
-    if (showTerrace && pl.depth >= 11) {
-      for (const [lx, lz, rot] of [
-        [-4.8, 0, Math.PI * 0.5 + pl.rotY],
-        [4.8, 0, -Math.PI * 0.5 + pl.rotY],
-        [0, -4.6, pl.rotY],
-        [0, 4.6, Math.PI + pl.rotY],
-      ] as [number, number, number][]) {
-        const [bx, bz] = toW(lx, lz);
-        addParkBench(batcher, bx, bz, rot);
-      }
-    }
   }
 
   // === 5. CIVIC LANDMARKS ===
@@ -678,7 +517,7 @@ export function generateSettlementScene(
     maxY = Math.max(maxY, lm.height + 4.0);
   }
 
-  // === 6. SETTLEMENT BUILDINGS + PAVED COURTYARD / LOT PADS ===
+  // === 6. DENSE PERIMETER BUILDINGS ON EVERY URBAN BLOCK ===
   let neonLightsRemaining = 4;
   let totalVitrines = 0;
   let totalTables = 0;
@@ -693,22 +532,6 @@ export function generateSettlementScene(
       ? { ...parcel.spec, business: parcel.spec.secondBusiness }
       : undefined;
     const secondMats = secondSpec ? materials.getSettlementBuildingSet(style, secondSpec) : undefined;
-
-    // Paved urban courtyard/lot pad beneath and slightly around each parcel so urban blocks feel cohesive
-    const padExtra = parcel.zone === 'residential' ? 1.8 : 2.8;
-    batcher.addRotatedBox(
-      'sidewalk',
-      parcel.x,
-      -0.09,
-      parcel.z,
-      parcel.width + padExtra,
-      0.16,
-      parcel.depth + padExtra,
-      0,
-      parcel.rotY,
-      0,
-      1.6
-    );
 
     const wantsNeonLight = Boolean(parcel.spec.neon && parcel.spec.neon !== 'Off' && neonLightsRemaining > 0);
     const built = buildBuildingArchitecture(localState, style, showAwnings, materials, parcel.spec, {
@@ -746,42 +569,31 @@ export function generateSettlementScene(
     maxStories = Math.max(maxStories, built.stats.stories);
   }
 
-  // === 7. LUSH RIVERSIDE TREES & COUNTRYSIDE PERIMETER GROVES ===
+  // === 7. RIVERSIDE & COUNTRYSIDE PERIMETER TREES ===
   const rng = seeded(settlement.seed ^ 0x82c41f);
   if (riverDef.enabled) {
-    for (let tx = bounds.minX - 60; tx <= bounds.maxX + 60; tx += 11) {
+    for (let tx = bounds.minX - 60; tx <= bounds.maxX + 60; tx += 12) {
       const nearBridge = settlement.bridges.some((b) => Math.abs(tx - b.x) < b.width * 0.95);
       if (nearBridge) continue;
       const rz = sampleRiverCenterZ(riverDef, tx);
       if (rng() < 0.78) {
-        const tz = rz - riverDef.halfWidth - 1.6 - rng() * 1.4;
-        foliage.addArchitecturalTree(tx, -0.02, tz, 0.95 + rng() * 0.42, treeSeed++, foliagePalette);
+        foliage.addArchitecturalTree(tx, -0.02, rz - riverDef.halfWidth - 1.5, 0.95 + rng() * 0.35, treeSeed++, foliagePalette);
       }
       if (rng() < 0.78) {
-        const tz = rz + riverDef.halfWidth + 1.6 + rng() * 1.4;
-        foliage.addArchitecturalTree(tx + 4, -0.02, tz, 0.95 + rng() * 0.42, treeSeed++, foliagePalette);
+        foliage.addArchitecturalTree(tx + 4, -0.02, rz + riverDef.halfWidth + 1.5, 0.95 + rng() * 0.35, treeSeed++, foliagePalette);
       }
     }
   }
 
-  // Natural tree belt framing the outskirts of the village/town so it dissolves into countryside
-  const ringCount = settlement.scale === 'Village' ? 58 : 76;
-  const rxBase = (bounds.maxX - bounds.minX) * 0.5 + 14;
-  const rzBase = (bounds.maxZ - bounds.minZ) * 0.5 + 14;
+  const ringCount = settlement.scale === 'Village' ? 54 : 72;
+  const rxBase = (bounds.maxX - bounds.minX) * 0.5 + 16;
+  const rzBase = (bounds.maxZ - bounds.minZ) * 0.5 + 16;
   for (let i = 0; i < ringCount; i++) {
     const ang = (i / ringCount) * Math.PI * 2 + (rng() - 0.5) * 0.14;
-    const distMul = 0.95 + rng() * 0.65;
+    const distMul = 0.96 + rng() * 0.65;
     const tx = Math.cos(ang) * rxBase * distMul;
     const tz = Math.sin(ang) * rzBase * distMul;
-    if (isOverRiver(tx, tz)) continue;
-    // Skip if right on top of a road exit
-    const onRoad = roads.some((rd) =>
-      rd.pts.some((_, s) =>
-        s < rd.pts.length - 1 &&
-        distPtToSegSq(tx, tz, rd.pts[s][0], rd.pts[s][1], rd.pts[s + 1][0], rd.pts[s + 1][1]) < (rd.roadWidth + 4) ** 2
-      )
-    );
-    if (onRoad) continue;
+    if (riverDef.enabled && Math.abs(tz - sampleRiverCenterZ(riverDef, tx)) < riverDef.halfWidth + 4) continue;
     foliage.addArchitecturalTree(tx, -0.22, tz, 1.05 + rng() * 0.55, treeSeed++, foliagePalette);
   }
 

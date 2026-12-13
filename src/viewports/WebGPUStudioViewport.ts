@@ -649,9 +649,9 @@ export class WebGPUStudioViewport {
     this.renderer.toneMappingExposure = this.studioOptions.exposure ?? L.exposure;
     this.scene.environmentIntensity = L.envIntensity;
     if (this.isSettlementActive) {
-      const skyHex = key === 'mood-c' ? '#17223d' : key === 'mood-b' ? '#d8b496' : '#c9d9ea';
+      const skyHex = key === 'mood-c' ? '#17223d' : key === 'mood-b' ? '#d8b496' : '#cfe0f0';
       this.scene.background = new THREE.Color(skyHex);
-      this.scene.fog = new THREE.FogExp2(skyHex, key === 'mood-c' ? 0.0046 : 0.0036);
+      this.scene.fog = new THREE.Fog(skyHex, 210, 480);
     } else {
       this.scene.background = null;
       this.scene.fog = this.studioOptions.cityContext

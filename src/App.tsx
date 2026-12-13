@@ -507,7 +507,7 @@ export const App: React.FC = () => {
   }, []);
 
   const frameSettlementSquare = useCallback((settlement: SettlementSpec) => {
-    const sq = settlement.plazas[0];
+    const sq = settlement.blocks.find((b) => b.kind === 'square');
     const cx = sq ? sq.cx : 0;
     const cz = sq ? sq.cz : -4;
     const target = new THREE.Vector3(cx, 3.8, cz - 4);

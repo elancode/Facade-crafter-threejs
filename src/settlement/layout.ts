@@ -12,20 +12,20 @@ import {
   seeded,
   usesTenant,
 } from '../project/procedural';
+import { GROUND_STORY_H, UPPER_STORY_H } from '../project/generator';
 import {
   BridgeDef,
   LandmarkDef,
   ParcelZone,
-  PlazaDef,
   RiverDef,
-  RoadJunction,
-  RoadKind,
-  RoadPolyline,
   SettlementParams,
   SettlementParcel,
   SettlementSpec,
+  UrbanBlock,
   sampleRiverCenterZ,
 } from './types';
+
+type Pt2 = [number, number];
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
@@ -46,49 +46,157 @@ function pickWeighted<T>(rng: () => number, entries: [T, number][]): T {
   return entries[entries.length - 1][0];
 }
 
-// === 2D ORIENTED BOUNDING BOX (OBB) SAT COLLISION ===
+// === 2D CONVEX POLYGON GEOMETRY (BSP SPLITTING, INSETTING, POINT-IN-POLY) ===
+
+function polySignedArea(poly: Pt2[]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    a += x0 * z1 - x1 * z0;
+  }
+  return a * 0.5;
+}
+
+function ensureCCW(poly: Pt2[]): Pt2[] {
+  // In (X, Z) plane, ensure positive signed area (counter-clockwise in X-right, Z-down math)
+  return polySignedArea(poly) < 0 ? [...poly].reverse() : poly;
+}
+
+function polyCentroid(poly: Pt2[]): Pt2 {
+  let cx = 0;
+  let cz = 0;
+  for (const [x, z] of poly) {
+    cx += x;
+    cz += z;
+  }
+  const inv = 1 / Math.max(1, poly.length);
+  return [cx * inv, cz * inv];
+}
+
+function polyBounds(poly: Pt2[]): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const [x, z] of poly) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+
+/** Clip a convex polygon against half-plane nx*(x - px) + nz*(z - pz) >= 0 */
+function clipConvexPoly(poly: Pt2[], px: number, pz: number, nx: number, nz: number): Pt2[] {
+  const out: Pt2[] = [];
+  const n = poly.length;
+  if (n < 3) return out;
+
+  const dist = (p: Pt2) => (p[0] - px) * nx + (p[1] - pz) * nz;
+
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const da = dist(a);
+    const db = dist(b);
+    const inA = da >= -1e-6;
+    const inB = db >= -1e-6;
+
+    if (inA && inB) {
+      out.push(b);
+    } else if (inA && !inB) {
+      const t = da / (da - db);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    } else if (!inA && inB) {
+      const t = da / (da - db);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      out.push(b);
+    }
+  }
+  return cleanPoly(out);
+}
+
+function cleanPoly(poly: Pt2[]): Pt2[] {
+  const res: Pt2[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const prev = res[res.length - 1];
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.15) {
+      res.push(p);
+    }
+  }
+  if (res.length > 2 && Math.hypot(res[0][0] - res[res.length - 1][0], res[0][1] - res[res.length - 1][1]) < 0.15) {
+    res.pop();
+  }
+  return res.length >= 3 ? res : [];
+}
+
+/** Inset a convex CCW polygon inward by `inset` meters along every edge */
+function insetConvexPoly(poly: Pt2[], inset: number): Pt2[] {
+  let cur = ensureCCW(poly);
+  const n = cur.length;
+  const orig = [...cur];
+  for (let i = 0; i < n; i++) {
+    const a = orig[i];
+    const b = orig[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) continue;
+    // Inward normal for CCW polygon (signedArea > 0): (-dz/len, dx/len)
+    const inx = -dz / len;
+    const inz = dx / len;
+    cur = clipConvexPoly(cur, a[0] + inx * inset, a[1] + inz * inset, inx, inz);
+    if (cur.length < 3) return [];
+  }
+  return cur;
+}
+
+function pointInConvexPoly(poly: Pt2[], px: number, pz: number, margin = 0): boolean {
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const inx = -dz / len;
+    const inz = dx / len;
+    if ((px - a[0]) * inx + (pz - a[1]) * inz < margin) return false;
+  }
+  return true;
+}
+
+// === 2D OBB SAT COLLISION ===
 interface OBB2 {
   cx: number;
   cz: number;
   hw: number;
   hd: number;
-  ux: number; // local +X axis (right)
+  ux: number;
   uz: number;
-  vx: number; // local +Z axis (front)
+  vx: number;
   vz: number;
 }
 
 function makeOBB(cx: number, cz: number, width: number, depth: number, rotY: number): OBB2 {
   const c = Math.cos(rotY);
   const s = Math.sin(rotY);
-  // Three.js rotation.y: local (1,0,0) -> (c, 0, -s), local (0,0,1) -> (s, 0, c)
-  return {
-    cx,
-    cz,
-    hw: width * 0.5,
-    hd: depth * 0.5,
-    ux: c,
-    uz: -s,
-    vx: s,
-    vz: c,
-  };
+  return { cx, cz, hw: width * 0.5, hd: depth * 0.5, ux: c, uz: -s, vx: s, vz: c };
 }
 
-function obbCorners(o: OBB2, pad = 0): [number, number][] {
-  const hw = o.hw + pad;
-  const hd = o.hd + pad;
+function obbCorners(o: OBB2): Pt2[] {
   return [
-    [o.cx - o.ux * hw - o.vx * hd, o.cz - o.uz * hw - o.vz * hd],
-    [o.cx + o.ux * hw - o.vx * hd, o.cz + o.uz * hw - o.vz * hd],
-    [o.cx + o.ux * hw + o.vx * hd, o.cz + o.uz * hw + o.vz * hd],
-    [o.cx - o.ux * hw + o.vx * hd, o.cz - o.uz * hw + o.vz * hd],
+    [o.cx - o.ux * o.hw - o.vx * o.hd, o.cz - o.uz * o.hw - o.vz * o.hd],
+    [o.cx + o.ux * o.hw - o.vx * o.hd, o.cz + o.uz * o.hw - o.vz * o.hd],
+    [o.cx + o.ux * o.hw + o.vx * o.hd, o.cz + o.uz * o.hw + o.vz * o.hd],
+    [o.cx - o.ux * o.hw + o.vx * o.hd, o.cz - o.uz * o.hw + o.vz * o.hd],
   ];
 }
 
 function obbsOverlap(a: OBB2, b: OBB2, pad = 0): boolean {
   const dx = b.cx - a.cx;
   const dz = b.cz - a.cz;
-  const axes: [number, number][] = [
+  const axes: Pt2[] = [
     [a.ux, a.uz],
     [a.vx, a.vz],
     [b.ux, b.uz],
@@ -103,118 +211,95 @@ function obbsOverlap(a: OBB2, b: OBB2, pad = 0): boolean {
   return true;
 }
 
-function distPtToSegSq(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
-  const vx = x1 - x0;
-  const vz = z1 - z0;
-  const lenSq = vx * vx + vz * vz;
-  if (lenSq < 1e-6) return (px - x0) ** 2 + (pz - z0) ** 2;
-  const t = clamp(((px - x0) * vx + (pz - z0) * vz) / lenSq, 0, 1);
-  const cx = x0 + vx * t;
-  const cz = z0 + vz * t;
-  return (px - cx) ** 2 + (pz - cz) ** 2;
+// === RECURSIVE ORGANIC BLOCK BSP SUBDIVISION (PARIS / EUROPEAN URBAN FABRIC) ===
+
+interface RawBlock {
+  outer: Pt2[];
+  depth: number;
+  streetInset: number;
 }
 
-function sampleQuadBezier(
-  p0: [number, number],
-  p1: [number, number],
-  p2: [number, number],
-  segs: number
-): [number, number][] {
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs;
-    const it = 1 - t;
-    pts.push([
-      it * it * p0[0] + 2 * it * t * p1[0] + t * t * p2[0],
-      it * it * p0[1] + 2 * it * t * p1[1] + t * t * p2[1],
-    ]);
+function subdivideBlockBSP(
+  poly: Pt2[],
+  rng: () => number,
+  depth: number,
+  maxDepth: number,
+  targetArea: number,
+  minSpan: number,
+  isVillage: boolean,
+  out: RawBlock[]
+): void {
+  const ccw = ensureCCW(poly);
+  const area = Math.abs(polySignedArea(ccw));
+  const b = polyBounds(ccw);
+  const spanX = b.maxX - b.minX;
+  const spanZ = b.maxZ - b.minZ;
+  const maxSpan = Math.max(spanX, spanZ);
+  const minDim = Math.min(spanX, spanZ);
+
+  if (depth >= maxDepth || (area < targetArea && maxSpan < minSpan * 1.45) || minDim < minSpan * 0.65) {
+    // Street half-width: narrower alleys for deep subdivisions, wider boulevards for shallow ones
+    const halfStreet = isVillage
+      ? depth <= 1 ? 3.4 : 2.6
+      : depth <= 1 ? 4.8 : depth === 2 ? 3.8 : 3.0;
+    out.push({ outer: ccw, depth, streetInset: halfStreet });
+    return;
   }
-  return pts;
-}
 
-function sampleCubicBezier(
-  p0: [number, number],
-  p1: [number, number],
-  p2: [number, number],
-  p3: [number, number],
-  segs: number
-): [number, number][] {
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs;
-    const it = 1 - t;
-    pts.push([
-      it ** 3 * p0[0] + 3 * it * it * t * p1[0] + 3 * it * t * t * p2[0] + t ** 3 * p3[0],
-      it ** 3 * p0[1] + 3 * it * it * t * p1[1] + 3 * it * t * t * p2[1] + t ** 3 * p3[1],
-    ]);
-  }
-  return pts;
-}
-
-function segIntersect2D(
-  a0: [number, number],
-  a1: [number, number],
-  b0: [number, number],
-  b1: [number, number]
-): [number, number] | null {
-  const rX = a1[0] - a0[0];
-  const rZ = a1[1] - a0[1];
-  const sX = b1[0] - b0[0];
-  const sZ = b1[1] - b0[1];
-  const denom = rX * sZ - rZ * sX;
-  if (Math.abs(denom) < 1e-5) return null;
-  const qpX = b0[0] - a0[0];
-  const qpZ = b0[1] - a0[1];
-  const t = (qpX * sZ - qpZ * sX) / denom;
-  const u = (qpX * rZ - qpZ * rX) / denom;
-  if (t >= -0.02 && t <= 1.02 && u >= -0.02 && u <= 1.02) {
-    return [a0[0] + t * rX, a0[1] + t * rZ];
-  }
-  return null;
-}
-
-function detectJunctions(roads: RoadPolyline[]): RoadJunction[] {
-  const raw: { x: number; z: number; r: number; cobble: boolean }[] = [];
-  for (let i = 0; i < roads.length; i++) {
-    const ra = roads[i];
-    for (let j = i + 1; j < roads.length; j++) {
-      const rb = roads[j];
-      for (let sa = 0; sa < ra.pts.length - 1; sa++) {
-        for (let sb = 0; sb < rb.pts.length - 1; sb++) {
-          const hit = segIntersect2D(ra.pts[sa], ra.pts[sa + 1], rb.pts[sb], rb.pts[sb + 1]);
-          if (hit) {
-            const r = Math.max(ra.roadWidth, rb.roadWidth) * 0.56 + 1.0;
-            raw.push({
-              x: hit[0],
-              z: hit[1],
-              r,
-              cobble: Boolean(ra.cobblestone && rb.cobblestone),
-            });
-          }
-        }
-      }
+  // Pick the longest edge (or one of the top 2 edges) to cut roughly across — producing natural angled streets & T-junctions!
+  let bestIdx = 0;
+  let bestLen = -1;
+  for (let i = 0; i < ccw.length; i++) {
+    const p0 = ccw[i];
+    const p1 = ccw[(i + 1) % ccw.length];
+    const l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    if (l > bestLen) {
+      bestLen = l;
+      bestIdx = i;
     }
   }
-  // Cluster nearby hits into single clean junctions
-  const junctions: RoadJunction[] = [];
-  for (const cand of raw) {
-    const existing = junctions.find((j) => Math.hypot(j.x - cand.x, j.z - cand.z) < Math.max(j.radius, cand.r) * 1.15);
-    if (existing) {
-      existing.x = (existing.x + cand.x) * 0.5;
-      existing.z = (existing.z + cand.z) * 0.5;
-      existing.radius = Math.max(existing.radius, cand.r);
-    } else {
-      junctions.push({
-        id: `j_${junctions.length + 1}`,
-        x: cand.x,
-        z: cand.z,
-        radius: cand.r,
-        cobblestone: cand.cobble,
-      });
-    }
+
+  const e0 = ccw[bestIdx];
+  const e1 = ccw[(bestIdx + 1) % ccw.length];
+  const ex = e1[0] - e0[0];
+  const ez = e1[1] - e0[1];
+  const eLen = Math.hypot(ex, ez) || 1;
+  // Unit vector along longest edge
+  const tx = ex / eLen;
+  const tz = ez / eLen;
+
+  // Organic split point along the edge (0.38..0.62) and organic angle jitter (±14°..24° like real historic streets!)
+  const splitT = 0.38 + rng() * 0.24;
+  const px = e0[0] + ex * splitT;
+  const pz = e0[1] + ez * splitT;
+
+  const angleJitter = (rng() - 0.5) * (isVillage ? 0.52 : 0.42);
+  const c = Math.cos(angleJitter);
+  const s = Math.sin(angleJitter);
+  // Normal of the cutting line (roughly along the longest edge, jittered so blocks become organic trapezoids & pentagons!)
+  const nx = tx * c - tz * s;
+  const nz = tx * s + tz * c;
+
+  const left = clipConvexPoly(ccw, px, pz, nx, nz);
+  const right = clipConvexPoly(ccw, px, pz, -nx, -nz);
+
+  if (left.length < 3 || right.length < 3) {
+    out.push({ outer: ccw, depth, streetInset: 3.4 });
+    return;
   }
-  return junctions;
+
+  const leftArea = Math.abs(polySignedArea(left));
+  const rightArea = Math.abs(polySignedArea(right));
+  if (leftArea < 240 || rightArea < 240) {
+    out.push({ outer: ccw, depth, streetInset: 3.4 });
+    return;
+  }
+
+  subdivideBlockBSP(left, rng, depth + 1, maxDepth, targetArea, minSpan, isVillage, out);
+  subdivideBlockBSP(right, rng, depth + 1, maxDepth, targetArea, minSpan, isVillage, out);
 }
+
+// === BUILDING SPEC SELECTION ===
 
 function pickSettlementBusiness(
   rng: () => number,
@@ -239,21 +324,21 @@ function pickSettlementBusiness(
             ['Pharmacy', 1.2],
           ]
         : [
-            ['Coffee shop', 2.6],
+            ['Coffee shop', 2.8],
             ['Bakery', 2.3],
-            ['Patisserie', isParis ? 2.4 : 1.1],
-            ['Restaurant', 2.1],
+            ['Patisserie', isParis ? 2.6 : 1.1],
+            ['Restaurant', 2.2],
             ['Bookstore', 1.8],
             ['Clothing store', 1.7],
             ['Pharmacy', 1.4],
             ['Pub', 1.6],
             ['Deli', 1.4],
-            ['Market', 1.1],
+            ['Market', 1.0],
           ]
       : [
           ['Bakery', 2.2],
           ['Coffee shop', 2.2],
-          ['Pub', 1.6],
+          ['Pub', 1.5],
           ['Deli', 1.3],
           ['Pharmacy', 1.3],
           ['Bookstore', 1.2],
@@ -277,7 +362,6 @@ function buildParcelSpec(
   baseWeathering: number,
   targetW: number,
   targetD: number,
-  isCorner: boolean,
   forceHotel: boolean,
   prevBusiness?: BusinessType
 ): BuildingSpec {
@@ -287,61 +371,51 @@ function buildParcelSpec(
   if (forceHotel) {
     type = 'Hotel';
   } else if (isVillage) {
-    if (zone === 'core') {
-      type = pickWeighted(rng, [
-        ['Mixed-use', 2.8],
-        ['Single-story shop', 2.2],
-        ['Townhouse', 2.2],
-        ['Detached house', 1.8],
-        ['Market hall', 0.55],
-      ]);
-    } else {
-      type = pickWeighted(rng, [
-        ['Detached house', 4.0],
-        ['Townhouse', 2.6],
-        ['Single-story shop', 0.9],
-        ['Mixed-use', 0.8],
-      ]);
-    }
+    type =
+      zone === 'core'
+        ? pickWeighted(rng, [
+            ['Mixed-use', 2.8],
+            ['Townhouse', 2.6],
+            ['Single-story shop', 2.0],
+            ['Detached house', 1.6],
+          ])
+        : pickWeighted(rng, [
+            ['Detached house', 3.4],
+            ['Townhouse', 2.8],
+            ['Mixed-use', 1.2],
+            ['Single-story shop', 0.8],
+          ]);
   } else {
-    if (zone === 'core') {
-      type = pickWeighted(rng, [
-        ['Mixed-use', 4.0],
-        ['Townhouse', 2.0],
-        ['Apartment', 1.8],
-        ['Hotel', 0.45],
-        ...(isCorner ? ([['Corner building', 1.8]] as [BuildingType, number][]) : []),
-      ]);
-    } else if (zone === 'commercial' || zone === 'riverside') {
-      type = pickWeighted(rng, [
-        ['Mixed-use', 3.4],
-        ['Townhouse', 2.4],
-        ['Apartment', 1.8],
-        ['Single-story shop', 1.1],
-      ]);
-    } else {
-      type = pickWeighted(rng, [
-        ['Townhouse', 3.6],
-        ['Detached house', 2.6],
-        ['Apartment', 2.2],
-        ['Mixed-use', 1.0],
-      ]);
-    }
+    // Real Parisian / dense town fabric: continuous 3-5F mixed-use & apartment blocks!
+    type =
+      zone === 'core'
+        ? pickWeighted(rng, [
+            ['Mixed-use', 4.4],
+            ['Apartment', 2.4],
+            ['Townhouse', 2.0],
+            ['Hotel', 0.4],
+          ])
+        : zone === 'commercial' || zone === 'riverside'
+          ? pickWeighted(rng, [
+              ['Mixed-use', 3.8],
+              ['Apartment', 2.4],
+              ['Townhouse', 2.2],
+            ])
+          : pickWeighted(rng, [
+              ['Townhouse', 3.2],
+              ['Apartment', 2.8],
+              ['Mixed-use', 1.8],
+              ['Detached house', 1.2],
+            ]);
   }
 
   let groundFloor: GroundFloor = 'Default';
   if (type === 'Hotel') {
     groundFloor = rng() < 0.55 ? 'Lobby and storefront' : 'Default';
-  } else if (zone === 'core' || zone === 'commercial') {
-    if (type === 'Mixed-use' || type === 'Corner building') {
-      groundFloor = rng() < 0.2 && targetW >= 10 ? 'Multiple storefronts' : 'Commercial storefront';
-    } else if (type === 'Townhouse' || type === 'Apartment') {
-      groundFloor = rng() < 0.65 ? 'Commercial storefront' : 'Default';
-    }
-  } else if (zone === 'riverside') {
-    groundFloor = rng() < 0.52 ? 'Commercial storefront' : 'Default';
+  } else if (zone === 'core' || zone === 'commercial' || zone === 'riverside') {
+    groundFloor = rng() < 0.78 ? 'Commercial storefront' : 'Default';
   } else {
-    groundFloor = rng() < 0.16 ? 'Commercial storefront' : 'Default';
+    groundFloor = rng() < 0.3 ? 'Commercial storefront' : 'Default';
   }
 
   const needsTenant = usesTenant(type, groundFloor);
@@ -350,39 +424,32 @@ function buildParcelSpec(
     : defaultTenant(type) !== 'None' && groundFloor === 'Default'
       ? pickSettlementBusiness(rng, zone, style, prevBusiness)
       : 'None';
-  const secondBusiness: BusinessType | undefined =
-    groundFloor === 'Multiple storefronts'
-      ? pickSettlementBusiness(rng, zone, style, business)
-      : undefined;
 
   let minF = 1;
   let maxF = 2;
   if (isVillage) {
-    minF = 1;
-    maxF = 2;
-    if (type === 'Hotel') minF = 2;
+    minF = zone === 'core' ? 2 : 1;
+    maxF = zone === 'core' ? 3 : 2;
   } else {
     if (zone === 'core') {
-      minF = style === 'style-e' ? 2 : 3;
-      maxF = style === 'style-e' ? 3 : style === 'style-d' || style === 'style-g' ? 5 : 4;
+      minF = style === 'style-e' ? 2 : 4;
+      maxF = style === 'style-e' ? 3 : style === 'style-d' || style === 'style-g' ? 6 : 5;
     } else if (zone === 'commercial' || zone === 'riverside') {
+      minF = style === 'style-e' ? 2 : 3;
+      maxF = style === 'style-e' ? 3 : 5;
+    } else {
       minF = style === 'style-e' ? 1 : 2;
       maxF = style === 'style-e' ? 3 : 4;
-    } else {
-      minF = 1;
-      maxF = style === 'style-e' ? 2 : 3;
     }
   }
   const floors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
 
   const minW = minFrontage(type, groundFloor);
-  const width = snapHalf(clamp(targetW, minW, Math.max(minW, isVillage ? 10.5 : 13.5)));
-  const depth = snapHalf(clamp(targetD, 5.5, isVillage ? 9.5 : 11.5));
+  const width = snapHalf(clamp(targetW, minW, Math.max(minW, isVillage ? 10.5 : 13.0)));
+  const depth = snapHalf(clamp(targetD, 5.5, isVillage ? 9.0 : 10.5));
 
   let roof: RoofType = 'Regional';
-  if (isVillage && (type === 'Detached house' || type === 'Townhouse') && style !== 'style-e' && rng() < 0.72) {
-    roof = 'Gabled';
-  } else if (zone === 'residential' && type === 'Detached house' && style !== 'style-e' && rng() < 0.6) {
+  if (isVillage && (type === 'Detached house' || type === 'Townhouse') && style !== 'style-e' && rng() < 0.68) {
     roof = 'Gabled';
   }
 
@@ -394,17 +461,13 @@ function buildParcelSpec(
     neonMode === 'Off'
       ? 0
       : isVillage
-        ? neonMode === 'Vibrant'
-          ? 0.22
-          : 0.06
+        ? neonMode === 'Vibrant' ? 0.18 : 0.05
         : zone === 'core' || zone === 'commercial'
-          ? neonMode === 'Vibrant'
-            ? 0.62
-            : 0.26
-          : 0.05;
+          ? neonMode === 'Vibrant' ? 0.55 : 0.22
+          : 0.04;
   if (neonChance > 0 && (business !== 'None' || type === 'Hotel') && rng() < neonChance) {
     neon = 'Regional';
-    randomNeon = neonMode === 'Vibrant' ? rng() < 0.65 : rng() < 0.3;
+    randomNeon = neonMode === 'Vibrant' ? rng() < 0.65 : rng() < 0.28;
     neonRoll = Math.floor(rng() * 8);
     neonHeight = snapHalf(clamp(3.5 + rng() * 3.0, 3, Math.max(3.5, floors * 1.5)));
   }
@@ -415,7 +478,6 @@ function buildParcelSpec(
     type,
     groundFloor,
     business,
-    secondBusiness,
     seed,
     floors,
     width,
@@ -444,462 +506,282 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   const weathering = Math.round(clamp(params.weathering, 0, 100));
   const rng = seeded(seed ^ 0x4b91d7);
   const isVillage = params.scale === 'Village';
-  const isHistoricCobble = isVillage || style === 'style-a' || style === 'style-h';
 
-  const sizeMul = params.size === 'Compact' ? 0.8 : params.size === 'Sprawling' ? 1.2 : 1.0;
+  const sizeMul = params.size === 'Compact' ? 0.82 : params.size === 'Sprawling' ? 1.18 : 1.0;
   const halfX = Math.round((isVillage ? 58 : 88) * sizeMul);
   const halfZ = Math.round((isVillage ? 48 : 74) * sizeMul);
 
   const riverDef: RiverDef = {
     enabled: params.river,
-    baseZ: isVillage ? 16 : 24,
-    amplitude: isVillage ? 5.5 : 7.5,
-    frequency: isVillage ? 0.032 : 0.022,
+    baseZ: isVillage ? 16 : 22,
+    amplitude: isVillage ? 4.5 : 6.0,
+    frequency: isVillage ? 0.028 : 0.020,
     phase: rng() * Math.PI * 2,
-    halfWidth: isVillage ? 5.5 : 8.0,
+    halfWidth: isVillage ? 5.5 : 8.2,
     xMin: -320,
     xMax: 320,
   };
 
-  const roads: RoadPolyline[] = [];
-  const plazas: PlazaDef[] = [];
+  // === 1. BUILD ORGANIC POLYGONAL BANK HULLS (NORTH BANK + SOUTH BANK) ===
+  const urbanHulls: Pt2[][] = [];
+  const rawBlocks: RawBlock[] = [];
+
+  const maxDepth = isVillage ? 3 : params.size === 'Sprawling' ? 5 : 4;
+  const targetArea = isVillage ? 950 : 1150;
+  const minSpan = isVillage ? 28 : 34;
+
+  if (riverDef.enabled) {
+    // Compute safe riverbank z-line for north & south hulls (gently angled to follow river trend!)
+    const rzL = sampleRiverCenterZ(riverDef, -halfX);
+    const rzR = sampleRiverCenterZ(riverDef, halfX);
+    const riverMargin = riverDef.halfWidth + 5.5;
+
+    // North Bank: organic chamfered 6-sided urban hull!
+    const northHull = ensureCCW([
+      [-halfX + 10, -halfZ],
+      [halfX - 12, -halfZ + 4],
+      [halfX + 4, -halfZ * 0.35],
+      [halfX - 4, rzR - riverMargin],
+      [-halfX + 4, rzL - riverMargin],
+      [-halfX - 4, -halfZ * 0.42],
+    ]);
+    // South Bank: organic chamfered urban quarter across the river!
+    const southHull = ensureCCW([
+      [-halfX * 0.92, rzL + riverMargin],
+      [halfX * 0.92, rzR + riverMargin],
+      [halfX * 0.84, halfZ - 4],
+      [-halfX * 0.82, halfZ],
+    ]);
+
+    urbanHulls.push(northHull, southHull);
+    subdivideBlockBSP(northHull, rng, 0, maxDepth, targetArea, minSpan, isVillage, rawBlocks);
+    subdivideBlockBSP(southHull, rng, 0, Math.max(2, maxDepth - 1), targetArea * 1.1, minSpan, isVillage, rawBlocks);
+  } else {
+    const fullHull = ensureCCW([
+      [-halfX + 12, -halfZ],
+      [halfX - 10, -halfZ + 4],
+      [halfX + 4, 0],
+      [halfX - 12, halfZ],
+      [-halfX + 10, halfZ - 4],
+      [-halfX - 4, -4],
+    ]);
+    urbanHulls.push(fullHull);
+    subdivideBlockBSP(fullHull, rng, 0, maxDepth, targetArea, minSpan, isVillage, rawBlocks);
+  }
+
+  // === 2. INSET EACH BSP POLYGON TO FORM SEAMLESS URBAN BLOCKS + STREET NETWORK ===
+  const blocks: UrbanBlock[] = [];
+  for (let i = 0; i < rawBlocks.length; i++) {
+    const rb = rawBlocks[i];
+    const insetPoly = insetConvexPoly(rb.outer, rb.streetInset);
+    if (insetPoly.length < 3) continue;
+    const area = Math.abs(polySignedArea(insetPoly));
+    if (area < 140) continue;
+
+    // Ensure no vertex encroaches on the river
+    if (riverDef.enabled) {
+      const touchesRiver = insetPoly.some(([x, z]) => Math.abs(z - sampleRiverCenterZ(riverDef, x)) < riverDef.halfWidth + 2.0);
+      if (touchesRiver) continue;
+    }
+
+    const [cx, cz] = polyCentroid(insetPoly);
+    const distCenter = Math.hypot(cx, cz + 8);
+    const nearRiver = riverDef.enabled && Math.abs(cz - sampleRiverCenterZ(riverDef, cx)) < riverDef.halfWidth + 22;
+    const zone: ParcelZone =
+      distCenter < (isVillage ? 28 : 42)
+        ? 'core'
+        : nearRiver
+          ? 'riverside'
+          : distCenter < (isVillage ? 46 : 68)
+            ? 'commercial'
+            : 'residential';
+
+    blocks.push({
+      id: `blk_${blocks.length + 1}`,
+      poly: insetPoly,
+      outerPoly: rb.outer,
+      cx,
+      cz,
+      area,
+      kind: 'urban',
+      zone,
+    });
+  }
+
+  // Designate 1 central block as the Market Square / Village Green, and 1 riverside/outer block as a Park
+  const northBlocks = blocks.filter((b) => !riverDef.enabled || b.cz < sampleRiverCenterZ(riverDef, b.cx));
+  northBlocks.sort((a, b) => Math.hypot(a.cx, a.cz + 6) - Math.hypot(b.cx, b.cz + 6));
+  const squareBlock = northBlocks[0];
+  if (squareBlock) {
+    squareBlock.kind = 'square';
+    squareBlock.hasFountain = true;
+  }
+  const parkBlock = northBlocks.find((b) => b !== squareBlock && b.area >= 320 && Math.abs(b.cx) > 22);
+  if (parkBlock) {
+    parkBlock.kind = 'park';
+  }
+
+  // === 3. BRIDGES & CIVIC LANDMARK ===
   const bridges: BridgeDef[] = [];
-  const landmarks: LandmarkDef[] = [];
-  const parcels: SettlementParcel[] = [];
-  const occupiedOBBs: OBB2[] = [];
-
-  const pushRoad = (
-    id: string,
-    pts: [number, number][],
-    roadWidth: number,
-    sidewalkWidth: number,
-    kind: RoadKind,
-    cobblestone?: boolean
-  ) => {
-    roads.push({ id, pts, roadWidth, sidewalkWidth, kind, cobblestone });
-  };
-
-  // === 1. ORGANIC CURVED ROAD GRAPH ===
-  const bendA = (rng() - 0.5) * 14;
-  const bendB = (rng() - 0.5) * 14;
-
-  if (isVillage) {
-    // Meandering Village High Lane (curves gently through the village)
-    const highPts = sampleCubicBezier(
-      [-halfX - 18, -14 + bendA * 0.6],
-      [-halfX * 0.35, -20 - bendA * 0.4],
-      [halfX * 0.35, -10 + bendB * 0.5],
-      [halfX + 18, -18 - bendB * 0.4],
-      16
-    );
-    pushRoad('r_high', highPts, 5.4, 1.8, 'street', true);
-
-    // Curved River-Crossing Bridge Lane (angled slightly, not 90°!)
-    const bx = (rng() - 0.5) * 8;
-    const rzB = sampleRiverCenterZ(riverDef, bx);
-    const bridgeRoadPts = sampleCubicBezier(
-      [bx - 8 + bendB * 0.3, -halfZ - 14],
-      [bx - 2, -16],
-      [bx + 1, rzB],
-      [bx + 7 - bendA * 0.3, halfZ + 14],
-      14
-    );
-    pushRoad('r_bridge', bridgeRoadPts, 5.2, 1.7, 'street', true);
-
-    // Riverside Footpath / Quai curving parallel to the north river bank
-    if (riverDef.enabled) {
-      const quayPts: [number, number][] = [];
-      for (let i = 0; i <= 14; i++) {
-        const x = -halfX * 0.92 + (i / 14) * (halfX * 1.84);
-        quayPts.push([x, sampleRiverCenterZ(riverDef, x) - riverDef.halfWidth - 4.4]);
-      }
-      pushRoad('r_quai', quayPts, 3.8, 1.1, 'riverside', true);
-    }
-
-    // Winding North-West Back Alley
-    const alleyPts = sampleQuadBezier(
-      [-halfX * 0.62, -16 + bendA * 0.25],
-      [-halfX * 0.38, -32],
-      [bx - 3, -34],
-      10
-    );
-    pushRoad('r_alley_nw', alleyPts, 3.6, 0.9, 'alley', true);
-
-    // South Bank Hamlet Lane curving along the south bank
-    const southPts: [number, number][] = [];
-    for (let i = 0; i <= 12; i++) {
-      const x = -halfX * 0.85 + (i / 12) * (halfX * 1.7);
-      const rz = riverDef.enabled ? sampleRiverCenterZ(riverDef, x) + riverDef.halfWidth + 11.5 : 32;
-      southPts.push([x, rz + Math.sin(i * 0.5) * 2.2]);
-    }
-    pushRoad('r_south', southPts, 4.6, 1.4, 'alley', true);
-
-    // Village Green near the curve
-    plazas.push({
-      id: 'plaza_green',
-      cx: bx - 15,
-      cz: -4,
-      width: 15,
-      depth: 12,
-      rotY: (rng() - 0.5) * 0.16,
-      kind: 'green',
-      hasFountain: true,
-    });
-
-    // Civic Landmark overlooking the Village Green
-    const lm = landmarkKindForStyle(style, true);
-    const lmX = bx - 16;
-    const lmZ = -26;
-    landmarks.push({
-      id: 'lm_village',
-      x: lmX,
-      z: lmZ,
-      rotY: 0.08,
-      width: 7.5,
-      depth: 7.5,
-      height: style === 'style-c' ? 11.5 : 15.5,
-      kind: lm.kind,
-      label: lm.label,
-    });
-    occupiedOBBs.push(makeOBB(lmX, lmZ, 9.5, 9.5, 0.08));
-
-    if (riverDef.enabled) {
+  if (riverDef.enabled) {
+    const bridgeXs = isVillage ? [0] : [-26, 26];
+    bridgeXs.forEach((bx, idx) => {
+      const rz = sampleRiverCenterZ(riverDef, bx);
       bridges.push({
-        id: 'br_main',
+        id: `br_${idx + 1}`,
         x: bx,
-        zStart: rzB - riverDef.halfWidth - 2.4,
-        zEnd: rzB + riverDef.halfWidth + 2.4,
-        width: 7.4,
+        zStart: rz - riverDef.halfWidth - 4.2,
+        zEnd: rz + riverDef.halfWidth + 4.2,
+        width: isVillage ? 7.6 : 9.4,
         rotY: 0,
       });
-    }
-  } else {
-    // === TOWN: Meandering High Street + River-Following Quai + 2 Angled Bridge Avenues + Winding Side Lanes & Alleys ===
-    const highPts = sampleCubicBezier(
-      [-halfX - 20, -14 + bendA * 0.7],
-      [-halfX * 0.35, -20 - bendA * 0.35],
-      [halfX * 0.35, -13 + bendB * 0.4],
-      [halfX + 20, -18 - bendB * 0.5],
-      18
-    );
-    pushRoad('r_high', highPts, 7.2, 2.6, 'boulevard', isHistoricCobble);
-
-    // River-following North Embankment Boulevard (Quai)
-    if (riverDef.enabled) {
-      const quaiPts: [number, number][] = [];
-      for (let i = 0; i <= 18; i++) {
-        const x = -halfX - 18 + (i / 18) * (halfX * 2 + 36);
-        quaiPts.push([x, sampleRiverCenterZ(riverDef, x) - riverDef.halfWidth - 5.2]);
-      }
-      pushRoad('r_quai_n', quaiPts, 5.8, 2.0, 'riverside', true);
-    }
-
-    // Winding North Ring / Old Quarter Street
-    const northPts = sampleCubicBezier(
-      [-halfX - 14, -44 - bendB * 0.5],
-      [-halfX * 0.3, -49 + bendA * 0.4],
-      [halfX * 0.3, -42 - bendA * 0.35],
-      [halfX + 14, -47 + bendB * 0.4],
-      16
-    );
-    pushRoad('r_north', northPts, 5.8, 2.1, 'street', isHistoricCobble);
-
-    // West & East Bridge Avenues — gently curved & angled (not 90° ruler lines!)
-    const wBridgeX = -28 + (rng() - 0.5) * 4;
-    const eBridgeX = 29 + (rng() - 0.5) * 4;
-    const rzW = sampleRiverCenterZ(riverDef, wBridgeX);
-    const rzE = sampleRiverCenterZ(riverDef, eBridgeX);
-
-    const westAvePts = sampleCubicBezier(
-      [wBridgeX - 10, -halfZ - 16],
-      [wBridgeX - 4, -22],
-      [wBridgeX, rzW],
-      [wBridgeX + 7, halfZ + 16],
-      16
-    );
-    pushRoad('r_west', westAvePts, 6.8, 2.4, 'boulevard', isHistoricCobble);
-
-    const eastAvePts = sampleCubicBezier(
-      [eBridgeX + 9, -halfZ - 16],
-      [eBridgeX + 3, -20],
-      [eBridgeX, rzE],
-      [eBridgeX - 6, halfZ + 16],
-      16
-    );
-    pushRoad('r_east', eastAvePts, 6.8, 2.4, 'boulevard', isHistoricCobble);
-
-    // Diagonal / Curved Old-Town Alleys cutting through blocks!
-    const alleyW = sampleQuadBezier(
-      [-halfX * 0.72, -16 + bendA * 0.3],
-      [-halfX * 0.58, -32],
-      [wBridgeX - 7, -46],
-      10
-    );
-    pushRoad('r_alley_w', alleyW, 3.8, 0.9, 'alley', true);
-
-    const alleyE = sampleQuadBezier(
-      [eBridgeX + 4, -15 + bendB * 0.25],
-      [halfX * 0.56, -28],
-      [halfX * 0.68, -46],
-      10
-    );
-    pushRoad('r_alley_e', alleyE, 3.8, 0.9, 'alley', true);
-
-    const alleyCore = sampleQuadBezier(
-      [wBridgeX - 2, -32],
-      [0, -34 + bendA * 0.25],
-      [eBridgeX + 2, -31],
-      10
-    );
-    pushRoad('r_alley_core', alleyCore, 3.8, 0.9, 'alley', true);
-
-    // South Bank Street curving along the south side of the river
-    const southPts: [number, number][] = [];
-    for (let i = 0; i <= 16; i++) {
-      const x = -halfX - 12 + (i / 16) * (halfX * 2 + 24);
-      const rz = riverDef.enabled ? sampleRiverCenterZ(riverDef, x) + riverDef.halfWidth + 14.5 : 42;
-      southPts.push([x, rz + Math.sin(i * 0.45) * 2.5]);
-    }
-    pushRoad('r_south', southPts, 5.8, 2.1, 'street', isHistoricCobble);
-
-    // Central Town Square (slightly angled to match High Street)
-    plazas.push({
-      id: 'plaza_square',
-      cx: 0,
-      cz: -2,
-      width: 30,
-      depth: 16,
-      rotY: (rng() - 0.5) * 0.1,
-      kind: 'square',
-      hasFountain: true,
     });
+  }
 
-    // Riverside Park on the west bank
-    plazas.push({
-      id: 'plaza_park',
-      cx: -54,
-      cz: 2,
-      width: 22,
-      depth: 15,
-      rotY: (rng() - 0.5) * 0.12,
-      kind: 'park',
-      hasFountain: false,
-    });
-
-    // Civic Landmark overlooking the Town Square
-    const lm = landmarkKindForStyle(style, false);
-    const lmX = 0;
-    const lmZ = -26.5;
+  const landmarks: LandmarkDef[] = [];
+  const occupiedOBBs: OBB2[] = [];
+  if (squareBlock) {
+    const lm = landmarkKindForStyle(style, isVillage);
+    // Place civic landmark on the north edge of the central square block
+    const b = polyBounds(squareBlock.poly);
+    const lmX = squareBlock.cx;
+    const lmZ = b.minZ + 5.8;
     landmarks.push({
-      id: 'lm_town',
+      id: 'lm_main',
       x: lmX,
       z: lmZ,
       rotY: 0,
-      width: 9.5,
-      depth: 9.5,
-      height: style === 'style-c' ? 15.0 : 21.0,
+      width: isVillage ? 7.5 : 9.5,
+      depth: isVillage ? 7.5 : 9.5,
+      height: style === 'style-c' ? (isVillage ? 11.5 : 15.0) : isVillage ? 15.5 : 21.0,
       kind: lm.kind,
       label: lm.label,
     });
-    occupiedOBBs.push(makeOBB(lmX, lmZ, 11.2, 11.2, 0));
-
-    if (riverDef.enabled) {
-      bridges.push(
-        {
-          id: 'br_west',
-          x: wBridgeX,
-          zStart: rzW - riverDef.halfWidth - 2.6,
-          zEnd: rzW + riverDef.halfWidth + 2.6,
-          width: 9.2,
-          rotY: 0,
-        },
-        {
-          id: 'br_east',
-          x: eBridgeX,
-          zStart: rzE - riverDef.halfWidth - 2.6,
-          zEnd: rzE + riverDef.halfWidth + 2.6,
-          width: 9.2,
-          rotY: 0,
-        }
-      );
-    }
+    occupiedOBBs.push(makeOBB(lmX, lmZ, (isVillage ? 7.5 : 9.5) + 2.0, (isVillage ? 7.5 : 9.5) + 2.0, 0));
   }
 
-  // Detect all organic road junctions so sidewalks trim cleanly & intersections pave smoothly
-  const junctions = detectJunctions(roads);
-
-  // Precompute plaza OBBs
-  const plazaOBBs = plazas.map((pl) => makeOBB(pl.cx, pl.cz, pl.width + 1.2, pl.depth + 1.2, pl.rotY));
-
-  // === 2. COLLISION PREDICATES (OBB vs RIVER, ROADS, PLAZAS, EXISTING BUILDINGS) ===
-  const obbClear = (obb: OBB2, pad = 0.25): boolean => {
-    const corners = obbCorners(obb, 0.0);
-    const samplePts: [number, number][] = [...corners, [obb.cx, obb.cz]];
-
-    // Keep inside settlement bounds
-    for (const [px, pz] of corners) {
-      if (px < -halfX - 2 || px > halfX + 2 || pz < -halfZ - 2 || pz > halfZ + 2) return false;
-    }
-
-    // River clearance
-    if (riverDef.enabled) {
-      for (const [px, pz] of samplePts) {
-        const rz = sampleRiverCenterZ(riverDef, px);
-        if (Math.abs(pz - rz) < riverDef.halfWidth + 2.8) return false;
-      }
-    }
-
-    // Plaza clearance
-    for (const po of plazaOBBs) {
-      if (obbsOverlap(obb, po, 0.2)) return false;
-    }
-
-    // Road ribbon clearance (test every corner & midpoint against every road polyline segment)
-    const testPts: [number, number][] = [
-      ...corners,
-      [(corners[0][0] + corners[1][0]) * 0.5, (corners[0][1] + corners[1][1]) * 0.5],
-      [(corners[1][0] + corners[2][0]) * 0.5, (corners[1][1] + corners[2][1]) * 0.5],
-      [(corners[2][0] + corners[3][0]) * 0.5, (corners[2][1] + corners[3][1]) * 0.5],
-      [(corners[3][0] + corners[0][0]) * 0.5, (corners[3][1] + corners[0][1]) * 0.5],
-      [obb.cx, obb.cz],
-    ];
-    for (const rd of roads) {
-      const clearDist = rd.roadWidth * 0.5 + rd.sidewalkWidth - 0.15;
-      const clearSq = clearDist * clearDist;
-      for (let s = 0; s < rd.pts.length - 1; s++) {
-        const [x0, z0] = rd.pts[s];
-        const [x1, z1] = rd.pts[s + 1];
-        for (const [px, pz] of testPts) {
-          if (distPtToSegSq(px, pz, x0, z0, x1, z1) < clearSq) return false;
-        }
-      }
-    }
-
-    // Existing building OBB clearance
-    for (const ex of occupiedOBBs) {
-      if (obbsOverlap(obb, ex, pad)) return false;
-    }
-    return true;
-  };
-
-  // === 3. WALK EVERY CURVED ROAD & ALLEY, PACKING ORIENTED BUILDINGS ON BOTH SIDES ===
+  // === 4. PACK DENSE PERIMETER BUILDINGS ALONG EVERY EDGE OF EVERY URBAN BLOCK ===
+  const parcels: SettlementParcel[] = [];
   let parcelCounter = 1;
   let placedHotel = false;
 
-  const zoneForPoint = (x: number, z: number, rd: RoadPolyline): ParcelZone => {
-    const distCenter = Math.hypot(x, z + 10);
-    if (rd.kind === 'riverside') return 'riverside';
-    if (distCenter < (isVillage ? 28 : 42)) return 'core';
-    if (rd.kind === 'boulevard') return 'commercial';
-    if (rd.kind === 'alley' && distCenter < 50) return 'commercial';
-    return 'residential';
-  };
+  for (const blk of blocks) {
+    if (blk.kind !== 'urban') continue;
+    const poly = blk.poly;
+    const n = poly.length;
+    // Slight sidewalk setback from block curb edge to building facade
+    const sidewalkSetback = isVillage ? 1.5 : 2.1;
 
-  const populateRoadSide = (rd: RoadPolyline, side: 1 | -1) => {
-    const frontOffset = rd.roadWidth * 0.5 + rd.sidewalkWidth + 0.15;
-    // Compute cumulative arc length along polyline
-    const cumLen: number[] = [0];
-    for (let i = 1; i < rd.pts.length; i++) {
-      const dl = Math.hypot(rd.pts[i][0] - rd.pts[i - 1][0], rd.pts[i][1] - rd.pts[i - 1][1]);
-      cumLen.push(cumLen[i - 1] + dl);
-    }
-    const totalLen = cumLen[cumLen.length - 1];
-    if (totalLen < 10) return;
+    for (let e = 0; e < n; e++) {
+      const p0 = poly[e];
+      const p1 = poly[(e + 1) % n];
+      const ex = p1[0] - p0[0];
+      const ez = p1[1] - p0[1];
+      const edgeLen = Math.hypot(ex, ez);
+      if (edgeLen < 6.5) continue;
 
-    const sampleAt = (dist: number): { x: number; z: number; tx: number; tz: number } => {
-      const d = clamp(dist, 0, totalLen);
-      let idx = 0;
-      while (idx < cumLen.length - 2 && cumLen[idx + 1] < d) idx++;
-      const segL = Math.max(1e-4, cumLen[idx + 1] - cumLen[idx]);
-      const t = (d - cumLen[idx]) / segL;
-      const [x0, z0] = rd.pts[idx];
-      const [x1, z1] = rd.pts[idx + 1];
-      return {
-        x: x0 + (x1 - x0) * t,
-        z: z0 + (z1 - z0) * t,
-        tx: (x1 - x0) / segL,
-        tz: (z1 - z0) / segL,
-      };
-    };
+      const tx = ex / edgeLen;
+      const tz = ez / edgeLen;
+      // Inward normal for CCW polygon: (-tz, tx). Outward facing normal toward street: (tz, -tx)
+      const inx = -tz;
+      const inz = tx;
+      const outx = tz;
+      const outz = -tx;
+      const rotY = Math.atan2(outx, outz);
 
-    let s = 4.0;
-    let prevBiz: BusinessType | undefined;
+      const dense = !isVillage;
+      let cursor = 1.2;
+      let prevBiz: BusinessType | undefined;
+      const edgeParcels: SettlementParcel[] = [];
 
-    while (s < totalLen - 4.0) {
-      const probe = sampleAt(s);
-      // Normal pointing from road centerline toward building site
-      const nx = -probe.tz * side;
-      const nz = probe.tx * side;
-      // Building faces TOWARD the road: facing direction = (-nx, -nz)
-      const rotY = Math.atan2(-nx, -nz);
+      while (cursor < edgeLen - 5.2) {
+        const remaining = edgeLen - cursor - 1.0;
+        const targetW = snapHalf(
+          Math.min(
+            remaining,
+            isVillage ? 6.0 + rng() * 3.2 : 6.5 + rng() * 3.8
+          )
+        );
+        if (targetW < 4.5) break;
 
-      const zone = zoneForPoint(probe.x, probe.z, rd);
-      const dense = !isVillage && (zone === 'core' || zone === 'commercial' || rd.kind === 'boulevard');
+        const targetD = snapHalf(isVillage ? 6.0 + rng() * 2.2 : 6.8 + rng() * 2.6);
+        const bSeed = Math.floor(rng() * 2147483646) + 1;
+        const wantsHotel = !placedHotel && blk.zone === 'core' && targetW >= 9.0;
 
-      const targetW = snapHalf(
-        isVillage
-          ? 6.0 + rng() * 3.5
-          : rd.kind === 'alley'
-            ? 5.5 + rng() * 2.5
-            : 6.5 + rng() * 4.0
-      );
-      const targetD = snapHalf(isVillage ? 6.0 + rng() * 2.5 : 6.8 + rng() * 2.8);
-      const setbackJitter = dense ? rng() * 0.35 : 0.4 + rng() * 1.4;
+        const spec = buildParcelSpec(
+          rng,
+          bSeed,
+          params.scale,
+          blk.zone,
+          style,
+          params.neon,
+          weathering,
+          targetW,
+          targetD,
+          wantsHotel,
+          prevBiz
+        );
 
-      const bSeed = Math.floor(rng() * 2147483646) + 1;
-      const wantsHotel = !placedHotel && zone === 'core' && targetW >= 9.0 && Math.abs(probe.x) < 24;
-      const spec = buildParcelSpec(
-        rng,
-        bSeed,
-        params.scale,
-        zone,
-        style,
-        params.neon,
-        weathering,
-        targetW,
-        targetD,
-        false,
-        wantsHotel,
-        prevBiz
-      );
+        const midS = cursor + spec.width * 0.5;
+        if (midS + spec.width * 0.5 > edgeLen - 0.4) break;
 
-      const centerDist = frontOffset + setbackJitter + spec.depth * 0.5;
-      const cx = probe.x + nx * centerDist;
-      const cz = probe.z + nz * centerDist;
-      const obb = makeOBB(cx, cz, spec.width, spec.depth, rotY);
+        const setback = sidewalkSetback + (dense ? rng() * 0.15 : rng() * 0.8);
+        const cx = p0[0] + tx * midS + inx * (setback + spec.depth * 0.5);
+        const cz = p0[1] + tz * midS + inz * (setback + spec.depth * 0.5);
+        const obb = makeOBB(cx, cz, spec.width, spec.depth, rotY);
 
-      if (obbClear(obb, dense ? 0.12 : 0.9)) {
-        if (wantsHotel) placedHotel = true;
-        parcels.push({
-          id: `p_${parcelCounter++}`,
-          x: Math.round(cx * 100) / 100,
-          z: Math.round(cz * 100) / 100,
-          rotY,
-          width: spec.width,
-          depth: spec.depth,
-          zone,
-          attachLeft: false,
-          attachRight: false,
-          spec,
-        });
-        occupiedOBBs.push(obb);
-        if (spec.business !== 'None') prevBiz = spec.business;
-        const gap = dense ? 0.35 + rng() * 0.45 : isVillage ? 1.8 + rng() * 2.2 : 1.0 + rng() * 1.4;
-        s += spec.width + gap;
-      } else {
-        s += 2.6;
+        // Verify all 4 corners lie inside this block polygon (with small curb margin) and don't collide with other buildings!
+        const corners = obbCorners(obb);
+        const insideBlock = corners.every(([qx, qz]) => pointInConvexPoly(poly, qx, qz, 0.35));
+        const collides = !insideBlock || occupiedOBBs.some((other) => obbsOverlap(obb, other, dense ? -0.04 : 0.75));
+
+        if (!collides) {
+          if (wantsHotel) placedHotel = true;
+          const slot: SettlementParcel = {
+            id: `p_${parcelCounter++}`,
+            blockId: blk.id,
+            x: Math.round(cx * 100) / 100,
+            z: Math.round(cz * 100) / 100,
+            rotY,
+            width: spec.width,
+            depth: spec.depth,
+            zone: blk.zone,
+            attachLeft: false,
+            attachRight: false,
+            spec,
+          };
+          edgeParcels.push(slot);
+          occupiedOBBs.push(obb);
+          if (spec.business !== 'None') prevBiz = spec.business;
+          const gap = dense ? 0.05 : 1.4 + rng() * 1.6;
+          cursor += spec.width + gap;
+        } else {
+          cursor += 2.2;
+        }
       }
-    }
-  };
 
-  // Populate primary roads first so High Street & Quai get the best frontages, then side streets & alleys
-  const sortedRoads = [...roads].sort((a, b) => {
-    const rank = (k: RoadKind) => (k === 'boulevard' ? 0 : k === 'riverside' ? 1 : k === 'street' ? 2 : 3);
-    return rank(a.kind) - rank(b.kind);
-  });
-  for (const rd of sortedRoads) {
-    populateRoadSide(rd, 1);
-    populateRoadSide(rd, -1);
+      // Wire party-wall attachment between adjacent buildings along the same block edge!
+      if (dense && edgeParcels.length > 1) {
+        const hOf = (s: SettlementParcel) => GROUND_STORY_H + Math.max(0, s.spec.floors - 1) * UPPER_STORY_H;
+        for (let i = 0; i < edgeParcels.length; i++) {
+          const cur = edgeParcels[i];
+          const prev = i > 0 ? edgeParcels[i - 1] : undefined;
+          const next = i < edgeParcels.length - 1 ? edgeParcels[i + 1] : undefined;
+          if (prev && Math.hypot(cur.x - prev.x, cur.z - prev.z) < (cur.width + prev.width) * 0.5 + 0.35) {
+            cur.attachRight = true;
+            cur.neighborRightHeight = hOf(prev);
+            cur.neighborRightDepth = prev.depth;
+          }
+          if (next && Math.hypot(next.x - cur.x, next.z - cur.z) < (cur.width + next.width) * 0.5 + 0.35) {
+            cur.attachLeft = true;
+            cur.neighborLeftHeight = hOf(next);
+            cur.neighborLeftDepth = next.depth;
+          }
+        }
+      }
+
+      parcels.push(...edgeParcels);
+    }
   }
 
   return {
@@ -907,11 +789,10 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     seed,
     weathering,
     bounds: { minX: -halfX, maxX: halfX, minZ: -halfZ, maxZ: halfZ },
+    urbanHulls,
+    blocks,
     riverDef,
     bridges,
-    roads,
-    junctions,
-    plazas,
     landmarks,
     parcels,
   };

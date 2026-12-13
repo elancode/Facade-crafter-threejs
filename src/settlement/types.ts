@@ -27,33 +27,19 @@ export const DEFAULT_SETTLEMENT_PARAMS: SettlementParams = {
   weathering: 25,
 };
 
-export type RoadKind = 'boulevard' | 'street' | 'alley' | 'riverside';
+export type BlockKind = 'urban' | 'square' | 'park';
 
-export interface RoadPolyline {
+export interface UrbanBlock {
   id: string;
-  pts: [number, number][];
-  roadWidth: number;
-  sidewalkWidth: number;
-  kind: RoadKind;
-  cobblestone?: boolean;
-}
-
-export interface RoadJunction {
-  id: string;
-  x: number;
-  z: number;
-  radius: number;
-  cobblestone?: boolean;
-}
-
-export interface PlazaDef {
-  id: string;
+  /** Inset raised sidewalk/block polygon in CCW order (world X, Z) */
+  poly: [number, number][];
+  /** Outer road-centerline polygon before inset */
+  outerPoly: [number, number][];
   cx: number;
   cz: number;
-  width: number;
-  depth: number;
-  rotY: number;
-  kind: 'square' | 'green' | 'park';
+  area: number;
+  kind: BlockKind;
+  zone: ParcelZone;
   hasFountain?: boolean;
 }
 
@@ -92,6 +78,7 @@ export interface LandmarkDef {
 
 export interface SettlementParcel {
   id: string;
+  blockId: string;
   x: number;
   z: number;
   rotY: number;
@@ -109,11 +96,11 @@ export interface SettlementParcel {
 
 export interface SettlementSpec extends SettlementParams {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Outer paved urban hull polygons (north & south banks) that form the seamless street network */
+  urbanHulls: [number, number][][];
+  blocks: UrbanBlock[];
   riverDef: RiverDef;
   bridges: BridgeDef[];
-  roads: RoadPolyline[];
-  junctions: RoadJunction[];
-  plazas: PlazaDef[];
   landmarks: LandmarkDef[];
   parcels: SettlementParcel[];
 }
@@ -122,13 +109,8 @@ export function sampleRiverCenterZ(river: RiverDef, x: number): number {
   return (
     river.baseZ +
     river.amplitude * Math.sin(x * river.frequency + river.phase) +
-    river.amplitude * 0.28 * Math.cos(x * river.frequency * 2.1 - river.phase * 0.6)
+    river.amplitude * 0.22 * Math.cos(x * river.frequency * 2.0 - river.phase * 0.5)
   );
-}
-
-export function sampleRiverSlope(river: RiverDef, x: number): number {
-  const eps = 0.5;
-  return (sampleRiverCenterZ(river, x + eps) - sampleRiverCenterZ(river, x - eps)) / (2 * eps);
 }
 
 export function computeSettlementMetrics(settlement: SettlementSpec): {

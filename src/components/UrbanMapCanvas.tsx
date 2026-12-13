@@ -72,8 +72,19 @@ export const UrbanMapCanvas: React.FC<Props> = ({
 
       const { scale, toScreen } = getTransform(w, h);
 
+      const tracePoly = (poly: [number, number][]) => {
+        if (poly.length < 3) return;
+        ctx.beginPath();
+        poly.forEach(([px, pz], idx) => {
+          const [sx, sy] = toScreen(px, pz);
+          if (idx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.closePath();
+      };
+
       // Subtle coordinate grid
-      ctx.strokeStyle = 'rgba(100, 116, 139, 0.11)';
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.10)';
       ctx.lineWidth = 1;
       for (let gx = Math.floor(settlement.bounds.minX / 20) * 20; gx <= settlement.bounds.maxX + 20; gx += 20) {
         const [sx] = toScreen(gx, 0);
@@ -118,76 +129,50 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         ctx.stroke();
       }
 
-      // Curved Polyline Roads (sidewalk pass first, then road surface pass so junctions blend cleanly!)
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      for (const rd of settlement.roads) {
-        if (rd.pts.length < 2) continue;
-        ctx.strokeStyle = '#d4d0c8';
-        ctx.lineWidth = (rd.roadWidth + rd.sidewalkWidth * 2) * scale;
-        ctx.beginPath();
-        rd.pts.forEach(([px, pz], idx) => {
-          const [sx, sy] = toScreen(px, pz);
-          if (idx === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        });
-        ctx.stroke();
-      }
-      for (const rd of settlement.roads) {
-        if (rd.pts.length < 2) continue;
-        ctx.strokeStyle = rd.kind === 'alley' ? '#ece7dd' : '#ffffff';
-        ctx.lineWidth = rd.roadWidth * scale;
-        ctx.beginPath();
-        rd.pts.forEach(([px, pz], idx) => {
-          const [sx, sy] = toScreen(px, pz);
-          if (idx === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        });
+      // Seamless Urban Street Hulls (white streets between polygonal blocks!)
+      for (const hull of settlement.urbanHulls) {
+        tracePoly(hull);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.2;
         ctx.stroke();
       }
 
-      // Rounded Junctions
-      for (const j of settlement.junctions) {
-        const [jx, jy] = toScreen(j.x, j.z);
-        ctx.beginPath();
-        ctx.arc(jx, jy, j.radius * scale * 0.85, 0, Math.PI * 2);
-        ctx.fillStyle = j.cobblestone ? '#ece7dd' : '#ffffff';
+      // Raised Polygonal Urban Blocks, Market Square & Parks
+      for (const blk of settlement.blocks) {
+        tracePoly(blk.poly);
+        ctx.fillStyle =
+          blk.kind === 'park'
+            ? '#b7cfa0'
+            : blk.kind === 'square'
+              ? '#ebe3d5'
+              : '#e2dcd2';
         ctx.fill();
+        ctx.strokeStyle = blk.kind === 'park' ? '#7b9963' : '#b8afa2';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        if (blk.hasFountain) {
+          const [fx, fy] = toScreen(blk.cx, blk.cz + 3.0);
+          ctx.beginPath();
+          ctx.arc(fx, fy, Math.max(3, 2.5 * scale), 0, Math.PI * 2);
+          ctx.fillStyle = '#6ba9bf';
+          ctx.fill();
+          ctx.strokeStyle = '#475569';
+          ctx.stroke();
+        }
       }
 
       // Bridges
       for (const br of settlement.bridges) {
         const [sx0, sy0] = toScreen(br.x - br.width * 0.5, br.zStart);
         const [sx1, sy1] = toScreen(br.x + br.width * 0.5, br.zEnd);
-        ctx.fillStyle = br.isFootbridge ? '#c8a97e' : '#e6dfd3';
-        ctx.strokeStyle = '#5c5346';
-        ctx.lineWidth = 1.4;
+        ctx.fillStyle = br.isFootbridge ? '#c8a97e' : '#ffffff';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.3;
         ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
         ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
-      }
-
-      // Rotated Plazas & Parks
-      for (const pl of settlement.plazas) {
-        const [cx, cy] = toScreen(pl.cx, pl.cz);
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-pl.rotY);
-        const rw = pl.width * scale;
-        const rd = pl.depth * scale;
-        ctx.fillStyle = pl.kind === 'square' ? '#e6dfd2' : '#b7cfa0';
-        ctx.strokeStyle = pl.kind === 'square' ? '#b0a594' : '#7b9963';
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(-rw * 0.5, -rd * 0.5, rw, rd);
-        ctx.strokeRect(-rw * 0.5, -rd * 0.5, rw, rd);
-        if (pl.hasFountain) {
-          ctx.beginPath();
-          ctx.arc(0, 0, Math.max(3, 2.5 * scale), 0, Math.PI * 2);
-          ctx.fillStyle = '#6ba9bf';
-          ctx.fill();
-          ctx.strokeStyle = '#475569';
-          ctx.stroke();
-        }
-        ctx.restore();
       }
 
       // Landmarks
@@ -206,7 +191,7 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         ctx.restore();
       }
 
-      // Building Parcels (oriented along curves!)
+      // Dense Perimeter Building Footprints
       for (const p of settlement.parcels) {
         const [cx, cy] = toScreen(p.x, p.z);
         const isSelected = p.id === selectedParcelId;
@@ -218,7 +203,7 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         const rd = p.depth * scale;
         ctx.fillStyle = isSelected ? '#245e50' : ZONE_COLORS[p.zone];
         ctx.strokeStyle = isSelected || isHovered ? '#111827' : 'rgba(15, 23, 42, 0.35)';
-        ctx.lineWidth = isSelected || isHovered ? 2 : 0.9;
+        ctx.lineWidth = isSelected || isHovered ? 2 : 0.85;
         ctx.fillRect(-rw * 0.5, -rd * 0.5, rw, rd);
         ctx.strokeRect(-rw * 0.5, -rd * 0.5, rw, rd);
         ctx.restore();
