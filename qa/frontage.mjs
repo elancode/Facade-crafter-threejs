@@ -5,7 +5,7 @@ import {MeshBasicMaterial} from 'three';
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 try {
   const {generateShopfrontScene}=await vite.ssrLoadModule('/src/project/generator.ts');
-  const {DEFAULT_SPEC,GROUND_FLOORS,BUILDING_TYPES,normalizeSpec,frontagePlan,massingForSpec}=await vite.ssrLoadModule('/src/project/procedural.ts');
+  const {NEON_STYLES,DEFAULT_SPEC,GROUND_FLOORS,BUILDING_TYPES,normalizeSpec,frontagePlan,massingForSpec}=await vite.ssrLoadModule('/src/project/procedural.ts');
   const {createMassingFromBoxes}=await vite.ssrLoadModule('/src/core/massingEngine.ts');
   const mat=new MeshBasicMaterial();
   const set=()=>new Proxy({}, {get:()=>mat});
@@ -27,7 +27,7 @@ try {
   }
   console.log(count,'frontage plans');
   count=0;
-  for(const groundFloor of GROUND_FLOORS)for(const neon of ['Off','Tokyo','Chinatown']){
+  for(const groundFloor of GROUND_FLOORS)for(const neon of NEON_STYLES){
     for(const style of ['style-a','style-b','style-c']){
       const s=normalizeSpec({...DEFAULT_SPEC,type:'Hotel',groundFloor,width:14,floors:4,business:'Ramen shop',secondBusiness:'Sushi bar',neon});
       const state=createMassingFromBoxes(massingForSpec(s));

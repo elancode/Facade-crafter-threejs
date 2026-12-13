@@ -40,8 +40,9 @@ export function frontagePlan(s:BuildingSpec,width:number):{kind:BayKind;width:nu
   else result.push({kind:mode==='Parking'?'parking':mode==='Vacant'?'vacant':s.business!=='None'?'shop':hotel?'lobby':'plain',width:remaining});
   return result;
 }
+export const NEON_STYLES = ['Off','Tokyo','Chinatown','Western'] as const;
 export interface BuildingSpec {
-  neon?: "Off"|"Tokyo"|"Chinatown";
+  neon?: typeof NEON_STYLES[number];
   neonHeight?: number;
   groundFloor?: GroundFloor;
   secondBusiness?: BusinessType;

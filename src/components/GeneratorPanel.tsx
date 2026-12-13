@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import type { StyleKey } from '../core/types';
-import { GROUND_FLOORS, defaultTenant, minFrontage, usesTenant, type GroundFloor, BUILDING_TYPES, BUSINESS_TYPES, DEFAULT_SPEC, isSingleStory, normalizeSpec, randomSpec, type BuildingSpec } from '../project/procedural';
+import { NEON_STYLES, GROUND_FLOORS, defaultTenant, minFrontage, usesTenant, type GroundFloor, BUILDING_TYPES, BUSINESS_TYPES, DEFAULT_SPEC, isSingleStory, normalizeSpec, randomSpec, type BuildingSpec } from '../project/procedural';
 interface Props { style:StyleKey; onStyle:(s:StyleKey)=>void; onGenerate:(s:BuildingSpec)=>void; onExport:()=>void; active:boolean; }
 export function GeneratorPanel({style,onStyle,onGenerate,onExport,active}:Props) {
   const [spec,setSpec]=useState<BuildingSpec>(DEFAULT_SPEC);
@@ -29,7 +29,7 @@ export function GeneratorPanel({style,onStyle,onGenerate,onExport,active}:Props)
     {minimum>4&&<small style={{fontSize:10}}>Min. {minimum} m</small>}
     <label style={label}>Depth (m)<input style={{...input,width:60}} type="number" min={4} max={24} step={.5} value={spec.depth} onChange={e=>change('depth',Number(e.target.value))}/></label>
     <label style={label}>Roof<select style={input} value={spec.roof} onChange={e=>change('roof',e.target.value as BuildingSpec['roof'])}>{['Regional','Flat','Gabled'].map(v=><option key={v}>{v}</option>)}</select></label>
-    <label style={label}>Neon<select aria-label="Neon" style={input} value={spec.neon??'Off'} onChange={e=>change('neon',e.target.value as BuildingSpec['neon'])}>{['Off','Tokyo','Chinatown'].map(v=><option key={v}>{v}</option>)}</select></label>
+    <label style={label}>Neon<select aria-label="Neon" style={input} value={spec.neon??'Off'} onChange={e=>change('neon',e.target.value as BuildingSpec['neon'])}>{NEON_STYLES.map(v=><option key={v}>{v}</option>)}</select></label>
     {spec.neon&&spec.neon!=='Off'&&<label style={label}>Neon height (m)<input style={{...input,width:70}} type="number" min={2} max={10} step={.5} value={spec.neonHeight??6} onChange={e=>change('neonHeight',Number(e.target.value))}/></label>}
     <label style={label}>Weathering %<input style={{...input,width:65}} type="number" min={0} max={100} value={spec.weathering} onChange={e=>change('weathering',Number(e.target.value))}/></label>
     <label style={label}>Seed<input style={{...input,width:100}} type="number" min={0} max={2147483647} value={spec.seed} onChange={e=>change('seed',Number(e.target.value))}/></label>

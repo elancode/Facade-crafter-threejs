@@ -579,7 +579,53 @@ function drawChalkboardCanvas(
   ctx.fillText('Freshly Baked Every Morning', w * 0.5, h - 56);
 }
 
+// American roadside marquee with warm chasing-bulb trim and a turquoise arrow.
+function drawWesternNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec){
+  const labels:Record<BuildingSpec['business'],string>={
+    None:'', 'Coffee shop':'COFFEE','Ramen shop':'RAMEN','Sushi bar':'SUSHI',
+    Izakaya:'IZAKAYA',Bakery:'BAKERY',Patisserie:'CAKES','Convenience store':'MART',
+    Market:'MARKET',Restaurant:'EAT',Deli:'DELI',Bookstore:'BOOKS',
+    'Clothing store':'STYLE',Pharmacy:'DRUGS',Pub:'PUB'
+  };
+  const buildings:Record<BuildingSpec['type'],string>={
+    Hotel:'HOTEL',Apartment:'APTS',Office:'OFFICE',Warehouse:'DEPOT',
+    'Market hall':'MARKET','Detached house':'HOME',Townhouse:'HOME',
+    'Mixed-use':'PLAZA','Corner building':'PLAZA','Single-story shop':'SHOP'
+  };
+  const word=labels[s.business]||buildings[s.type];
+  const {width:w,height:h}=ctx.canvas;
+  ctx.save();
+  ctx.scale(w/256,h/1024);
+  ctx.fillStyle='#270d16';ctx.fillRect(0,0,256,1024);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  const step=755/word.length;
+  ctx.font='900 '+Math.min(188,step*1.03)+'px Arial,sans-serif';
+  for(const blur of [32,13,4,0]){
+    ctx.shadowBlur=blur;
+    ctx.shadowColor='#ff5121';
+    ctx.strokeStyle=blur?'#ff5121':'#fff2b4';
+    ctx.lineWidth=blur?9:3;
+    ctx.beginPath();ctx.roundRect(15,15,226,994,32);ctx.stroke();
+    ctx.fillStyle=blur?'#ff652d':'#fff3ce';
+    [...word].forEach((ch,i)=>ctx.fillText(ch,128,104+(i+.5)*step,142));
+    ctx.strokeStyle=blur?'#00edda':'#c5fff9';
+    ctx.shadowColor='#00edda';
+    ctx.beginPath();ctx.moveTo(128,863);ctx.lineTo(128,970);
+    ctx.moveTo(66,918);ctx.lineTo(128,980);ctx.lineTo(190,918);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(70,69);ctx.lineTo(186,69);
+    ctx.moveTo(128,35);ctx.lineTo(128,103);
+    ctx.moveTo(106,47);ctx.lineTo(150,91);ctx.moveTo(150,47);ctx.lineTo(106,91);ctx.stroke();
+  }
+  ctx.fillStyle='#fff4b4';ctx.shadowColor='#ff9700';ctx.shadowBlur=12;
+  for(const x of [35,221])for(let y=50;y<1000;y+=42){
+    ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec){
+  if(s.neon==='Western')return drawWesternNeon(ctx,s);
   const tokyo=s.neon==='Tokyo',w=ctx.canvas.width,h=ctx.canvas.height;
   const pink=tokyo?'#ff138e':'#ff2215',trim=tokyo?'#14edff':'#ffbb22';
   const words:Partial<Record<BuildingSpec['business'],string[]>>={

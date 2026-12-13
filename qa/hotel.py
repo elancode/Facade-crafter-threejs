@@ -65,6 +65,14 @@ with sync_playwright() as pw:
     click("Generate")
     assert p.get_by_label("Business", exact=True).count() == 0
     take("china", [11, 6, 41], [0, 8, 6])
+    choose("Neon", "Western")
+    p.locator("select:has(option[value=style-b])").select_option("style-b")
+    click("Generate")
+    take("western-hotel", [11, 6, 41], [0, 8, 6])
+    choose("Ground floor", "Lobby and storefront")
+    choose("Business", "Coffee shop")
+    click("Generate")
+    take("western-coffee", [11, 6, 36], [1, 7, 6])
     b.close()
     if errors:
         raise RuntimeError(errors)
