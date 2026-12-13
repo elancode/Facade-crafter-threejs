@@ -902,3 +902,714 @@ body,
 .spin {
   animation: spin 1s linear infinite;
 }
+
+/* ==========================================================================
+   App Mode Switcher (Architecture / UE5 Weapons)
+   ========================================================================== */
+.brand-mark.weapons {
+  background: #1b4b3f;
+}
+
+.app-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2.5px;
+  margin-left: 6px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid rgba(17, 17, 17, 0.08);
+}
+
+.app-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.app-mode-btn:hover {
+  color: var(--ink-primary);
+}
+
+.app-mode-btn.active {
+  background: #ffffff;
+  color: var(--ink-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.app-mode-btn.active.weapons {
+  background: #1b4b3f;
+  color: #ffffff;
+}
+
+.weapon-preset-strip {
+  overflow-x: auto;
+  max-width: 540px;
+  scrollbar-width: none;
+}
+
+.weapon-preset-strip .preset-btn {
+  padding: 4.5px 8.5px;
+  font-size: 11px;
+}
+
+.weapon-preset-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* ==========================================================================
+   UE5 Weapon Forge Separate Mode Workspace
+   ========================================================================== */
+.weapon-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  width: 100%;
+  overflow: hidden;
+  background: #f5f7fa;
+}
+
+.weapon-sidebar {
+  width: 344px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #f6f8fa;
+  border-right: 1px solid #d8e0e8;
+  z-index: 20;
+}
+
+.weapon-sidebar-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px 10px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.weapon-cat-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #eef2f6;
+}
+
+.weapon-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.weapon-cat-btn.active {
+  background: #111827;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.weapon-field-row {
+  display: flex;
+  gap: 7px;
+  align-items: end;
+}
+
+.weapon-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.weapon-field.flex-1 {
+  flex: 1;
+}
+
+.weapon-field.w-seed {
+  width: 106px;
+}
+
+.weapon-field span {
+  font-size: 10px;
+  font-weight: 600;
+  color: #5b6776;
+  letter-spacing: 0.02em;
+}
+
+.weapon-field select,
+.weapon-field input[type='number'],
+.weapon-field input[type='text'] {
+  width: 100%;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #cfd7e0;
+  border-radius: 6px;
+  padding: 5px 7px;
+  outline: none;
+}
+
+.weapon-field select:focus,
+.weapon-field input:focus {
+  border-color: #1b4b3f;
+}
+
+.weapon-seed-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.weapon-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  color: #1f2937;
+  background: #f8fafc;
+  border: 1px solid #d5dce4;
+  border-radius: 6px;
+  padding: 5.5px 8px;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+
+.weapon-mini-btn:hover {
+  background: #eef2f6;
+  border-color: #b7c3d0;
+}
+
+.weapon-section-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.weapon-sec-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid #dce3eb;
+  background: #ffffff;
+  color: #4b5563;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 5.5px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+
+.weapon-sec-tab.active {
+  background: #e6f3ef;
+  border-color: #245e50;
+  color: #16453a;
+}
+
+.weapon-sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.weapon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 11px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.weapon-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #475569;
+}
+
+.weapon-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.weapon-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weapon-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #5b6776;
+  font-weight: 600;
+}
+
+.weapon-slider-head strong {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #111827;
+}
+
+.weapon-slider-field input[type='range'] {
+  width: 100%;
+  accent-color: #1b4b3f;
+  cursor: pointer;
+}
+
+.weapon-check-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.weapon-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #1f2937;
+  cursor: pointer;
+}
+
+.weapon-check input {
+  accent-color: #1b4b3f;
+}
+
+.weapon-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #cfd7e0;
+  background: #f8fafc;
+  color: #334155;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 2.5px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.weapon-inline-pill.active {
+  background: #1b4b3f;
+  border-color: #1b4b3f;
+  color: #ffffff;
+}
+
+.weapon-part-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weapon-part-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: #f8fafc;
+  font-size: 11px;
+}
+
+.weapon-part-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weapon-part-left code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.weapon-anim-tag {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.weapon-part-tris {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #64748b;
+}
+
+.weapon-finish-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.weapon-finish-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid #d5dce4;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1f2937;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.13s ease;
+}
+
+.weapon-finish-btn.active {
+  border-color: #1b4b3f;
+  background: #edf7f4;
+  color: #11382e;
+  font-weight: 600;
+}
+
+.weapon-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.weapon-color-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid #cfd7e0;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.weapon-color-wrap input[type='color'] {
+  width: 22px;
+  height: 20px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.weapon-color-wrap code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #334155;
+}
+
+.weapon-slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.weapon-slot-chip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.weapon-asset-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  font-size: 10.5px;
+  color: #475569;
+}
+
+.weapon-asset-preview code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weapon-socket-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weapon-socket-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3.5px 6px;
+  border-radius: 5px;
+  background: #f8fafc;
+  font-size: 10.5px;
+}
+
+.weapon-socket-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.weapon-socket-row code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: #0f172a;
+  flex: 1;
+}
+
+.weapon-socket-coords {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.weapon-help-text {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #556272;
+}
+
+.weapon-help-text code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.weapon-code-preview {
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.45;
+  user-select: text;
+}
+
+.weapon-export-footer {
+  padding: 10px 12px;
+  background: #ffffff;
+  border-top: 1px solid #d8e0e8;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.weapon-export-toast {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #14532d;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+
+.weapon-export-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: #1b4b3f;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.weapon-export-primary:hover:not(:disabled) {
+  background: #143a31;
+}
+
+.weapon-export-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.weapon-export-secondary-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.weapon-export-sec-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 6px;
+  border-radius: 6px;
+  border: 1px solid #cfd7e0;
+  background: #f8fafc;
+  color: #1f2937;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+
+.weapon-export-sec-btn:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+/* ==========================================================================
+   Weapon 3D Viewport & Projected Socket Callouts
+   ========================================================================== */
+.weapon-viewport-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #11161f;
+}
+
+.weapon-cam-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-sm);
+}
+
+.weapon-cam-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3.5px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.weapon-cam-btn:hover {
+  color: var(--ink-primary);
+}
+
+.weapon-cam-btn.active {
+  background: var(--ink-primary);
+  color: #ffffff;
+}
+
+.socket-labels-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 8;
+}
+
+.socket-callout {
+  position: absolute;
+  transform: translate(9px, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2.5px 6.5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.socket-callout-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+

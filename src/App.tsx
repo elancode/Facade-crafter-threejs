@@ -27,11 +27,12 @@ import {
 } from './viewports/WebGPUStudioViewport';
 import { CameraSyncManager } from './viewports/CameraSync';
 import { SplitPane } from './components/SplitPane';
-import { TopBar } from './components/TopBar';
+import { AppMode, TopBar } from './components/TopBar';
 import { MassingToolbar } from './components/MassingToolbar';
 import { RightControls } from './components/RightControls';
 import { LoadingOverlay } from './components/LoadingOverlay';
 import { ContactCard } from './components/ContactCard';
+import { WeaponModeView } from './components/WeaponModeView';
 import { PROJECT_CONFIG, createProjectDriver } from './project/index';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { massingForSpec, type BuildingSpec, hasSeating } from './project/procedural';
@@ -44,6 +45,8 @@ import {
   type StreetParams,
   type StreetSpec,
 } from './project/street';
+import { WEAPON_PRESETS } from './weapons/generator';
+import type { WeaponBuildResult, WeaponSpec } from './weapons/types';
 
 interface HistoryState {
   past: MassingState[];
@@ -88,13 +91,29 @@ declare global {
       getBounds: () => { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
       generateStreet: (params: Partial<StreetParams>, styleOverride?: StyleKey) => StreetSpec;
       getStreet: () => StreetSpec | undefined;
+      setAppMode: (mode: AppMode) => void;
     };
   }
+}
+
+function getInitialAppMode(): AppMode {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'weapons') return 'weapons';
+  }
+  return 'architecture';
 }
 
 export const App: React.FC = () => {
   const config = PROJECT_CONFIG;
   const initialMassing = useMemo(() => createMassingFromBoxes(config.presets[0].boxes), [config]);
+
+  const [appMode, setAppMode] = useState<AppMode>(getInitialAppMode);
+  const [weaponSpec, setWeaponSpec] = useState<WeaponSpec>(() => ({ ...WEAPON_PRESETS[0].spec }));
+  const [activeWeaponPreset, setActiveWeaponPreset] = useState<string | null>(WEAPON_PRESETS[0].id);
+  const [weaponBuild, setWeaponBuild] = useState<WeaponBuildResult | null>(null);
+  const [weaponTurntable, setWeaponTurntable] = useState<boolean>(false);
+  const [weaponResetCamNonce, setWeaponResetCamNonce] = useState<number>(0);
 
   const [history, setHistory] = useState<HistoryState>(() => ({
     past: [],
@@ -197,6 +216,7 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
+    if (appMode !== 'architecture') return;
     if (!leftHostRef.current || !rightHostRef.current) return;
     setMassingReady(false);
 
@@ -234,24 +254,38 @@ export const App: React.FC = () => {
       massingVpRef.current = null;
       studioVpRef.current = null;
     };
-  }, [config, handleCommitExtrude, handleCommitInset, handleCommitSplit]);
+  }, [appMode, config, handleCommitExtrude, handleCommitInset, handleCommitSplit]);
 
   useEffect(() => {
+    if (appMode !== 'architecture') return;
     massingVpRef.current?.setMassingState(history.present, selectedFaceId);
-  }, [history.present, selectedFaceId]);
+  }, [appMode, history.present, selectedFaceId]);
 
-  useEffect(() => { massingVpRef.current?.setToolMode(toolMode); }, [toolMode]);
-  useEffect(() => { massingVpRef.current?.setSplitAxis(splitAxis); }, [splitAxis]);
-  useEffect(() => { massingVpRef.current?.setFloorSnap(floorSnap); }, [floorSnap]);
+  useEffect(() => { massingVpRef.current?.setToolMode(toolMode); }, [appMode, toolMode]);
+  useEffect(() => { massingVpRef.current?.setSplitAxis(splitAxis); }, [appMode, splitAxis]);
+  useEffect(() => { massingVpRef.current?.setFloorSnap(floorSnap); }, [appMode, floorSnap]);
 
   const activeState = previewState ?? history.present;
   useEffect(() => {
+    if (appMode !== 'architecture') return;
     studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec, streetSpec);
-  }, [activeState, style, toggleA, toggleB, spec, streetSpec]);
+  }, [appMode, activeState, style, toggleA, toggleB, spec, streetSpec]);
 
-  useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
-  useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
-  useEffect(() => { syncRef.current?.setEnabled(cameraSync); }, [cameraSync]);
+  useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [appMode, lighting]);
+  useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [appMode, postFX]);
+  useEffect(() => { syncRef.current?.setEnabled(cameraSync); }, [appMode, cameraSync]);
+
+  const handleSelectWeaponPreset = useCallback((presetId: string) => {
+    const found = WEAPON_PRESETS.find((p) => p.id === presetId) ?? WEAPON_PRESETS[0];
+    setWeaponSpec({ ...found.spec });
+    setActiveWeaponPreset(found.id);
+    setWeaponResetCamNonce((n) => n + 1);
+  }, []);
+
+  const handleWeaponSpecChange = useCallback((next: WeaponSpec) => {
+    setWeaponSpec(next);
+    setActiveWeaponPreset(null);
+  }, []);
 
   const exposedFaces = useMemo(() => computeExposedFaces(history.present), [history.present]);
   const selectedFace = useMemo(
@@ -260,6 +294,15 @@ export const App: React.FC = () => {
   );
 
   const metrics = useMemo(() => {
+    if (appMode === 'weapons') {
+      const m = weaponBuild?.metrics;
+      return [
+        { label: 'Tris', value: m ? m.triangles.toLocaleString() : '—' },
+        { label: 'Length', value: m ? `${m.lengthCm}cm` : '—' },
+        { label: 'Sockets', value: m ? String(m.socketCount) : '—' },
+        { label: 'LOD', value: `LOD${weaponSpec.lod}` },
+      ];
+    }
     if (streetSpec) {
       const sm = computeStreetSummaryMetrics(streetSpec);
       return [
@@ -272,7 +315,7 @@ export const App: React.FC = () => {
     const activeFaces = previewState ? computeExposedFaces(previewState) : exposedFaces;
     const m=config.computeMetrics(activeState, activeFaces.filter((f) => !f.locked).length);
     return spec ? [m[0], {label:'Volumes',value:String(activeState.boxes.length)}, {label:'Seed',value:String(spec.seed)},m[3]] : m;
-  }, [activeState, exposedFaces, previewState, config, spec, streetSpec]);
+  }, [appMode, weaponBuild, weaponSpec.lod, activeState, exposedFaces, previewState, config, spec, streetSpec]);
 
   const frameStateCamera = useCallback(
     (state: MassingState) => {
@@ -550,6 +593,7 @@ export const App: React.FC = () => {
         return built;
       },
       getStreet: () => streetSpecRef.current,
+      setAppMode: (mode) => setAppMode(mode),
     };
     return () => { delete window.__vcStudio; };
   }, [
@@ -564,6 +608,7 @@ export const App: React.FC = () => {
   ]);
 
   useEffect(() => {
+    if (appMode !== 'architecture') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       const key = e.key.toLowerCase();
@@ -582,132 +627,162 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRedo, handleUndo]);
+  }, [appMode, handleRedo, handleUndo]);
 
   const activeStyleAccent =
     config.styles.find((s) => s.id === style)?.accent ?? '#e2c08d';
 
+  const handleTopBarResetCamera = useCallback(() => {
+    if (appMode === 'weapons') {
+      setWeaponResetCamNonce((n) => n + 1);
+    } else {
+      handleResetCamera();
+    }
+  }, [appMode, handleResetCamera]);
+
   return (
     <div className="app-shell">
-      <LoadingOverlay
-        title={config.name}
-        subtitle={config.subtitle}
-        massingReady={massingReady}
-        snapshot={loadSnapshot}
-      />
+      {appMode === 'architecture' && (
+        <LoadingOverlay
+          title={config.name}
+          subtitle={config.subtitle}
+          massingReady={massingReady}
+          snapshot={loadSnapshot}
+        />
+      )}
 
       <TopBar
         config={config}
+        appMode={appMode}
+        onChangeAppMode={setAppMode}
         activePreset={activePreset}
+        weaponPresets={WEAPON_PRESETS}
+        activeWeaponPreset={activeWeaponPreset}
         metrics={metrics}
         cameraSync={cameraSync}
+        weaponTurntable={weaponTurntable}
         onSelectPreset={handleSelectPreset}
+        onSelectWeaponPreset={handleSelectWeaponPreset}
         onToggleCameraSync={() => setCameraSync((v) => !v)}
-        onResetCamera={handleResetCamera}
+        onToggleWeaponTurntable={() => setWeaponTurntable((v) => !v)}
+        onResetCamera={handleTopBarResetCamera}
       />
 
-      <GeneratorPanel
-        style={style}
-        onStyle={setStyle}
-        onLighting={setLighting}
-        onGenerate={handleGenerate}
-        onGenerateStreet={handleGenerateStreet}
-        onExport={exportSpec}
-        active={Boolean(spec)}
-        street={streetSpec}
-        selectedBuildingId={selectedStreetBuildingId}
-        onSelectBuilding={setSelectedStreetBuildingId}
-        onFocusBuilding={frameStreetBuildingCamera}
-        onFrameStreet={() => streetSpec && frameStreetCamera(streetSpec, stateRef.current)}
-        onWalkStreet={() => streetSpec && frameStreetWalkCamera(streetSpec)}
-      />
+      {appMode === 'weapons' ? (
+        <WeaponModeView
+          spec={weaponSpec}
+          onChangeSpec={handleWeaponSpecChange}
+          onBuildMetrics={setWeaponBuild}
+          resetCameraNonce={weaponResetCamNonce}
+          turntable={weaponTurntable}
+          onToggleTurntable={() => setWeaponTurntable((v) => !v)}
+        />
+      ) : (
+        <>
+          <GeneratorPanel
+            style={style}
+            onStyle={setStyle}
+            onLighting={setLighting}
+            onGenerate={handleGenerate}
+            onGenerateStreet={handleGenerateStreet}
+            onExport={exportSpec}
+            active={Boolean(spec)}
+            street={streetSpec}
+            selectedBuildingId={selectedStreetBuildingId}
+            onSelectBuilding={setSelectedStreetBuildingId}
+            onFocusBuilding={frameStreetBuildingCamera}
+            onFrameStreet={() => streetSpec && frameStreetCamera(streetSpec, stateRef.current)}
+            onWalkStreet={() => streetSpec && frameStreetWalkCamera(streetSpec)}
+          />
 
-      <SplitPane
-        left={
-          <div className="viewport-pane">
-            <div ref={leftHostRef} className="canvas-host" />
-            <div className="viewport-header">
-              <div className="view-badge">
-                <span className="view-dot cad" />
-                <span className="view-badge-title">MASSING STUDIO</span>
-                <span className="view-badge-sub">Programmatic Face Extrusion</span>
-              </div>
-              {hoveredFace && !dragInfo && (
-                <div className="hover-pill">
-                  {dirLabel(hoveredFace.dir)} · {hoveredFace.width.toFixed(2)}×{hoveredFace.height.toFixed(2)}m
-                </div>
-              )}
-            </div>
-
-            <MassingToolbar
-              scale={config.scale}
-              toolMode={toolMode}
-              splitAxis={splitAxis}
-              floorSnap={floorSnap}
-              canUndo={history.past.length > 0}
-              canRedo={history.future.length > 0}
-              selectedFace={selectedFace}
-              onToolChange={setToolMode}
-              onSplitAxisChange={setSplitAxis}
-              onToggleFloorSnap={() => setFloorSnap((v) => !v)}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onResetBox={() => handleSelectPreset(config.presets[0].id)}
-              onQuickExtrude={(dist, inset = 0) => selectedFace && handleCommitExtrude(selectedFace, dist, inset)}
-              onQuickSplit={() => selectedFace && handleCommitSplit(selectedFace, splitAxis, 0.5)}
-              onQuickInset={() => selectedFace && handleCommitInset(selectedFace, config.scale.defaultInset)}
-            />
-          </div>
-        }
-        right={
-          <div className="viewport-pane">
-            <div ref={rightHostRef} className="canvas-host" />
-            <div className="viewport-header">
-              <div className="view-badge">
-                <span className="view-dot pbr" />
-                <span className="view-badge-title">PROCEDURAL PBR</span>
-                <span className="view-badge-sub">{config.rightBadgeSub}</span>
-              </div>
-              <div className="right-status-pills">
-                {gpuBackend && (
-                  <div className={`status-pill ${gpuBackend === 'WebGPU' ? 'webgpu' : 'webgl'}`}>
-                    <span className="status-dot" />
-                    {gpuBackend}
+          <SplitPane
+            left={
+              <div className="viewport-pane">
+                <div ref={leftHostRef} className="canvas-host" />
+                <div className="viewport-header">
+                  <div className="view-badge">
+                    <span className="view-dot cad" />
+                    <span className="view-badge-title">MASSING STUDIO</span>
+                    <span className="view-badge-sub">Programmatic Face Extrusion</span>
                   </div>
-                )}
+                  {hoveredFace && !dragInfo && (
+                    <div className="hover-pill">
+                      {dirLabel(hoveredFace.dir)} · {hoveredFace.width.toFixed(2)}×{hoveredFace.height.toFixed(2)}m
+                    </div>
+                  )}
+                </div>
+
+                <MassingToolbar
+                  scale={config.scale}
+                  toolMode={toolMode}
+                  splitAxis={splitAxis}
+                  floorSnap={floorSnap}
+                  canUndo={history.past.length > 0}
+                  canRedo={history.future.length > 0}
+                  selectedFace={selectedFace}
+                  onToolChange={setToolMode}
+                  onSplitAxisChange={setSplitAxis}
+                  onToggleFloorSnap={() => setFloorSnap((v) => !v)}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  onResetBox={() => handleSelectPreset(config.presets[0].id)}
+                  onQuickExtrude={(dist, inset = 0) => selectedFace && handleCommitExtrude(selectedFace, dist, inset)}
+                  onQuickSplit={() => selectedFace && handleCommitSplit(selectedFace, splitAxis, 0.5)}
+                  onQuickInset={() => selectedFace && handleCommitInset(selectedFace, config.scale.defaultInset)}
+                />
               </div>
+            }
+            right={
+              <div className="viewport-pane">
+                <div ref={rightHostRef} className="canvas-host" />
+                <div className="viewport-header">
+                  <div className="view-badge">
+                    <span className="view-dot pbr" />
+                    <span className="view-badge-title">PROCEDURAL PBR</span>
+                    <span className="view-badge-sub">{config.rightBadgeSub}</span>
+                  </div>
+                  <div className="right-status-pills">
+                    {gpuBackend && (
+                      <div className={`status-pill ${gpuBackend === 'WebGPU' ? 'webgpu' : 'webgl'}`}>
+                        <span className="status-dot" />
+                        {gpuBackend}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <RightControls
+                  config={config}
+                  style={style}
+                  lighting={lighting}
+                  postFX={postFX}
+                  toggleA={toggleA}
+                  toggleB={toggleB}
+                  onStyleChange={setStyle}
+                  onLightingChange={setLighting}
+                  onTogglePostFX={() => setPostFX((v) => !v)}
+                  onToggleA={() => setToggleA((v) => !v)}
+                  onToggleB={() => setToggleB((v) => !v)}
+                />
+
+                <ContactCard
+                  accent={activeStyleAccent}
+                  repoSlug={config.repoSlug}
+                  ready={massingReady && loadSnapshot.warmedUp}
+                />
+              </div>
+            }
+          />
+
+          {dragInfo && dragInfo.active && (
+            <div
+              className={`drag-tooltip ${dragInfo.isCarve ? 'carve' : dragInfo.isSetback ? 'setback' : ''}`}
+              style={{ left: dragInfo.screenX, top: dragInfo.screenY }}
+            >
+              {dragInfo.label}
             </div>
-
-            <RightControls
-              config={config}
-              style={style}
-              lighting={lighting}
-              postFX={postFX}
-              toggleA={toggleA}
-              toggleB={toggleB}
-              onStyleChange={setStyle}
-              onLightingChange={setLighting}
-              onTogglePostFX={() => setPostFX((v) => !v)}
-              onToggleA={() => setToggleA((v) => !v)}
-              onToggleB={() => setToggleB((v) => !v)}
-            />
-
-            <ContactCard
-              accent={activeStyleAccent}
-              repoSlug={config.repoSlug}
-              ready={massingReady && loadSnapshot.warmedUp}
-            />
-          </div>
-        }
-      />
-
-      {dragInfo && dragInfo.active && (
-        <div
-          className={`drag-tooltip ${dragInfo.isCarve ? 'carve' : dragInfo.isSetback ? 'setback' : ''}`}
-          style={{ left: dragInfo.screenX, top: dragInfo.screenY }}
-        >
-          {dragInfo.label}
-        </div>
+          )}
+        </>
       )}
     </div>
   );
