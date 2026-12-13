@@ -41,6 +41,18 @@ export function frontagePlan(s:BuildingSpec,width:number):{kind:BayKind;width:nu
   return result;
 }
 export const NEON_STYLES = ['Off','Regional','Paris','Tokyo','Chinatown','Western'] as const;
+// Independent palette stream so rerolling never changes the building.
+const neonPairs = [
+  ['#ff176c','#21fff3'], ['#16eaff','#ff43b1'], ['#ff9800','#945aff'],
+  ['#4eff92','#ff4986'], ['#b367ff','#fbff43'], ['#ff3921','#98ff3c'],
+  ['#fff228','#168aff'], ['#317aff','#ff9335']
+] as const;
+export function neonPair(s:BuildingSpec){
+  if(!s.randomNeon || !s.neon || s.neon==='Off')return undefined;
+  const start=Math.floor(seeded(s.seed ^ 0x7a5066)()*neonPairs.length);
+  const roll=Number.isSafeInteger(s.neonRoll)?Math.abs(s.neonRoll!):0;
+  return neonPairs[(start+roll*5)%neonPairs.length];
+}
 export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
   if(neon!=='Regional')return neon??'Off';
   return style==='style-a'?'Paris':style==='style-b'?'Western':'Tokyo';
@@ -84,6 +96,8 @@ export function neonLegend(s:BuildingSpec,style:StyleKey){
 export interface BuildingSpec {
   neon?: typeof NEON_STYLES[number];
   neonHeight?: number;
+  randomNeon?: boolean;
+  neonRoll?: number;
   groundFloor?: GroundFloor;
   secondBusiness?: BusinessType;
   type: BuildingType;

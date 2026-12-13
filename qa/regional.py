@@ -33,6 +33,8 @@ with sync_playwright() as pw:
       neon.value='Regional';
       neon.dispatchEvent(new Event('change',{bubbles:true}));
     }""")
+    if os.getenv("RANDOM_NEON"):
+        p.get_by_label("Random colors").check()
     buildings = p.locator(
         "select:has(option:text-is('Apartment')) option"
     ).all_text_contents()
@@ -51,6 +53,13 @@ with sync_playwright() as pw:
               await tick();
               [...panel.querySelectorAll('button')].find(el=>el.textContent==='Generate').click();
               await tick();
+              const reroll=[...panel.querySelectorAll('button')].find(el=>el.textContent.includes('Reroll colors'));
+              if(reroll){
+                const before=reroll.innerHTML;
+                reroll.click();
+                await tick();
+                if(before===reroll.innerHTML)throw Error("Palette unchanged");
+              }
               const floors=+panel.querySelector('input[type=number]').value;
               const short=floors===1;
               if(short!==["Single-story shop","Warehouse","Market hall"].includes(building)) throw Error("Unexpected floor count: "+building);

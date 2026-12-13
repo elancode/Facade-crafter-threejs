@@ -5,8 +5,16 @@ import {MeshBasicMaterial} from 'three';
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 try {
   const {generateShopfrontScene}=await vite.ssrLoadModule('/src/project/generator.ts');
-  const {neonLegend,resolveNeon,BUSINESS_TYPES,NEON_STYLES,DEFAULT_SPEC,GROUND_FLOORS,BUILDING_TYPES,normalizeSpec,frontagePlan,massingForSpec}=await vite.ssrLoadModule('/src/project/procedural.ts');
+  const {neonPair,neonLegend,resolveNeon,BUSINESS_TYPES,NEON_STYLES,DEFAULT_SPEC,GROUND_FLOORS,BUILDING_TYPES,normalizeSpec,frontagePlan,massingForSpec}=await vite.ssrLoadModule('/src/project/procedural.ts');
   const {createMassingFromBoxes}=await vite.ssrLoadModule('/src/core/massingEngine.ts');
+  const sample={...DEFAULT_SPEC,neon:'Regional',randomNeon:true};
+  assert.equal(neonPair({...sample,randomNeon:false}),undefined);
+  assert.equal(neonPair({...sample,neon:'Off'}),undefined);
+  const rolls=Array.from({length:8},(_,neonRoll)=>neonPair({...sample,neonRoll})[0]);
+  assert.equal(new Set(rolls).size,8);
+  assert.deepEqual(neonPair(JSON.parse(JSON.stringify(sample))),neonPair(sample));
+  assert.deepEqual(massingForSpec(sample),massingForSpec({...sample,neonRoll:3}));
+  assert.ok(new Set(rolls.map((_,seed)=>neonPair({...sample,seed})[0])).size>1);
   const mat=new MeshBasicMaterial();
   const set=()=>new Proxy({}, {get:()=>mat});
   const materials={getStyleSet:set,tenantSet:set};
@@ -57,13 +65,14 @@ try {
         const label=neonLegend({...DEFAULT_SPEC,business,neon},style);
         assert.equal(Boolean(label),neon!=='Off');
       }
-      for(const type of BUILDING_TYPES){
-        const s=normalizeSpec({...DEFAULT_SPEC,type,neon,business:'None'});
+      for(const type of BUILDING_TYPES)for(const randomNeon of [false,true]){
+        const s=normalizeSpec({...DEFAULT_SPEC,type,neon,randomNeon,business:'None'});
         const state=createMassingFromBoxes(massingForSpec(s));
         const {group,dynamicLights}=generateShopfrontScene(state,style,'mood-c',false,false,materials,s);
         const panel=group.getObjectByName('batch_neonPanel');
         assert.equal(Boolean(panel),neon!=='Off',type+' '+style+' '+neon);
         assert.equal(dynamicLights.filter(l=>l.kind==='neon').length,neon==='Off'?0:1);
+        if(panel&&randomNeon)assert.equal(dynamicLights.find(l=>l.kind==='neon').light.color.getHexString(),neonPair(s)[0].slice(1));
         if(panel)assert(panel.geometry.attributes.position.array.every(Number.isFinite));
         group.traverse(obj=>{if(obj.isMesh)obj.geometry.dispose()});
         count++;

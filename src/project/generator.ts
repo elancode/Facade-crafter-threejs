@@ -18,7 +18,7 @@ import {
 } from '../building/geometryBatcher';
 import { ShopfrontMaterials, ShopMatKey } from './materials';
 import { furnishRetail } from './retail';
-import { resolveNeon, frontagePlan, seeded, isRetail, type BuildingSpec } from './procedural';
+import { neonPair, resolveNeon, frontagePlan, seeded, isRetail, type BuildingSpec } from './procedural';
 
 export const GROUND_STORY_H = 3.8;
 export const UPPER_STORY_H = 3.4;
@@ -2496,7 +2496,7 @@ function neonBlade(lights:DynamicShopLight[],b:MaterialGeometryBatcher<ShopMatKe
   const height=Math.min(s.neonHeight??6,Math.max(2.6,vp.v1-low+.62));
   const width=Math.min(1.54,height*.255),x=f.width+width/2-.24;
   const inner=1.08,outer=inner+width;
-  const light=new THREE.PointLight(s.neon==='Tokyo'?'#ff208e':s.neon==='Western'?'#ff902f':s.neon==='Paris'?'#39ffca':'#ff4518',0,5,1.6);
+  const light=new THREE.PointLight(neonPair(s)?.[0]??(s.neon==='Tokyo'?'#ff208e':s.neon==='Western'?'#ff902f':s.neon==='Paris'?'#39ffca':'#ff4518'),0,5,1.6);
   light.position.set(...f.pt(f.width-.26,low+height*.43,.76));
   lights.push({kind:'neon',light});
   for(const y of [Math.min(low+.3,vp.v1-.6),Math.min(low+height-.4,vp.v1-.15)]){

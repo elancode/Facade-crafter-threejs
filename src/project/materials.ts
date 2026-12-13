@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { LightingKey, StyleKey } from '../core/types';
-import { neonLegend, resolveNeon, signIdentity, seeded, type BuildingSpec } from './procedural';
+import { neonPair, neonLegend, resolveNeon, signIdentity, seeded, type BuildingSpec } from './procedural';
 import {
   ACGTextureManager,
   createCanvasTexture,
@@ -581,15 +581,15 @@ function drawChalkboardCanvas(
 }
 
 // French enamel blade with a stepped gold border and double diamond finials.
-function drawParisNeon(ctx:CanvasRenderingContext2D,word:string){
+function drawParisNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnType<typeof neonPair>){
   ctx.save();
   ctx.fillStyle='#042728';ctx.fillRect(0,0,256,1024);
   ctx.lineJoin='round';ctx.textAlign='center';ctx.textBaseline='middle';
   const step=790/word.length;
   ctx.font='bold '+Math.min(176,step*.98)+'px Georgia,serif';
   for(const blur of [24,9,0]){
-    ctx.shadowBlur=blur;ctx.shadowColor='#ffb644';
-    ctx.strokeStyle=blur?'#ffbc55':'#fff5b8';ctx.lineWidth=blur?7:3;
+    ctx.shadowBlur=blur;ctx.shadowColor=(pair?.[1]??'#ffb644');
+    ctx.strokeStyle=blur?(pair?.[1]??'#ffbc55'):'#fff5b8';ctx.lineWidth=blur?7:3;
     ctx.beginPath();
     for(const y of [67,957]){
       ctx.moveTo(86,y);ctx.lineTo(128,y-31);ctx.lineTo(170,y);ctx.lineTo(128,y+31);ctx.closePath();
@@ -598,12 +598,12 @@ function drawParisNeon(ctx:CanvasRenderingContext2D,word:string){
     for(const inset of [14,28]){
       ctx.beginPath();ctx.roundRect(inset,inset,256-2*inset,1024-2*inset,[54,54,54,54]);ctx.stroke();
     }
-    ctx.shadowColor='#14ffcd';ctx.fillStyle=blur?'#41efbe':'#ebfff1';
+    ctx.shadowColor=(pair?.[0]??'#14ffcd');ctx.fillStyle=blur?(pair?.[0]??'#41efbe'):'#ebfff1';
     [...word].forEach((ch,i)=>ctx.fillText(ch,128,117+(i+.5)*step,166));
   }
   ctx.restore();
 }
-function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string){
+function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnType<typeof neonPair>){
   const {width:w,height:h}=ctx.canvas;
   ctx.save();
   ctx.scale(w/256,h/1024);
@@ -614,21 +614,21 @@ function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string){
   ctx.font='900 '+Math.min(188,step*1.03)+'px Arial,sans-serif';
   for(const blur of [32,13,4,0]){
     ctx.shadowBlur=blur;
-    ctx.shadowColor='#ff5121';
-    ctx.strokeStyle=blur?'#ff5121':'#fff2b4';
+    ctx.shadowColor=(pair?.[0]??'#ff5121');
+    ctx.strokeStyle=blur?(pair?.[0]??'#ff5121'):'#fff2b4';
     ctx.lineWidth=blur?9:3;
     ctx.beginPath();ctx.roundRect(15,15,226,994,32);ctx.stroke();
-    ctx.fillStyle=blur?'#ff652d':'#fff3ce';
+    ctx.fillStyle=blur?(pair?.[0]??'#ff652d'):'#fff3ce';
     [...word].forEach((ch,i)=>ctx.fillText(ch,128,104+(i+.5)*step,142));
-    ctx.strokeStyle=blur?'#00edda':'#c5fff9';
-    ctx.shadowColor='#00edda';
+    ctx.strokeStyle=blur?(pair?.[1]??'#00edda'):'#c5fff9';
+    ctx.shadowColor=(pair?.[1]??'#00edda');
     ctx.beginPath();ctx.moveTo(128,863);ctx.lineTo(128,970);
     ctx.moveTo(66,918);ctx.lineTo(128,980);ctx.lineTo(190,918);ctx.stroke();
     ctx.beginPath();ctx.moveTo(70,69);ctx.lineTo(186,69);
     ctx.moveTo(128,35);ctx.lineTo(128,103);
     ctx.moveTo(106,47);ctx.lineTo(150,91);ctx.moveTo(150,47);ctx.lineTo(106,91);ctx.stroke();
   }
-  ctx.fillStyle='#fff4b4';ctx.shadowColor='#ff9700';ctx.shadowBlur=12;
+  ctx.fillStyle='#fff4b4';ctx.shadowColor=(pair?.[0]??'#ff9700');ctx.shadowBlur=12;
   for(const x of [35,221])for(let y=50;y<1000;y+=42){
     ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();
   }
@@ -636,11 +636,11 @@ function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string){
 }
 
 function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec,style:StyleKey){
-  const design=resolveNeon(style,s.neon),word=neonLegend(s,style);
-  if(design==='Western')return drawWesternNeon(ctx,word);
-  if(design==='Paris')return drawParisNeon(ctx,word);
+  const pair=neonPair(s),design=resolveNeon(style,s.neon),word=neonLegend(s,style);
+  if(design==='Western')return drawWesternNeon(ctx,word,pair);
+  if(design==='Paris')return drawParisNeon(ctx,word,pair);
   const tokyo=design==='Tokyo',w=ctx.canvas.width,h=ctx.canvas.height;
-  const pink=tokyo?'#ff138e':'#ff2215',trim=tokyo?'#14edff':'#ffbb22';
+  const [ink,trim]=pair??(tokyo?['#ff138e','#14edff']:['#ff2215','#ffbb22']);
   ctx.save();
   ctx.fillStyle=tokyo?'#100924':'#260603';ctx.fillRect(0,0,w,h);
   ctx.lineJoin='round';ctx.lineCap='round';
@@ -649,7 +649,7 @@ function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec,style:StyleKey){
     ctx.lineWidth=blur?10:3;
     ctx.beginPath();ctx.roundRect(18,18,w-36,h-36,tokyo?55:8);ctx.stroke();
     if(!tokyo)ctx.strokeRect(35,36,w-70,h-72);
-    ctx.shadowColor=pink;ctx.strokeStyle=blur?pink:'#fff4e7';
+    ctx.shadowColor=ink;ctx.strokeStyle=blur?ink:'#fff4e7';
     ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.font='bold '+Math.min(163,Math.floor(751/word.length))+'px "Noto Sans CJK JP",sans-serif';
     ctx.lineWidth=blur?9:2.5;
