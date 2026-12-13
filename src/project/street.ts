@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LightingKey, MassingBox, StyleKey, Vec3 } from '../core/types';
+import { DEFAULT_STUDIO_OPTIONS, LightingKey, MassingBox, StudioOptions, StyleKey, Vec3 } from '../core/types';
 import { createMassingFromBoxes } from '../core/massingEngine';
 import {
   BotanicalFoliageBatcher,
@@ -29,7 +29,11 @@ import {
   UPPER_STORY_H,
   addBistroTableSet,
   addChalkboardEasel,
+  addFireHydrant,
+  addParkedScooter,
   addPottedLaurel,
+  addTreePitGrate,
+  addUtilityCabinet,
   addVintageStreetlamp,
   buildBuildingArchitecture,
   pointNearAnyGroundBox,
@@ -336,6 +340,10 @@ function generateSlotSpec(
     // Mumbai Colaba / Kala Ghoda: 3-5 story heritage Art Deco rhythm
     minF = district === 'Residential' ? 3 : 2;
     maxF = district === 'Boulevard & hotels' ? 6 : 5;
+  } else if (style === 'style-g') {
+    // Chinese Urban Block: 4-7 story walk-up residential/commercial apartment blocks
+    minF = 4;
+    maxF = district === 'Boulevard & hotels' ? 7 : 6;
   } else if (district === 'Boulevard & hotels') {
     minF = type === 'Hotel' ? 4 : 3;
     maxF = style === 'style-a' ? 6 : 7;
@@ -701,7 +709,8 @@ export function generateStreetScene(
   lighting: LightingKey,
   showTerrace: boolean,
   showAwnings: boolean,
-  materials: ShopfrontMaterials
+  materials: ShopfrontMaterials,
+  studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS
 ): ShopfrontBuildResult {
   const root = new THREE.Group();
   root.name = 'street_root';
@@ -796,6 +805,7 @@ export function generateStreetScene(
         secondMats,
         allowNeonLight: wantsNeonLight,
         allowInteriorLights: wantsInteriorLight,
+        studioOptions,
       }
     );
 
@@ -1012,25 +1022,43 @@ export function generateStreetScene(
       }
     }
 
-    // Boulevard trees in raised granite curb planter beds (staggered between lamps, clear of buildings)
+    // Boulevard trees in flush iron tree-pit grates (staggered between lamps, clear of buildings)
     const treeStep = 14.5;
     const northTreeZ = roadMinZ - 0.92;
     const southTreeZ = roadMaxZ + 0.92;
     let treeSeed = 709 + (street.seed % 997);
     for (let tx = swMinX + 4.2; tx <= swMaxX - 4.2; tx += treeStep) {
       if (canPlace(tx, northTreeZ, 0.68, 1.65)) {
-        streetBatcher.addBeveledBox('curb', tx - 0.52, -0.01, northTreeZ - 0.52, tx + 0.52, 0.14, northTreeZ + 0.52, 0.02, 1.0);
-        streetBatcher.addBox('soil', tx - 0.44, 0.02, northTreeZ - 0.44, tx + 0.44, 0.12, northTreeZ + 0.44, 0.6);
-        streetFoliage.addArchitecturalTree(tx, 0.08, northTreeZ, 0.66, treeSeed++, foliagePalette);
+        addTreePitGrate(streetBatcher, tx, -0.004, northTreeZ);
+        streetFoliage.addArchitecturalTree(tx, 0.04, northTreeZ, 0.66, treeSeed++, foliagePalette);
         reserve(tx, northTreeZ, 1.05);
       }
       if (bothSides) {
         const stx = tx + treeStep * 0.5;
         if (stx <= swMaxX - 3.5 && canPlace(stx, southTreeZ, 0.68, 1.65)) {
-          streetBatcher.addBeveledBox('curb', stx - 0.52, -0.01, southTreeZ - 0.52, stx + 0.52, 0.14, southTreeZ + 0.52, 0.02, 1.0);
-          streetBatcher.addBox('soil', stx - 0.44, 0.02, southTreeZ - 0.44, stx + 0.44, 0.12, southTreeZ + 0.44, 0.6);
-          streetFoliage.addArchitecturalTree(stx, 0.08, southTreeZ, 0.66, treeSeed++, foliagePalette);
+          addTreePitGrate(streetBatcher, stx, -0.004, southTreeZ);
+          streetFoliage.addArchitecturalTree(stx, 0.04, southTreeZ, 0.66, treeSeed++, foliagePalette);
           reserve(stx, southTreeZ, 1.05);
+        }
+      }
+    }
+
+    // Lived-in urban street props: fire hydrants, utility cabinets & parked e-scooters
+    if (studioOptions.residentsDensity > 0.15) {
+      if (canPlace(swMaxX - 2.2, northLampZ, 0.30, 0.85)) {
+        addFireHydrant(streetBatcher, swMaxX - 2.2, -0.004, northLampZ);
+        reserve(swMaxX - 2.2, northLampZ, 0.45);
+      }
+      if ((style === 'style-g' || style === 'style-b' || style === 'style-c') && canPlace(swMinX + 3.2, northLampZ - 0.15, 0.5, 0.9)) {
+        addUtilityCabinet(streetBatcher, swMinX + 3.2, -0.004, northLampZ - 0.15, 0);
+        reserve(swMinX + 3.2, northLampZ - 0.15, 0.65);
+      }
+      if (style === 'style-g' || style === 'style-f' || style === 'style-c') {
+        for (let sx = swMinX + 6.5; sx <= swMaxX - 5.5; sx += 11.5) {
+          if (canPlace(sx, northLampZ - 0.18, 0.52, 0.85)) {
+            addParkedScooter(streetBatcher, sx, -0.004, northLampZ - 0.18, 0.38, sx % 2 > 1 ? 'flowerRed' : 'mint');
+            reserve(sx, northLampZ - 0.18, 0.72);
+          }
         }
       }
     }

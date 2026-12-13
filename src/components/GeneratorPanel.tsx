@@ -237,6 +237,7 @@ export function GeneratorPanel({
                 <option value="style-d">New York / Midtown</option>
                 <option value="style-e">California / Suburb</option>
                 <option value="style-f">Indian / Mumbai</option>
+                <option value="style-g">Chinese / Urban Block</option>
               </select>
             </label>
             <label style={label}>
@@ -509,6 +510,7 @@ export function GeneratorPanel({
                 <option value="style-d">New York / Midtown</option>
                 <option value="style-e">California / Suburb</option>
                 <option value="style-f">Indian / Mumbai</option>
+                <option value="style-g">Chinese / Urban Block</option>
               </select>
             </label>
             <label style={label}>
@@ -772,6 +774,27 @@ export function GeneratorPanel({
                 }}
               >
                 Mumbai Colaba
+              </button>
+              <button
+                style={{ ...input, cursor: 'pointer' }}
+                onClick={() => {
+                  onLighting('mood-a');
+                  applyStreet(
+                    {
+                      seed: 91204,
+                      count: 4,
+                      layout: 'Both sides',
+                      density: 'Attached',
+                      district: 'Mixed retail',
+                      roadWidth: 10.5,
+                      neon: 'Subtle',
+                      weathering: 35,
+                    },
+                    'style-g'
+                  );
+                }}
+              >
+                Chinese Block
               </button>
             </div>
           </>

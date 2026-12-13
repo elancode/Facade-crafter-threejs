@@ -27,10 +27,12 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { denoise } from 'three/examples/jsm/tsl/display/DenoiseNode.js';
 import {
+  DEFAULT_STUDIO_OPTIONS,
   GeneratedSceneResult,
   LightingKey,
   MassingState,
   ProjectConfig,
+  StudioOptions,
   StyleKey,
 } from '../core/types';
 import type { BuildingSpec } from '../project/procedural';
@@ -81,7 +83,8 @@ export interface ProjectSceneDriver {
     toggleA: boolean,
     toggleB: boolean,
     spec?: BuildingSpec,
-    street?: StreetSpec
+    street?: StreetSpec,
+    studioOptions?: StudioOptions
   ) => GeneratedSceneResult;
   onLightingChange: (style: StyleKey, lighting: LightingKey) => void;
   setEnvironmentMap: (envMap: THREE.Texture | null) => void;
@@ -235,10 +238,22 @@ export class WebGPUStudioViewport {
 
   // Architecture content root
   private contentRoot = new THREE.Group();
+  private cityContextRoot = new THREE.Group();
+  private cityBlockMat = new THREE.MeshStandardMaterial({
+    color: '#e6e8ec',
+    roughness: 0.92,
+    metalness: 0.0,
+  });
+  private cityGroundMat = new THREE.MeshStandardMaterial({
+    color: '#eef0f3',
+    roughness: 0.96,
+    metalness: 0.0,
+  });
   private currentBounds = new THREE.Box3();
   private currentTick?: (dt: number, elapsed: number) => void;
   private currentStyle: StyleKey = 'style-a';
   private currentLighting: LightingKey;
+  private studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS;
   private lastState: MassingState | null = null;
   private lastToggleA = true;
   private lastToggleB = true;
@@ -361,6 +376,7 @@ export class WebGPUStudioViewport {
       this.uplights.push(u);
       this.scene.add(u, u.target);
     }
+    this.scene.add(this.cityContextRoot);
 
     this.scene.add(
       this.keyLight,
@@ -627,10 +643,24 @@ export class WebGPUStudioViewport {
     const L = this.config.lightingLooks[key];
 
     this.renderer.toneMapping = L.tone;
-    this.renderer.toneMappingExposure = L.exposure;
+    this.renderer.toneMappingExposure = this.studioOptions.exposure ?? L.exposure;
     this.scene.environmentIntensity = L.envIntensity;
     this.scene.background = null;
-    this.scene.fog = null;
+    this.scene.fog = this.studioOptions.cityContext
+      ? new THREE.FogExp2(key === 'mood-c' ? '#202838' : key === 'mood-b' ? '#f5efe6' : '#f2f4f7', 0.0042)
+      : null;
+
+    // Adapt matte city context blocks to lighting mood
+    if (key === 'mood-c') {
+      this.cityBlockMat.color.set('#384152');
+      this.cityGroundMat.color.set('#28303d');
+    } else if (key === 'mood-b') {
+      this.cityBlockMat.color.set('#ece4da');
+      this.cityGroundMat.color.set('#f0e9df');
+    } else {
+      this.cityBlockMat.color.set('#e5e7ec');
+      this.cityGroundMat.color.set('#eef0f4');
+    }
 
     this.gradeContrast.value = L.contrast;
     this.gradeSaturation.value = L.saturation;
@@ -649,6 +679,89 @@ export class WebGPUStudioViewport {
 
     this.driver.onLightingChange(this.currentStyle, key);
     this.positionStudioLights();
+  }
+
+  private rebuildCityContext(): void {
+    while (this.cityContextRoot.children.length > 0) {
+      const ch = this.cityContextRoot.children[0];
+      this.cityContextRoot.remove(ch);
+      ch.traverse((o) => {
+        if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose();
+      });
+    }
+    this.cityContextRoot.visible = this.studioOptions.cityContext;
+    if (!this.studioOptions.cityContext || this.currentBounds.isEmpty()) return;
+
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    this.currentBounds.getCenter(center);
+    this.currentBounds.getSize(size);
+    const padX = Math.max(12, size.x * 0.5 + 10);
+    const padZ = Math.max(12, size.z * 0.5 + 10);
+    const heroH = Math.max(8, size.y);
+
+    // Subtle matte architectural ground plane beneath the city model
+    const groundGeo = new THREE.PlaneGeometry(340, 340);
+    const groundMesh = new THREE.Mesh(groundGeo, this.cityGroundMat);
+    groundMesh.rotation.x = -Math.PI * 0.5;
+    groundMesh.position.set(center.x, -0.29, center.z);
+    groundMesh.receiveShadow = true;
+    this.cityContextRoot.add(groundMesh);
+
+    // Deterministic ring of pale matte architectural context massing blocks (clear front view corridor along +Z!)
+    let s = 1337;
+    const rand = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+
+    const ringSpecs: [number, number, number, number, number][] = [];
+    // Back skyline rows (-Z behind hero building/street)
+    for (let row = 0; row < 3; row++) {
+      const bz = this.currentBounds.min.z - 14 - row * 24;
+      for (let col = -4; col <= 4; col++) {
+        const bw = 12 + rand() * 14;
+        const bd = 11 + rand() * 11;
+        const bx = center.x + col * 22 + (rand() - 0.5) * 6;
+        const bh = heroH * (0.75 + rand() * 1.45) + row * 7;
+        ringSpecs.push([bx, bz, bw, bd, bh]);
+      }
+    }
+    // Flanking west & east blocks (-X and +X)
+    for (const side of [-1, 1]) {
+      for (let k = -1; k <= 1; k++) {
+        const bx = center.x + side * (padX + 12 + rand() * 14);
+        const bz = center.z + k * 20 + (rand() - 0.5) * 5;
+        const bw = 11 + rand() * 10;
+        const bd = 11 + rand() * 10;
+        const bh = heroH * (0.65 + rand() * 0.95);
+        ringSpecs.push([bx, bz, bw, bd, bh]);
+      }
+    }
+    // Far low blocks across the front boulevard (+Z, kept far enough to never block default camera)
+    for (let col = -3; col <= 3; col++) {
+      const bx = center.x + col * 24 + (rand() - 0.5) * 5;
+      const bz = this.currentBounds.max.z + 34 + rand() * 14;
+      const bw = 12 + rand() * 10;
+      const bd = 10 + rand() * 9;
+      const bh = heroH * (0.45 + rand() * 0.65);
+      ringSpecs.push([bx, bz, bw, bd, bh]);
+    }
+
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const inst = new THREE.InstancedMesh(boxGeo, this.cityBlockMat, ringSpecs.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < ringSpecs.length; i++) {
+      const [bx, bz, bw, bd, bh] = ringSpecs[i];
+      dummy.position.set(bx, bh * 0.5 - 0.28, bz);
+      dummy.scale.set(bw, bh, bd);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.receiveShadow = true;
+    this.cityContextRoot.add(inst);
+    void padZ;
   }
 
   private positionStudioLights(): void {
@@ -670,7 +783,9 @@ export class WebGPUStudioViewport {
 
     this.keyLight.color.set(L.keyColor);
     this.keyLight.intensity = L.keyIntensity;
-    this.keyLight.position.copy(center).addScaledVector(dirFrom(L.keyAzimuth, L.keyElevation), dist);
+    this.keyLight.position
+      .copy(center)
+      .addScaledVector(dirFrom(L.keyAzimuth + this.studioOptions.sunAzimuthOffset, L.keyElevation), dist);
     this.keyLight.target.position.copy(center);
     this.keyLight.target.updateMatrixWorld();
     this.keyLight.shadow.radius = L.keySoftness;
@@ -725,12 +840,14 @@ export class WebGPUStudioViewport {
     toggleA: boolean,
     toggleB: boolean,
     spec?: BuildingSpec,
-    street?: StreetSpec
+    street?: StreetSpec,
+    studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS
   ): void {
     this.lastState = state;
     this.currentStyle = style;
     this.lastToggleA = toggleA;
     this.lastToggleB = toggleB;
+    this.studioOptions = studioOptions;
 
     while (this.contentRoot.children.length > 0) {
       const child = this.contentRoot.children[0];
@@ -741,7 +858,7 @@ export class WebGPUStudioViewport {
     }
 
     this.driver.onLightingChange(style, this.currentLighting);
-    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB, spec, street);
+    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB, spec, street, studioOptions);
     this.contentRoot.add(res.group);
     this.currentBounds.copy(res.bounds);
     this.currentTick = res.onTick;
@@ -753,7 +870,7 @@ export class WebGPUStudioViewport {
       const radius = Math.max(8, 0.5 * Math.hypot(sz.x, sz.y, sz.z));
       const maxDist = Math.max(this.config.scale.maxCamDist, radius * 5.2);
       this.controls.maxDistance = maxDist;
-      const nextFar = Math.max(250, maxDist * 4);
+      const nextFar = Math.max(320, maxDist * 4.5);
       if (Math.abs(this.camera.far - nextFar) > 10) {
         this.camera.far = nextFar;
         this.camera.updateProjectionMatrix();
@@ -765,7 +882,8 @@ export class WebGPUStudioViewport {
     if (cachedHdri) this.driver.setEnvironmentMap(cachedHdri);
 
     if (this.studioMode === 'architecture') {
-      this.positionStudioLights();
+      this.rebuildCityContext();
+      this.applyLighting(this.currentLighting);
     }
   }
 

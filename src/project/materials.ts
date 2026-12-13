@@ -53,6 +53,7 @@ export type ShopMatKey =
   | 'neonPanel'
   | 'hotelSign'
   | 'mint' | 'denim' | 'rose' | 'coolLight'
+  | 'rooftopSign'
   | 'jpMenu';
 
 function createParisianLimestoneTextures(): {
@@ -385,15 +386,25 @@ function drawFasciaSignCanvas(
                   subText: 'ARTISAN COFFEE  &  BAKERY   ·   CALIFORNIA',
                   font: 'Georgia, "Times New Roman", serif',
                 }
-              : {
-                  bg: '#1a4f52',
-                  border: '#f0c45e',
-                  title: '#fff5dd',
-                  sub: '#f0cb75',
-                  mainText: 'KALA GHODA  ·  IRANI CAFÉ',
-                  subText: 'CHAI  ·  BUN MASKA  ·  BAKERY   ·   SOUTH MUMBAI',
-                  font: 'Georgia, "Times New Roman", serif',
-                };
+              : style === 'style-f'
+                ? {
+                    bg: '#1a4f52',
+                    border: '#f0c45e',
+                    title: '#fff5dd',
+                    sub: '#f0cb75',
+                    mainText: 'KALA GHODA  ·  IRANI CAFÉ',
+                    subText: 'CHAI  ·  BUN MASKA  ·  BAKERY   ·   SOUTH MUMBAI',
+                    font: 'Georgia, "Times New Roman", serif',
+                  }
+                : {
+                    bg: '#214068',
+                    border: '#d6dce6',
+                    title: '#ffffff',
+                    sub: '#d7e2f2',
+                    mainText: '茶叶 · 快餐 · 便民',
+                    subText: 'TEA HOUSE  ·  NEIGHBORHOOD SHOPS   ·   幸福里',
+                    font: '"Noto Sans SC", "Microsoft YaHei", sans-serif',
+                  };
 
   // Subtle gradient lacquered signboard
   const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -488,14 +499,23 @@ function drawBladeSignCanvas(
                   topLabel: 'CAFÉ',
                   botLabel: 'SOLANA',
                 }
-              : {
-                  bg: '#f7e0ad',
-                  ring: '#1a5658',
-                  accent: '#b83c2a',
-                  text: '#143f42',
-                  topLabel: 'IRANI',
-                  botLabel: 'CHAI',
-                };
+              : style === 'style-f'
+                ? {
+                    bg: '#f7e0ad',
+                    ring: '#1a5658',
+                    accent: '#b83c2a',
+                    text: '#143f42',
+                    topLabel: 'IRANI',
+                    botLabel: 'CHAI',
+                  }
+                : {
+                    bg: '#f6ead8',
+                    ring: '#b82a20',
+                    accent: '#214068',
+                    text: '#8f1f18',
+                    topLabel: '茶馆',
+                    botLabel: 'TEA',
+                  };
 
   ctx.fillStyle = cfg.bg;
   ctx.fillRect(0, 0, w, h);
@@ -545,7 +565,7 @@ function drawBladeSignCanvas(
   ctx.fillStyle = cfg.text;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = style === 'style-c' ? '700 44px Georgia, serif' : '700 38px Georgia, serif';
+  ctx.font = style === 'style-c' || style === 'style-g' ? '700 44px sans-serif' : '700 38px Georgia, serif';
   ctx.fillText(cfg.topLabel, cx, cy - 102);
   ctx.font = '700 32px "Segoe UI", sans-serif';
   ctx.fillText(cfg.botLabel, cx, cy + 98);
@@ -584,7 +604,9 @@ function drawChalkboardCanvas(
             ? 'MIDTOWN BAR'
             : style === 'style-e'
               ? 'SUNSET SPECIALS'
-              : 'IRANI SPECIALS';
+              : style === 'style-f'
+                ? 'IRANI SPECIALS'
+                : '今日特价 · MENU';
   const items =
     style === 'style-a'
       ? [
@@ -626,13 +648,21 @@ function drawChalkboardCanvas(
                   ['Avocado Toast', '$11.0'],
                   ['Berry Scone', '$4.8'],
                 ]
-              : [
-                  ['Irani Chai', '₹60'],
-                  ['Bun Maska', '₹80'],
-                  ['Mawa Cake', '₹95'],
-                  ['Keema Pav', '₹180'],
-                  ['Filter Coffee', '₹90'],
-                ];
+              : style === 'style-f'
+                ? [
+                    ['Irani Chai', '₹60'],
+                    ['Bun Maska', '₹80'],
+                    ['Mawa Cake', '₹95'],
+                    ['Keema Pav', '₹180'],
+                    ['Filter Coffee', '₹90'],
+                  ]
+                : [
+                    ['铁观音 Oolong', '¥28'],
+                    ['牛肉面 Noodles', '¥22'],
+                    ['小笼包 Dumplings', '¥18'],
+                    ['奶茶 Milk Tea', '¥16'],
+                    ['葱油饼 Scallion', '¥10'],
+                  ];
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f2d38c';
@@ -665,6 +695,36 @@ function drawChalkboardCanvas(
   ctx.fillStyle = 'rgba(244, 238, 224, 0.78)';
   ctx.font = 'italic 24px Georgia, serif';
   ctx.fillText('Freshly Baked Every Morning', w * 0.5, h - 56);
+}
+
+/** Transparent bold red Chinese rooftop billboard characters (e.g. 幸福公寓) mounted on steel roof truss! */
+function drawRooftopChineseSignCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  text = '幸福公寓'
+): void {
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const chars = Array.from(text);
+  const step = (w - 80) / Math.max(1, chars.length);
+  ctx.font = `900 ${Math.min(200, Math.round(step * 0.88))}px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif`;
+  chars.forEach((ch, i) => {
+    const cx = 40 + (i + 0.5) * step;
+    const cy = h * 0.52;
+    // Subtle dark structural side-bevel depth shadow
+    ctx.fillStyle = '#6e110c';
+    ctx.fillText(ch, cx + 8, cy + 8);
+    // Crisp bold scarlet-red face + warm outline rim
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#ff9880';
+    ctx.strokeText(ch, cx, cy);
+    ctx.fillStyle = '#de2418';
+    ctx.fillText(ch, cx, cy);
+  });
+  ctx.restore();
 }
 
 // French enamel blade with a stepped gold border and double diamond finials.
@@ -1127,11 +1187,29 @@ export class ShopfrontMaterials {
           style==='style-c' ? 'H O T E L    ·    A O I' :
           style==='style-d' ? 'T H E    L E X I N G T O N' :
           style==='style-e' ? 'H O T E L    ·    S O L A N A' :
-                              'C O L A B A    P A L A C E';
+          style==='style-f' ? 'C O L A B A    P A L A C E' :
+                              '和 平 大 酒 店  ·  H O T E L';
         ctx.fillText(title,w/2,88,w*.91);
       });
       this.canvasTextures.push(hotelTex);
       const hotelSign=this.track(new THREE.MeshStandardMaterial({map:hotelTex,emissiveMap:hotelTex,emissive:0xffe5be,emissiveIntensity:.52}));
+      const rooftopTex = createCanvasTexture(1024, 256, (ctx, w, h) =>
+        drawRooftopChineseSignCanvas(ctx, w, h, '幸福公寓')
+      );
+      this.canvasTextures.push(rooftopTex);
+      const rooftopSign = this.track(
+        new THREE.MeshStandardMaterial({
+          map: rooftopTex,
+          emissiveMap: rooftopTex,
+          emissive: new THREE.Color('#ff4834'),
+          emissiveIntensity: 0.25,
+          transparent: true,
+          alphaTest: 0.25,
+          side: THREE.DoubleSide,
+          roughness: 0.35,
+          metalness: 0.08,
+        })
+      );
       // Crystal-clear Fresnel vitrine glass (low floor opacity so 3D interior shines clearly!)
       const vitrineGlass = createFresnelGlass('#f0f6fa', 0.16, 0.035, 0.6, false);
       this.vitrineGlassMats.push(vitrineGlass);
@@ -1149,7 +1227,8 @@ export class ShopfrontMaterials {
         else if (style === 'style-c') drawStripedAwningCanvas(ctx, w, h, '#203454', '#f3ede0', '#c7a96f');
         else if (style === 'style-d') drawStripedAwningCanvas(ctx, w, h, '#1e2836', '#e9e2d4', '#c9a65e');
         else if (style === 'style-e') drawStripedAwningCanvas(ctx, w, h, '#b85432', '#fbf4e6', '#2e6f73');
-        else drawStripedAwningCanvas(ctx, w, h, '#1a5a5c', '#f8ebd0', '#d98a2b');
+        else if (style === 'style-f') drawStripedAwningCanvas(ctx, w, h, '#1a5a5c', '#f8ebd0', '#d98a2b');
+        else drawStripedAwningCanvas(ctx, w, h, '#254a78', '#f2f3f5', '#c9382b');
       });
       awningTex.wrapS = THREE.RepeatWrapping;
       awningTex.wrapT = THREE.RepeatWrapping;
@@ -1792,7 +1871,7 @@ export class ShopfrontMaterials {
             roughness: 0.84,
           })
         );
-      } else {
+      } else if (style === 'style-f') {
         // Mumbai — South Mumbai Heritage Art Deco / Kala Ghoda Ochre Plaster, White Bands & Vivid Teal Teak
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
@@ -1894,6 +1973,106 @@ export class ShopfrontMaterials {
             roughness: 0.82,
           })
         );
+      } else {
+        // Chinese Urban Block — warm weathered off-white concrete plaster, raw grey slab bands & charcoal tiled plinth!
+        upperWall = this.track(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(1.25, 1.25),
+            roughnessMap: plaster.roughnessMap,
+            color: '#dddad0',
+            roughness: 0.89,
+          })
+        );
+        shopfront = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: tiles.map,
+            normalMap: tiles.normalMap,
+            normalScale: new THREE.Vector2(1.1, 1.1),
+            roughnessMap: tiles.roughnessMap,
+            color: '#34383e',
+            roughness: 0.52,
+            metalness: 0.14,
+            envMapIntensity: 0.45,
+          })
+        );
+        trim = this.track(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: plaster.roughnessMap,
+            color: '#cfd2d6',
+            roughness: 0.72,
+          })
+        );
+        cornice = this.track(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(1.3, 1.3),
+            roughnessMap: plaster.roughnessMap,
+            color: '#9c9b94',
+            roughness: 0.9,
+          })
+        );
+        accentWood = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: walnut.map,
+            normalMap: walnut.normalMap,
+            normalScale: new THREE.Vector2(1.1, 1.1),
+            roughnessMap: walnut.roughnessMap,
+            color: '#8f674b',
+            roughness: 0.56,
+            envMapIntensity: 0.42,
+          })
+        );
+        interiorFloor = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: tiles.map,
+            normalMap: tiles.normalMap,
+            normalScale: new THREE.Vector2(0.95, 0.95),
+            roughnessMap: tiles.roughnessMap,
+            color: '#e5e2db',
+            emissive: new THREE.Color('#ffd394'),
+            emissiveIntensity: 0.04,
+            roughness: 0.42,
+            envMapIntensity: 0.52,
+          })
+        );
+        interiorWall = this.track(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: plaster.roughnessMap,
+            color: '#f3efe6',
+            emissive: new THREE.Color('#ffd08a'),
+            emissiveIntensity: 0.08,
+            roughness: 0.86,
+          })
+        );
+        chairAccent = this.track(
+          new THREE.MeshStandardMaterial({
+            map: fabric.map,
+            normalMap: fabric.normalMap,
+            normalScale: new THREE.Vector2(1.05, 1.05),
+            roughnessMap: fabric.roughnessMap,
+            color: '#b83228',
+            roughness: 0.78,
+          })
+        );
+        planterPot = this.track(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(1.1, 1.1),
+            roughnessMap: plaster.roughnessMap,
+            color: '#b05d3c',
+            roughness: 0.84,
+          })
+        );
       }
 
       const styleRoofMat =
@@ -1954,7 +2133,7 @@ export class ShopfrontMaterials {
         vitrineGlass,
         upperGlass,
         awning: awningMat,
-        ...retailPalette,hotelSign,neonPanel,
+        ...retailPalette,hotelSign,neonPanel,rooftopSign,
         fasciaSign: fasciaMat,
         bladeSign: bladeMat,
         chalkboard: chalkMat,
@@ -1990,6 +2169,7 @@ export class ShopfrontMaterials {
       'style-d': buildStyleSet('style-d'),
       'style-e': buildStyleSet('style-e'),
       'style-f': buildStyleSet('style-f'),
+      'style-g': buildStyleSet('style-g'),
     };
   }
 
@@ -2009,6 +2189,7 @@ export class ShopfrontMaterials {
   }
 
   private secondSets:Partial<Record<StyleKey,Record<ShopMatKey,THREE.Material>>>={};
+  private extraTenantSets = new Map<string, Record<ShopMatKey, THREE.Material>>();
   private buildingSets = new Map<string, Record<ShopMatKey, THREE.Material>>();
   private currentEnvMap: THREE.Texture | null = null;
 
@@ -2038,6 +2219,30 @@ export class ShopfrontMaterials {
       (set[key] as THREE.MeshStandardMaterial).emissiveIntensity=source.emissiveIntensity;
     }
     this.drawIdentity(set,style,spec);
+    return set;
+  }
+
+  public extraTenantSet(style: StyleKey, spec: BuildingSpec, slotIdx: number): Record<ShopMatKey, THREE.Material> {
+    const cacheKey = `${style}:extra:${slotIdx}`;
+    const base = this.sets[style];
+    let set = this.extraTenantSets.get(cacheKey);
+    if (!set) {
+      set = { ...base };
+      for (const key of ['fasciaSign', 'bladeSign', 'noren', 'jpMenu'] as const) {
+        const source = base[key] as THREE.MeshStandardMaterial;
+        const mat = this.track(source.clone());
+        const { width, height } = source.map!.image as HTMLCanvasElement;
+        mat.map = createCanvasTexture(width, height, () => {});
+        this.canvasTextures.push(mat.map as THREE.CanvasTexture);
+        if (source.emissiveMap) mat.emissiveMap = mat.map;
+        set[key] = mat;
+      }
+      this.extraTenantSets.set(cacheKey, set);
+    }
+    for (const key of ['fasciaSign', 'bladeSign', 'noren', 'jpMenu'] as const) {
+      (set[key] as THREE.MeshStandardMaterial).emissiveIntensity = (base[key] as THREE.MeshStandardMaterial).emissiveIntensity;
+    }
+    this.drawIdentity(set, style, spec);
     return set;
   }
 
@@ -2139,7 +2344,9 @@ export class ShopfrontMaterials {
               ? ['#d4cfc5', '#c1c6cf', '#beb6a8', '#8d96a3']
               : style === 'style-e'
                 ? ['#f6efe2', '#efd9c2', '#e7cdb4', '#e3e8dc']
-                : ['#efd59e', '#e5bc84', '#c9ded2', '#e2b3a0'];
+                : style === 'style-f'
+                  ? ['#efd59e', '#e5bc84', '#c9ded2', '#e2b3a0']
+                  : ['#dddad0', '#d0cec7', '#dcd2c4', '#ced5d0'];
     const shopSwatches =
       style === 'style-a'
         ? ['#1e3f33', '#522229', '#1e2e47', '#323c3e']
@@ -2151,7 +2358,9 @@ export class ShopfrontMaterials {
               ? ['#252a33', '#2d2823', '#1d2b3a', '#35322e']
               : style === 'style-e'
                 ? ['#9a5838', '#2c666d', '#9b4a34', '#566d54']
-                : ['#1b5a5c', '#7d2a27', '#234069', '#2b593c'];
+                : style === 'style-f'
+                  ? ['#1b5a5c', '#7d2a27', '#234069', '#2b593c']
+                  : ['#32363c', '#263a54', '#403434', '#2b3b36'];
     const awningPalettes: [string, string, string][] =
       style === 'style-a'
         ? [
@@ -2188,12 +2397,19 @@ export class ShopfrontMaterials {
                     ['#547352', '#faf3e4', '#c96f44'],
                     ['#c48636', '#fcf5e6', '#2f5f63'],
                   ]
-                : [
-                    ['#1a5a5c', '#f8ebd0', '#d98a2b'],
-                    ['#992e28', '#f9eccf', '#e0a538'],
-                    ['#244675', '#f7ead2', '#d6922c'],
-                    ['#c97b24', '#faf0d8', '#1d585a'],
-                  ];
+                : style === 'style-f'
+                  ? [
+                      ['#1a5a5c', '#f8ebd0', '#d98a2b'],
+                      ['#992e28', '#f9eccf', '#e0a538'],
+                      ['#244675', '#f7ead2', '#d6922c'],
+                      ['#c97b24', '#faf0d8', '#1d585a'],
+                    ]
+                  : [
+                      ['#254a78', '#f2f3f5', '#c9382b'],
+                      ['#9c2822', '#f5eee2', '#d8a642'],
+                      ['#265848', '#f0f3f1', '#c8b482'],
+                      ['#3b424c', '#eceef0', '#c9382b'],
+                    ];
 
     const wi = Math.floor(rng() * wallSwatches.length);
     const si = Math.floor(rng() * shopSwatches.length);
@@ -2235,7 +2451,9 @@ export class ShopfrontMaterials {
                 ? ['T H E   L E X I N G T O N', 'T H E   V A N D E R B I L T', 'H O T E L   B R Y A N T', 'T H E   M A D I S O N']
                 : style === 'style-e'
                   ? ['H O T E L   S O L A N A', 'L A U R E L   I N N', 'C A S A   P A L M A', 'T H E   V E N T U R A']
-                  : ['C O L A B A   P A L A C E', 'T H E   M A R I N E', 'K A L A   G H O D A   I N N', 'B O M B A Y   G R A N D'];
+                  : style === 'style-f'
+                    ? ['C O L A B A   P A L A C E', 'T H E   M A R I N E', 'K A L A   G H O D A   I N N', 'B O M B A Y   G R A N D']
+                    : ['和 平 大 酒 店', '东 方 宾 馆', '幸 福 饭 店', '长 安 酒 店'];
       const hTex = hotelMat.map as THREE.CanvasTexture;
       const hc = hTex.image as HTMLCanvasElement;
       const hctx = hc.getContext('2d')!;
@@ -2285,19 +2503,30 @@ export class ShopfrontMaterials {
 
   private identityKey = '';
   private baseColors = new Map<THREE.MeshStandardMaterial, THREE.Color>();
-  public applyIdentity(style:StyleKey,spec?:BuildingSpec):void {
-    const key=style+JSON.stringify(spec??null);
+  public applyIdentity(style:StyleKey,spec?:BuildingSpec,imperfection = 0.35):void {
+    const key=style+JSON.stringify(spec??null)+':'+imperfection.toFixed(2);
     if(this.identityKey===key)return;
     this.identityKey=key;
     const set=this.sets[style];
     for(const [m,c] of this.baseColors)m.color.copy(c);
+    const impFactor = 1 - Math.max(0, Math.min(1, imperfection)) * 0.14;
     for(const k of ['upperWall','shopfront','trim','cornice'] as ShopMatKey[]){
       const m=set[k] as THREE.MeshStandardMaterial;
       const baseCol=this.ensureBaseColor(m);
       if(spec){
         const r=seeded(spec.seed+k.length*37);
-        m.color.copy(baseCol).multiplyScalar((.88+r()*.16)*(1-spec.weathering*.0017));
+        m.color.copy(baseCol).multiplyScalar((.88+r()*.16)*(1-spec.weathering*.0017)*impFactor);
+      } else {
+        m.color.copy(baseCol).multiplyScalar(impFactor);
       }
+    }
+    if(style==='style-g'){
+      const titles=['幸福公寓','和平大厦','阳光花园','东方广场'];
+      const pick=titles[Math.floor(seeded((spec?.seed??17)+99)()*titles.length)];
+      const rtMap=(set.rooftopSign as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
+      const rc=rtMap.image as HTMLCanvasElement;
+      drawRooftopChineseSignCanvas(rc.getContext('2d')!,rc.width,rc.height,pick);
+      rtMap.needsUpdate=true;
     }
     if(spec?.neon && spec.neon!=='Off'){
       const map=(set.neonPanel as THREE.MeshBasicMaterial).map!;

@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
+  DEFAULT_STUDIO_OPTIONS,
   GeneratedSceneResult,
   LightingKey,
   MassingState,
   ProjectConfig,
+  StudioOptions,
   StyleKey,
 } from '../core/types';
 import { TextureLoadProgress } from '../building/pbrHelpers';
@@ -105,6 +107,14 @@ export const PROJECT_CONFIG: ProjectConfig = {
         { min: [-5.5, 0, -4.5], max: [5.5, 14.0, 4.5] },
       ],
     },
+    {
+      id: 'chinese-block',
+      label: 'Chinese Block',
+      defaultStyle: 'style-g',
+      boxes: [
+        { min: [-9.0, 0, -6.5], max: [9.0, 20.8, 6.5] },
+      ],
+    },
   ],
   styles: [
     { id: 'style-a', label: 'Paris', accent: '#2f6e5b' },
@@ -113,6 +123,7 @@ export const PROJECT_CONFIG: ProjectConfig = {
     { id: 'style-d', label: 'Midtown', accent: '#4c6b8a' },
     { id: 'style-e', label: 'California', accent: '#c97843' },
     { id: 'style-f', label: 'Mumbai', accent: '#d4822a' },
+    { id: 'style-g', label: 'Chinese', accent: '#c83226' },
   ],
   lightingOptions: [
     {
@@ -302,13 +313,14 @@ export function createProjectDriver(
       toggleA: boolean,
       toggleB: boolean,
       spec?: BuildingSpec,
-      street?: StreetSpec
+      street?: StreetSpec,
+      studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS
     ): GeneratedSceneResult => {
       currentLighting = lighting;
       materials.applyMood(lighting);
       if (street) {
-        materials.applyIdentity(style, undefined);
-        const res = generateStreetScene(street, style, lighting, toggleA, toggleB, materials);
+        materials.applyIdentity(style, undefined, studioOptions.imperfection);
+        const res = generateStreetScene(street, style, lighting, toggleA, toggleB, materials, studioOptions);
         activeLights = res.dynamicLights;
         syncLightIntensities(lighting);
         return {
@@ -316,8 +328,8 @@ export function createProjectDriver(
           bounds: res.bounds,
         };
       }
-      materials.applyIdentity(style, spec);
-      const res = generateShopfrontScene(state, style, lighting, toggleA, toggleB, materials, spec);
+      materials.applyIdentity(style, spec, studioOptions.imperfection);
+      const res = generateShopfrontScene(state, style, lighting, toggleA, toggleB, materials, spec, studioOptions);
       activeLights = res.dynamicLights;
       syncLightIntensities(lighting);
       return {

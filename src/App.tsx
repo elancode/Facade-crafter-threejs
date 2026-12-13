@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three/webgpu';
 import {
+  DEFAULT_STUDIO_OPTIONS,
   DragPreviewInfo,
   FaceDir,
   LightingKey,
   MassingFace,
   MassingState,
   SplitAxis,
+  StudioOptions,
   StyleKey,
   ToolMode,
 } from './core/types';
@@ -31,6 +33,7 @@ import { SplitPane } from './components/SplitPane';
 import { AppMode, TopBar } from './components/TopBar';
 import { MassingToolbar } from './components/MassingToolbar';
 import { RightControls } from './components/RightControls';
+import { StudioInspector } from './components/StudioInspector';
 import { LoadingOverlay } from './components/LoadingOverlay';
 import { ContactCard } from './components/ContactCard';
 import { WeaponSidebar, WeaponViewportOverlay } from './components/WeaponModeView';
@@ -164,6 +167,7 @@ export const App: React.FC = () => {
   const [toggleA, setToggleA] = useState<boolean>(config.toggleA.defaultValue);
   const [toggleB, setToggleB] = useState<boolean>(config.toggleB.defaultValue);
   const [postFX, setPostFX] = useState<boolean>(true);
+  const [studioOptions, setStudioOptions] = useState<StudioOptions>(DEFAULT_STUDIO_OPTIONS);
   const [cameraSync, setCameraSync] = useState<boolean>(true);
   const [gpuBackend, setGpuBackend] = useState<GPUBackendKind | null>(null);
   const [massingReady, setMassingReady] = useState<boolean>(false);
@@ -311,8 +315,8 @@ export const App: React.FC = () => {
 
   const activeState = previewState ?? history.present;
   useEffect(() => {
-    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec, streetSpec);
-  }, [activeState, style, toggleA, toggleB, spec, streetSpec]);
+    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec, streetSpec, studioOptions);
+  }, [activeState, style, toggleA, toggleB, spec, streetSpec, studioOptions]);
 
   useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
   useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
@@ -872,6 +876,8 @@ export const App: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                <StudioInspector options={studioOptions} onChange={setStudioOptions} />
 
                 <RightControls
                   config={config}

@@ -48,8 +48,40 @@ export interface MassingState {
 export type ToolMode = 'extrude' | 'setback' | 'split' | 'inset';
 export type SplitAxis = 'auto' | 'u' | 'v' | 'grid';
 
-export type StyleKey = 'style-a' | 'style-b' | 'style-c' | 'style-d' | 'style-e' | 'style-f';
+export type StyleKey = 'style-a' | 'style-b' | 'style-c' | 'style-d' | 'style-e' | 'style-f' | 'style-g';
 export type LightingKey = 'mood-a' | 'mood-b' | 'mood-c';
+
+export type BalconyMode = 'regional' | 'continuous' | 'juliette' | 'mixed' | 'none';
+
+export interface StudioOptions {
+  cityContext: boolean;
+  bayWidth: number;
+  groundFloorHeight: number;
+  floorHeight: number;
+  wallThickness: number;
+  balconyMode: BalconyMode;
+  dormers: boolean;
+  fireEscapes: boolean;
+  residentsDensity: number;
+  imperfection: number;
+  exposure: number | null;
+  sunAzimuthOffset: number;
+}
+
+export const DEFAULT_STUDIO_OPTIONS: StudioOptions = {
+  cityContext: true,
+  bayWidth: 2.35,
+  groundFloorHeight: 3.8,
+  floorHeight: 3.4,
+  wallThickness: 0.30,
+  balconyMode: 'regional',
+  dormers: true,
+  fireEscapes: true,
+  residentsDensity: 0.65,
+  imperfection: 0.35,
+  exposure: null,
+  sunAzimuthOffset: 0,
+};
 
 export interface DragPreviewInfo {
   active: boolean;

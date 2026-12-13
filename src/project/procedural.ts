@@ -24,8 +24,25 @@ export function minFrontage(type:BuildingType,mode:GroundFloor){
   if(mode==='Lobby and storefront'||(hotel&&mode!=='Default'))return 8;
   return 4;
 }
-export type BayKind='lobby'|'shop'|'second'|'parking'|'vacant'|'plain';
-export function frontagePlan(s:BuildingSpec,width:number):{kind:BayKind;width:number}[]{
+export type BayKind='lobby'|'shop'|'second'|'extra'|'parking'|'vacant'|'plain';
+export interface FrontageBay {
+  kind: BayKind;
+  width: number;
+  business?: BusinessType;
+  shutterClosed?: boolean;
+}
+const MULTI_SHOP_POOL: BusinessType[] = [
+  'Bakery',
+  'Bookstore',
+  'Restaurant',
+  'Convenience store',
+  'Pharmacy',
+  'Clothing store',
+  'Coffee shop',
+  'Deli',
+  'Patisserie',
+];
+export function frontagePlan(s:BuildingSpec,width:number):FrontageBay[]{
   const mode=s.groundFloor??'Default';
   const hotel=s.type==='Hotel';
   const extra=mode==='Parking'||mode==='Vacant';
@@ -33,11 +50,23 @@ export function frontagePlan(s:BuildingSpec,width:number):{kind:BayKind;width:nu
   const multiple=mode==='Multiple storefronts';
   if(width<(split?4:0)+(multiple?8:4))return [{kind:hotel?'lobby':'plain',width}];
   const lobby=split?Math.min(width-(multiple?8:4),Math.max(4,width*.46)):0;
-  const result:{kind:BayKind;width:number}[]=[];
+  const result:FrontageBay[]=[];
   if(split)result.push({kind:'lobby',width:lobby});
   const remaining=width-lobby;
-  if(multiple)result.push({kind:'shop',width:remaining/2},{kind:'second',width:remaining/2});
-  else result.push({kind:mode==='Parking'?'parking':mode==='Vacant'?'vacant':s.business!=='None'?'shop':hotel?'lobby':'plain',width:remaining});
+  if(multiple){
+    // Wide non-hotel frontages (>=12.5m remaining) split naturally into 3–5 distinct neighborhood shops!
+    const count = remaining >= 12.5 ? Math.min(5, Math.max(3, Math.floor(remaining / 4.0))) : 2;
+    const bayW = remaining / count;
+    const rng = seeded(s.seed ^ 0x51a7b3);
+    result.push({kind:'shop',width:bayW,business:s.business});
+    result.push({kind:'second',width:bayW,business:s.secondBusiness??'Bakery'});
+    for(let i=2;i<count;i++){
+      const pick = MULTI_SHOP_POOL[Math.floor(rng()*MULTI_SHOP_POOL.length)];
+      result.push({kind:'extra',width:bayW,business:pick,shutterClosed:rng()<0.22});
+    }
+  } else {
+    result.push({kind:mode==='Parking'?'parking':mode==='Vacant'?'vacant':s.business!=='None'?'shop':hotel?'lobby':'plain',width:remaining});
+  }
   return result;
 }
 export const NEON_STYLES = ['Off','Regional','Paris','Tokyo','Chinatown','Western','Mumbai'] as const;
@@ -58,6 +87,7 @@ export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
   if(style==='style-a')return 'Paris';
   if(style==='style-c')return 'Tokyo';
   if(style==='style-f')return 'Mumbai';
+  if(style==='style-g')return 'Chinatown';
   return 'Western';
 }
 
@@ -65,31 +95,31 @@ export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
 type Legends = [string,string,string,string,string]; // Paris, Western, Tokyo, Chinatown, Mumbai
 const buildingNames:Record<BuildingType,Legends>={
   Hotel:['HÔTEL','HOTEL','ホテル','大酒店','PALACE'],
-  Apartment:['RÉSIDENCE','APTS','マンション','公寓','MANSION'],
+  Apartment:['RÉSIDENCE','APTS','マンション','幸福公寓','MANSION'],
   Office:['BUREAUX','OFFICE','オフィス','商務樓','CHAMBERS'],
   Warehouse:['DÉPÔT','DEPOT','倉庫','倉庫','GODOWN'],
-  'Market hall':['HALLES','MARKET','市場','市場','BAZAAR'],
+  'Market hall':['HALLES','MARKET','市場','農貿市場','BAZAAR'],
   'Detached house':['VILLA','HOME','一戸建','住宅','BUNGALOW'],
   Townhouse:['MAISON','HOUSE','町家','排屋','CHAWL'],
-  'Mixed-use':['GALERIE','PLAZA','複合ビル','商住樓','ARCADE'],
-  'Corner building':['ANGLE','CORNER','角ビル','街角','CHOWK'],
+  'Mixed-use':['GALERIE','PLAZA','複合ビル','幸福公寓','ARCADE'],
+  'Corner building':['ANGLE','CORNER','角ビル','街角商廈','CHOWK'],
   'Single-story shop':['BOUTIQUE','SHOP','商店','商店','EMPORIUM']
 };
 const tenantNames:Record<Exclude<BusinessType,'None'>,Legends>={
-  'Coffee shop':['CAFÉ','COFFEE','喫茶店','咖啡店','IRANI'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン','日式拉麵','NOODLES'],
-  'Sushi bar':['SUSHI','SUSHI','寿司','壽司','SUSHI'],
-  Izakaya:['IZAKAYA','IZAKAYA','居酒屋','居酒屋','TANDOOR'],
-  Bakery:['FOURNIL','BAKERY','パン屋','麵包店','BAKERY'],
-  Patisserie:['GÂTEAUX','CAKES','洋菓子','甜品店','MITHAI'],
-  'Convenience store':['ÉPICERIE','MART','コンビニ','便利店','KIRANA'],
-  Market:['MARCHÉ','MARKET','市場','市場','BAZAAR'],
-  Restaurant:['BISTRO','EAT','食堂','餐廳','DARBAR'],
-  Deli:['TRAITEUR','DELI','惣菜','熟食店','CHAAT'],
-  Bookstore:['LIVRES','BOOKS','書店','書店','BOOKS'],
-  'Clothing store':['MODE','STYLE','洋服店','服飾店','SILKS'],
-  Pharmacy:['PHARMACIE','DRUGS','薬局','藥房','CHEMIST'],
-  Pub:['BAR','PUB','パブ','酒吧','LOUNGE']
+  'Coffee shop':['CAFÉ','COFFEE','喫茶店','咖啡茶座','IRANI'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','蘭州拉麵','NOODLES'],
+  'Sushi bar':['SUSHI','SUSHI','寿司','壽司料理','SUSHI'],
+  Izakaya:['IZAKAYA','IZAKAYA','居酒屋','燒烤小館','TANDOOR'],
+  Bakery:['FOURNIL','BAKERY','パン屋','手工烘焙','BAKERY'],
+  Patisserie:['GÂTEAUX','CAKES','洋菓子','港式甜品','MITHAI'],
+  'Convenience store':['ÉPICERIE','MART','コンビニ','便民超市','KIRANA'],
+  Market:['MARCHÉ','MARKET','市場','生鮮市場','BAZAAR'],
+  Restaurant:['BISTRO','EAT','食堂','快餐小炒','DARBAR'],
+  Deli:['TRAITEUR','DELI','惣菜','滷味熟食','CHAAT'],
+  Bookstore:['LIVRES','BOOKS','書店','新華書店','BOOKS'],
+  'Clothing store':['MODE','STYLE','洋服店','服裝百貨','SILKS'],
+  Pharmacy:['PHARMACIE','DRUGS','薬局','大藥房','CHEMIST'],
+  Pub:['BAR','PUB','パブ','精釀酒館','LOUNGE']
 };
 export function neonLegend(s:BuildingSpec,style:StyleKey){
   const design=resolveNeon(style,s.neon);
@@ -130,15 +160,15 @@ export function normalizeSpec(s:BuildingSpec):BuildingSpec {
   const secondBusiness=mode==='Multiple storefronts'?(s.secondBusiness&&s.secondBusiness!=='None'?s.secondBusiness:'Bakery'):undefined;
   return {...s,neonHeight:num(s.neonHeight??6,2,10),groundFloor:mode,business,secondBusiness,seed:Math.floor(num(s.seed,0,2147483647)), floors:isSingleStory(s.type)?1:Math.round(num(s.floors,1,12)),width:num(s.width,minFrontage(s.type,mode),24),depth:num(s.depth,4,24),weathering:num(s.weathering,0,100)};
 }
-export function massingForSpec(input:BuildingSpec):{min:Vec3;max:Vec3}[] {
-  const s=normalizeSpec(input), r=seeded(s.seed), w=s.width,d=s.depth,h=3.8+(s.floors-1)*3.4;
+export function massingForSpec(input:BuildingSpec, groundH = 3.8, floorH = 3.4):{min:Vec3;max:Vec3}[] {
+  const s=normalizeSpec(input), r=seeded(s.seed), w=s.width,d=s.depth,h=groundH+(s.floors-1)*floorH;
   const boxes:{min:Vec3;max:Vec3}[]=[];
   const add=(min:Vec3,max:Vec3)=>boxes.push({min,max});
   if(s.type==='Corner building' && w>=7 && d>=7) {
     const split=-w*.5+w*(.5+r()*.15), cut=d*.5-d*(.24+r()*.16);
     add([-w/2,0,-d/2],[split,h,d/2]); add([split,0,-d/2],[w/2,h,cut]);
   } else if (s.floors>=3 && ['Mixed-use','Apartment','Hotel','Office'].includes(s.type) && r()>.34 && w>=6 && d>=6) {
-    const base=3.8+3.4*(s.floors-2), inset=Math.min(1.6,w*.13,d*.13)*(.65+r()*.35);
+    const base=groundH+floorH*(s.floors-2), inset=Math.min(1.6,w*.13,d*.13)*(.65+r()*.35);
     add([-w/2,0,-d/2],[w/2,base,d/2]);add([-w/2+inset,base,-d/2+inset],[w/2-inset,h,d/2-inset]);
   } else { add([-w/2,0,-d/2],[w/2,h,d/2]); }
   return boxes;
@@ -147,18 +177,26 @@ export function randomSpec(s:BuildingSpec,seed:number):BuildingSpec {
   const r=seeded(seed), broad=['Warehouse','Market hall','Office','Hotel','Apartment'].includes(s.type);
   return normalizeSpec({...s,seed,width:Math.round((broad?10+r()*12:5+r()*8)*2)/2,depth:Math.round((broad?10+r()*13:6+r()*8)*2)/2,floors:isSingleStory(s.type)?1:1+Math.floor(r()*(broad?7:4)),weathering:Math.round(r()*65)});
 }
-// Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai
-const LABELS:Record<BusinessType,[string,string,string,string]> = {
-  'None':['','','',''], 'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','IRANI CAFÉ'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン','NOODLE HOUSE'], 'Sushi bar':['SUSHI','SUSHI BAR','寿司','SUSHI BAR'],
-  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','TANDOOR BAR'], 'Bakery':['BOULANGERIE','BAKERY','パン屋','BAKERY & CHAI'],
-  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','MITHAI SWEETS'], 'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','KIRANA MART'],
-  'Market':['MARCHÉ','MARKET','市場','BAZAAR'], 'Restaurant':['RESTAURANT','RESTAURANT','食堂','DARBAR DINING'],
-  'Deli':['TRAITEUR','DELI','惣菜','CHAAT & DELI'], 'Bookstore':['LIBRAIRIE','BOOKS','書店','BOOK HOUSE'],
-  'Clothing store':['BOUTIQUE','APPAREL','衣料品','SILKS & TEXTILES'], 'Pharmacy':['PHARMACIE','PHARMACY','薬局','CHEMIST'], 'Pub':['BRASSERIE','PUB','パブ','GYMKHANA BAR']
+// Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai, Chinese
+const LABELS:Record<BusinessType,[string,string,string,string,string]> = {
+  'None':['','','','',''],
+  'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','IRANI CAFÉ','茶叶 · TEA HOUSE'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','NOODLE HOUSE','面馆 · NOODLES'],
+  'Sushi bar':['SUSHI','SUSHI BAR','寿司','SUSHI BAR','寿司料理'],
+  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','TANDOOR BAR','深夜烧烤'],
+  'Bakery':['BOULANGERIE','BAKERY','パン屋','BAKERY & CHAI','烘焙面包'],
+  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','MITHAI SWEETS','甜品工坊'],
+  'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','KIRANA MART','便民超市'],
+  'Market':['MARCHÉ','MARKET','市場','BAZAAR','生鲜超市'],
+  'Restaurant':['RESTAURANT','RESTAURANT','食堂','DARBAR DINING','快餐 · DINING'],
+  'Deli':['TRAITEUR','DELI','惣菜','CHAAT & DELI','熟食卤味'],
+  'Bookstore':['LIBRAIRIE','BOOKS','書店','BOOK HOUSE','书店 · BOOKS'],
+  'Clothing store':['BOUTIQUE','APPAREL','衣料品','SILKS & TEXTILES','服饰专卖'],
+  'Pharmacy':['PHARMACIE','PHARMACY','薬局','CHEMIST','大药房 · RX'],
+  'Pub':['BRASSERIE','PUB','パブ','GYMKHANA BAR','手机维修 · TECH'],
 };
 export function businessLabel(b:BusinessType,style:StyleKey){
-  return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:1];
+  return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:style==='style-g'?4:1];
 }
 export function signIdentity(spec:BuildingSpec,style:StyleKey) {
   const names =
@@ -167,7 +205,8 @@ export function signIdentity(spec:BuildingSpec,style:StyleKey) {
     style==='style-c' ? ['AOI','SAKURA','MORI','HANA'] :
     style==='style-d' ? ['LEXINGTON','MADISON','VANDERBILT','BRYANT'] :
     style==='style-e' ? ['LAUREL','PALM COURT','SOLANA','SUNSET'] :
-                        ['KALA GHODA','COLABA','MARINE','BOMBAY'];
+    style==='style-f' ? ['KALA GHODA','COLABA','MARINE','BOMBAY'] :
+                        ['茶叶','快餐','手机维修','幸福百货'];
   const r=seeded(spec.seed);
   const baseColor =
     style==='style-a' ? '#25493b' :
@@ -175,6 +214,7 @@ export function signIdentity(spec:BuildingSpec,style:StyleKey) {
     style==='style-c' ? '#283d5d' :
     style==='style-d' ? '#222a38' :
     style==='style-e' ? '#964b30' :
-                        '#1f5656';
-  return {name:names[Math.floor(r()*names.length)],label:businessLabel(spec.business,style),color:spec.business==='Convenience store'?'#17755a':spec.business==='Ramen shop'?'#9b3027':spec.business==='Sushi bar'?'#273955':spec.business==='Patisserie'?'#775665':spec.business==='Pharmacy'?'#287653':baseColor};
+    style==='style-f' ? '#1f5656' :
+                        '#22416b';
+  return {name:names[Math.floor(r()*names.length)],label:businessLabel(spec.business,style),color:spec.business==='Convenience store'?'#17755a':spec.business==='Ramen shop'?'#9b3027':spec.business==='Sushi bar'?'#273955':spec.business==='Patisserie'?'#775665':spec.business==='Pharmacy'?'#287653':style==='style-g'&&spec.business==='Pub'?'#2e333c':style==='style-g'&&spec.business==='Restaurant'?'#383330':baseColor};
 }
