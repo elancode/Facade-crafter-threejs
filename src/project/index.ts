@@ -80,11 +80,39 @@ export const PROJECT_CONFIG: ProjectConfig = {
         { min: [2.5, 7.2, -3.5], max: [7.0, 10.6, 2.0] },
       ],
     },
+    {
+      id: 'midtown-tower',
+      label: 'Midtown Deco',
+      defaultStyle: 'style-d',
+      boxes: [
+        { min: [-6.0, 0, -5.0], max: [6.0, 14.0, 5.0] },
+        { min: [-4.5, 14.0, -4.0], max: [4.5, 20.8, 4.0] },
+      ],
+    },
+    {
+      id: 'california-strip',
+      label: 'Cali Mission',
+      defaultStyle: 'style-e',
+      boxes: [
+        { min: [-6.5, 0, -4.5], max: [6.5, 7.2, 4.5] },
+      ],
+    },
+    {
+      id: 'mumbai-deco',
+      label: 'Mumbai Deco',
+      defaultStyle: 'style-f',
+      boxes: [
+        { min: [-5.5, 0, -4.5], max: [5.5, 14.0, 4.5] },
+      ],
+    },
   ],
   styles: [
     { id: 'style-a', label: 'Paris', accent: '#2f6e5b' },
     { id: 'style-b', label: 'SoHo', accent: '#c4623d' },
     { id: 'style-c', label: 'Tokyo', accent: '#3d5a80' },
+    { id: 'style-d', label: 'Midtown', accent: '#4c6b8a' },
+    { id: 'style-e', label: 'California', accent: '#c97843' },
+    { id: 'style-f', label: 'Mumbai', accent: '#d4822a' },
   ],
   lightingOptions: [
     {

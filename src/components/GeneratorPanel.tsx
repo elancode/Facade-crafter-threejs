@@ -234,6 +234,9 @@ export function GeneratorPanel({
                 <option value="style-a">French / Paris</option>
                 <option value="style-b">American / SoHo</option>
                 <option value="style-c">Japanese / Tokyo</option>
+                <option value="style-d">New York / Midtown</option>
+                <option value="style-e">California / Suburb</option>
+                <option value="style-f">Indian / Mumbai</option>
               </select>
             </label>
             <label style={label}>
@@ -503,6 +506,9 @@ export function GeneratorPanel({
                 <option value="style-a">French / Paris</option>
                 <option value="style-b">American / SoHo</option>
                 <option value="style-c">Japanese / Tokyo</option>
+                <option value="style-d">New York / Midtown</option>
+                <option value="style-e">California / Suburb</option>
+                <option value="style-f">Indian / Mumbai</option>
               </select>
             </label>
             <label style={label}>
@@ -703,6 +709,69 @@ export function GeneratorPanel({
                 }}
               >
                 Tokyo Yokocho
+              </button>
+              <button
+                style={{ ...input, cursor: 'pointer' }}
+                onClick={() => {
+                  onLighting('mood-a');
+                  applyStreet(
+                    {
+                      seed: 51920,
+                      count: 4,
+                      layout: 'Both sides',
+                      density: 'Attached',
+                      district: 'Boulevard & hotels',
+                      roadWidth: 12,
+                      neon: 'Subtle',
+                      weathering: 20,
+                    },
+                    'style-d'
+                  );
+                }}
+              >
+                Midtown Avenue
+              </button>
+              <button
+                style={{ ...input, cursor: 'pointer' }}
+                onClick={() => {
+                  onLighting('mood-b');
+                  applyStreet(
+                    {
+                      seed: 64208,
+                      count: 5,
+                      layout: 'Row',
+                      density: 'Spaced',
+                      district: 'Mixed retail',
+                      roadWidth: 10,
+                      neon: 'Subtle',
+                      weathering: 15,
+                    },
+                    'style-e'
+                  );
+                }}
+              >
+                California Main St
+              </button>
+              <button
+                style={{ ...input, cursor: 'pointer' }}
+                onClick={() => {
+                  onLighting('mood-b');
+                  applyStreet(
+                    {
+                      seed: 88317,
+                      count: 5,
+                      layout: 'Both sides',
+                      density: 'Attached',
+                      district: 'Mixed retail',
+                      roadWidth: 9.5,
+                      neon: 'Vibrant',
+                      weathering: 35,
+                    },
+                    'style-f'
+                  );
+                }}
+              >
+                Mumbai Colaba
               </button>
             </div>
           </>

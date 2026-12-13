@@ -603,6 +603,62 @@ export function addVintageStreetlamp(
     return;
   }
 
+  if (style === 'style-d') {
+    // Classic NYC Midtown tall bishop's-crook dark cast-iron avenue lamp
+    b.addCylinder('iron', cx, y0, y0 + 0.24, cz, 0.22, 0.16, 10);
+    b.addCylinder('iron', cx, y0 + 0.24, y0 + 0.95, cz, 0.14, 0.088, 10);
+    b.addCylinder('iron', cx, y0 + 0.95, y0 + 3.85, cz, 0.068, 0.048, 10);
+    b.addCylinder('brass', cx, y0 + 3.80, y0 + 3.88, cz, 0.065, 0.065, 10);
+    const crookPts: [number, number, number][] = [
+      [cx, y0 + 3.85, cz],
+      [cx, y0 + 4.22, cz + 0.10],
+      [cx, y0 + 4.34, cz + 0.36],
+      [cx, y0 + 4.18, cz + 0.56],
+    ];
+    b.addTube('iron', crookPts, 0.032, 10, 6);
+    b.addCylinder('iron', cx, y0 + 4.08, y0 + 4.18, cz + 0.56, 0.13, 0.04, 12);
+    b.addSphere('lampGlobe', cx, y0 + 3.92, cz + 0.56, 0.18, 14, 10);
+    if (addLight) {
+      const ptLight = new THREE.PointLight('#ffca7a', 0, 12.5, 1.7);
+      ptLight.position.set(cx, y0 + 3.85, cz + 0.56);
+      dynamicLights.push({ light: ptLight, kind: 'lamp' });
+    }
+    return;
+  }
+
+  if (style === 'style-e') {
+    // California Mission wrought-iron scrolled lantern post on stucco plinth
+    b.addBeveledBox('cornice', cx - 0.18, y0, cz - 0.18, cx + 0.18, y0 + 0.36, cz + 0.18, 0.018, 0.7);
+    b.addCylinder('iron', cx, y0 + 0.36, y0 + 3.18, cz, 0.062, 0.044, 8);
+    b.addBox('iron', cx - 0.24, y0 + 2.98, cz - 0.018, cx + 0.24, y0 + 3.03, cz + 0.018, 0.5);
+    b.addBeveledBox('iron', cx - 0.14, y0 + 3.18, cz - 0.14, cx + 0.14, y0 + 3.24, cz + 0.14, 0.012, 0.5);
+    b.addBox('lampGlobe', cx - 0.10, y0 + 3.24, cz - 0.10, cx + 0.10, y0 + 3.58, cz + 0.10, 0.5);
+    b.addCylinder('iron', cx, y0 + 3.58, y0 + 3.74, cz, 0.18, 0.03, 4);
+    if (addLight) {
+      const ptLight = new THREE.PointLight('#ffc878', 0, 11.0, 1.75);
+      ptLight.position.set(cx, y0 + 3.40, cz);
+      dynamicLights.push({ light: ptLight, kind: 'lamp' });
+    }
+    return;
+  }
+
+  if (style === 'style-f') {
+    // South Mumbai heritage cast-iron boulevard lamp with double scroll bracket & warm brass dome
+    b.addCylinder('iron', cx, y0, y0 + 0.22, cz, 0.22, 0.17, 8);
+    b.addCylinder('iron', cx, y0 + 0.22, y0 + 0.85, cz, 0.14, 0.09, 8);
+    b.addCylinder('brass', cx, y0 + 0.82, y0 + 0.90, cz, 0.11, 0.11, 10);
+    b.addCylinder('iron', cx, y0 + 0.90, y0 + 3.35, cz, 0.066, 0.046, 10);
+    b.addBox('brass', cx - 0.34, y0 + 3.22, cz - 0.02, cx + 0.34, y0 + 3.28, cz + 0.02, 0.5);
+    b.addSphere('lampGlobe', cx, y0 + 3.56, cz, 0.20, 14, 10);
+    b.addCylinder('brass', cx, y0 + 3.72, y0 + 3.86, cz, 0.24, 0.04, 12);
+    if (addLight) {
+      const ptLight = new THREE.PointLight('#ffbe66', 0, 11.5, 1.75);
+      ptLight.position.set(cx, y0 + 3.45, cz);
+      dynamicLights.push({ light: ptLight, kind: 'lamp' });
+    }
+    return;
+  }
+
   // Classic Parisian / SoHo fluted cast-iron boulevard streetlamp with milk-glass globe
   b.addCylinder('iron', cx, y0, y0 + 0.18, cz, 0.20, 0.17, 8);
   b.addCylinder('iron', cx, y0 + 0.18, y0 + 0.72, cz, 0.15, 0.095, 8);
@@ -948,6 +1004,20 @@ function buildGroundStorefront(
       b.addCylinder('iron', pCol[0], v0 + 0.24, friezeBot - 0.10, pCol[2], 0.095, 0.085, 10);
       b.addCylinder('brass', pCol[0], friezeBot - 0.14, friezeBot - 0.08, pCol[2], 0.105, 0.115, 10);
     }
+  } else if (style === 'style-d') {
+    // Midtown Art Deco brushed-brass vertical ribs on bronze piers
+    for (const [cS, endK] of [[sMin + pierW * 0.5, leftEnd], [sMax - pierW * 0.5, rightEnd]] as [number, EndKind][]) {
+      if (endK === 'concave') continue;
+      for (const off of [-0.07, 0, 0.07]) {
+        frame.addBox(b, 'brass', cS + off - 0.012, v0 + 0.24, 0.025, cS + off + 0.012, friezeBot - 0.08, 0.058, 0.5);
+      }
+    }
+  } else if (style === 'style-f') {
+    // Mumbai Colaba whitewashed Art Deco vertical pilaster ribs
+    for (const [cS, endK] of [[sMin + pierW * 0.5, leftEnd], [sMax - pierW * 0.5, rightEnd]] as [number, EndKind][]) {
+      if (endK === 'concave') continue;
+      frame.addBox(b, 'cornice', cS - 0.09, v0 + 0.22, 0.024, cS + 0.09, friezeBot - 0.04, 0.056, 0.8);
+    }
   }
 
   // 2. Continuous upper sign frieze band (between piers)
@@ -956,8 +1026,8 @@ function buildGroundStorefront(
   frame.addBox(b, style === 'style-b' ? 'iron' : 'brass', sMin + pierW, friezeBot - 0.022, 0.025, sMax - pierW, friezeBot + 0.022, 0.054, 0.8);
 
   // 3. Corner-aware projecting ground-floor entablature cornice (100% flush outer miters, ZERO inner clashes!)
-  const cornProj1 = coveredAbove ? 0.045 : 0.095;
-  const cornProj2 = coveredAbove ? 0.065 : 0.155;
+  const cornProj1 = coveredAbove ? 0.045 : style === 'style-f' ? 0.16 : 0.095;
+  const cornProj2 = coveredAbove ? 0.065 : style === 'style-f' ? 0.34 : 0.155;
   addCornerAwareCornice(b, frame, 'cornice', cornBot, cornBot + 0.08, -0.02, cornProj1, leftEnd, rightEnd, 1.2);
   addCornerAwareCornice(b, frame, 'cornice', cornBot + 0.08, shopTop + 0.03, -0.02, cornProj2, leftEnd, rightEnd, 1.2);
 
@@ -967,6 +1037,23 @@ function buildGroundStorefront(
     for (let di = 0; di < dentCount; di++) {
       const ds = sMin + 0.15 + ((usableW - 0.3) * (di + 0.5)) / dentCount;
       frame.addBox(b, 'cornice', ds - 0.042, cornBot - 0.05, 0.025, ds + 0.042, cornBot + 0.005, 0.068, 0.6);
+    }
+  } else if (style === 'style-e' && !coveredAbove && usableW >= 2.0) {
+    // California Mission exposed redwood rafter corbels & terracotta pent-roof skirt above storefront!
+    const beamCount = Math.max(3, Math.floor((usableW - 0.3) / 0.62));
+    for (let bi = 0; bi <= beamCount; bi++) {
+      const bs = sMin + 0.18 + ((usableW - 0.36) * bi) / beamCount;
+      frame.addBox(b, 'accentWood', bs - 0.04, cornBot - 0.08, 0.02, bs + 0.04, cornBot + 0.04, 0.34, 0.6);
+    }
+    const skirtA = leftEnd === 'concave' ? 0.22 : sMin + 0.04;
+    const skirtB = rightEnd === 'concave' ? W - 0.22 : sMax - 0.04;
+    if (skirtB > skirtA + 0.6) {
+      b.addQuad('roof', frame.pt(skirtA, cornBot + 0.03, 0.36), frame.pt(skirtB, cornBot + 0.03, 0.36), frame.pt(skirtB, shopTop + 0.18, 0.02), frame.pt(skirtA, shopTop + 0.18, 0.02), 1.4, 1.0);
+    }
+  } else if (style === 'style-f' && !coveredAbove && usableW >= 2.0) {
+    // Mumbai Art Deco triple horizontal speed-bands across the chajja brow
+    for (const dy of [0.02, 0.09, 0.16]) {
+      addCornerAwareCornice(b, frame, 'cornice', cornBot + dy, cornBot + dy + 0.03, 0.02, cornProj2 + 0.025, leftEnd, rightEnd, 1.0);
     }
   }
 
@@ -1328,8 +1415,8 @@ function buildUpperFacade(
     frame.addBox(b, 'upperWall', sMin, winBot, -0.26, firstWinL, winTop, 0.0, wallUv);
     frame.addBox(b, 'upperWall', lastWinR, winBot, -0.26, sMax, winTop, 0.0, wallUv);
 
-    // Dressed stone corner quoins STRICTLY on TRUE CONVEX 90° OUTER CORNERS (NEVER inside concave L-corners!)
-    if (style !== 'style-c' && usableW >= 2.1) {
+    // Dressed stone corner quoins STRICTLY on TRUE CONVEX 90° OUTER CORNERS (Paris & SoHo)
+    if ((style === 'style-a' || style === 'style-b') && usableW >= 2.1) {
       const qCount = Math.max(5, Math.floor(sh / 0.40));
       const qh = (sh - 0.24) / qCount; // Stop neatly below crowning cornice!
       const qD = 0.032;
@@ -1376,13 +1463,14 @@ function buildUpperFacade(
 
       // Crown lintel hood + central sculpted stone keystone (Paris & SoHo realism!)
       frame.addBeveledBox(b, 'cornice', w0 - 0.10, winTop, -0.18, w1 + 0.10, winTop + 0.125, 0.082, 0.012, 1.0);
-      if (style !== 'style-c') {
+      if (style === 'style-a' || style === 'style-b') {
         frame.addBeveledBox(b, 'cornice', wm - 0.075, winTop - 0.025, 0.01, wm + 0.075, winTop + 0.16, 0.105, 0.01, 0.8);
       }
 
       // Slender realistic recessed window sash & muntins (d = -0.145..-0.095)
-      const sashMat: ShopMatKey = style === 'style-a' ? 'trim' : style === 'style-b' ? 'iron' : 'accentWood';
-      const sashW = style === 'style-b' ? 0.036 : 0.044;
+      const sashMat: ShopMatKey =
+        style === 'style-a' ? 'trim' : style === 'style-b' || style === 'style-d' ? 'iron' : 'accentWood';
+      const sashW = style === 'style-b' || style === 'style-d' ? 0.036 : 0.044;
       frame.addBox(b, sashMat, w0, winBot, -0.15, w0 + sashW, winTop, -0.095, 0.8);
       frame.addBox(b, sashMat, w1 - sashW, winBot, -0.15, w1, winTop, -0.095, 0.8);
       frame.addBox(b, sashMat, w0, winBot, -0.15, w1, winBot + sashW, -0.095, 0.8);
@@ -1392,7 +1480,7 @@ function buildUpperFacade(
       frame.addBox(b, sashMat, wm - 0.018, winBot + sashW, -0.142, wm + 0.018, winTop - sashW, -0.10, 0.8);
 
       // Horizontal muntins
-      const hBars = style === 'style-b' ? 3 : 2;
+      const hBars = style === 'style-b' || style === 'style-d' ? 3 : 2;
       for (let hb = 1; hb <= hBars; hb++) {
         const hy = winBot + ((winTop - winBot) * hb) / (hBars + 1);
         frame.addBox(b, sashMat, w0 + sashW, hy - 0.012, -0.140, w1 - sashW, hy + 0.012, -0.105, 0.8);
@@ -1402,13 +1490,14 @@ function buildUpperFacade(
       frame.addQuad(b, 'upperGlass', w0 + sashW, winBot + sashW, w1 - sashW, winTop - sashW, -0.122);
 
       // Realistic 3D interior window treatments softly visible behind glass (curtains / wood blinds!)
-      if (style === 'style-c') {
-        // Warm horizontal Japanese cedar venetian blinds partially lowered at top of window!
-        const blindDrop = (winTop - winBot) * 0.42;
-        const slatN = 7;
+      if (style === 'style-c' || style === 'style-d') {
+        // Warm cedar (Tokyo) or crisp horizontal office venetian blinds (Midtown)
+        const blindDrop = (winTop - winBot) * (style === 'style-d' ? 0.32 : 0.42);
+        const slatN = style === 'style-d' ? 5 : 7;
+        const blindMat: ShopMatKey = style === 'style-d' ? 'curtain' : 'accentWood';
         for (let sl = 0; sl < slatN; sl++) {
           const sy = winTop - 0.08 - (blindDrop * sl) / slatN;
-          frame.addBox(b, 'accentWood', w0 + 0.05, sy - 0.018, -0.185, w1 - 0.05, sy + 0.008, -0.155, 0.6);
+          frame.addBox(b, blindMat, w0 + 0.05, sy - 0.018, -0.185, w1 - 0.05, sy + 0.008, -0.155, 0.6);
         }
       } else {
         // Soft draped linen side curtains framing left & right edges behind the glass!
@@ -1469,6 +1558,46 @@ function buildUpperFacade(
           frame.addBox(b, 'shopfront', lx, winBot + 0.06, 0.02, lx + 0.032, winTop - 0.06, 0.072, 0.8);
         }
         frame.addBox(b, 'iron', w0 - 0.04, winBot + 0.34, 0.068, w1 + 0.04, winBot + 0.37, 0.092, 0.5);
+      } else if (style === 'style-d') {
+        // New York Midtown: dark bronze spandrel panel with horizontal brushed-brass Art Deco ribs + vertical limestone fins!
+        frame.addBox(b, 'shopfront', w0 + 0.02, sy0 + 0.04, -0.06, w1 - 0.02, winBot - 0.08, 0.025, 0.8);
+        for (const frac of [0.28, 0.52, 0.76]) {
+          const ry = sy0 + 0.04 + (winBot - 0.12 - sy0) * frac;
+          frame.addBox(b, 'brass', w0 + 0.06, ry - 0.014, 0.022, w1 - 0.06, ry + 0.014, 0.044, 0.5);
+        }
+        // Continuous vertical Art Deco pier rib flanking each window bay
+        frame.addBox(b, 'cornice', w0 - 0.15, sy0, 0.005, w0 - 0.08, sy1, 0.095, 1.0);
+        frame.addBox(b, 'cornice', w1 + 0.08, sy0, 0.005, w1 + 0.15, sy1, 0.095, 1.0);
+      } else if (style === 'style-e') {
+        // California Suburb: exposed dark redwood lintel beam, flanking louvered wood shutters & Mission wrought-iron sill grille!
+        frame.addBeveledBox(b, 'accentWood', w0 - 0.22, winTop + 0.01, -0.02, w1 + 0.22, winTop + 0.17, 0.12, 0.012, 0.8);
+        const shutW = Math.min(0.28, (bayW - winW) * 0.36);
+        if (shutW >= 0.14) {
+          frame.addBox(b, 'shopfront', w0 - shutW - 0.05, winBot + 0.02, 0.01, w0 - 0.05, winTop - 0.02, 0.055, 0.7);
+          frame.addBox(b, 'shopfront', w1 + 0.05, winBot + 0.02, 0.01, w1 + shutW + 0.05, winTop - 0.02, 0.055, 0.7);
+        }
+        // Wrought-iron Spanish window grille + terracotta flower accent on front windows
+        frame.addBox(b, 'iron', w0 - 0.04, winBot + 0.04, 0.08, w1 + 0.04, winBot + 0.07, 0.11, 0.4);
+        frame.addBox(b, 'iron', w0 - 0.04, winBot + 0.28, 0.08, w1 + 0.04, winBot + 0.31, 0.11, 0.4);
+        for (const sx of [w0 + 0.06, wm, w1 - 0.06]) {
+          frame.addBox(b, 'iron', sx - 0.01, winBot + 0.06, 0.085, sx + 0.01, winBot + 0.30, 0.105, 0.4);
+        }
+        if (frame.dir === '+z') {
+          frame.addBox(b, 'planterPot', wm - 0.24, winBot + 0.02, 0.015, wm + 0.24, winBot + 0.16, 0.12, 0.6);
+          for (const dx of [-0.14, 0, 0.14]) {
+            const gp = frame.pt(wm + dx, winBot + 0.21, 0.075);
+            b.addSphere('flowerRed', gp[0], gp[1], gp[2], 0.042, 7, 6);
+          }
+        }
+      } else if (style === 'style-f') {
+        // Mumbai Heritage Art Deco / Colaba: projecting concrete monsoon chajja rain-hood eyebrow + teak louver slats!
+        frame.addBeveledBox(b, 'cornice', w0 - 0.18, winTop + 0.02, 0.0, w1 + 0.18, winTop + 0.13, 0.38, 0.015, 1.0);
+        frame.addBox(b, 'cornice', w0 - 0.18, winTop - 0.14, 0.0, w0 - 0.10, winTop + 0.04, 0.26, 0.7);
+        frame.addBox(b, 'cornice', w1 + 0.10, winTop - 0.14, 0.0, w1 + 0.18, winTop + 0.04, 0.26, 0.7);
+        // Teak wooden jali/shutter louvers flanking upper part of opening
+        const louvW = Math.min(0.24, winW * 0.22);
+        frame.addBox(b, 'shopfront', w0 + 0.02, winBot + 0.04, 0.01, w0 + 0.02 + louvW, winTop - 0.04, 0.055, 0.7);
+        frame.addBox(b, 'shopfront', w1 - 0.02 - louvW, winBot + 0.04, 0.01, w1 - 0.02, winTop - 0.04, 0.055, 0.7);
       } else {
         // SoHo Brick: exposed black steel lintel beam with bolts + iron window safety bar
         frame.addBox(b, 'iron', w0 - 0.12, winTop + 0.015, 0.005, w1 + 0.12, winTop + 0.135, 0.065, 0.8);
@@ -1506,16 +1635,41 @@ function buildUpperFacade(
       }
     }
 
+    // Iconic South Mumbai Art Deco cantilevered Colaba verandah balcony with triple white speed-bands!
+    if (style === 'style-f' && frame.dir === '+z' && usableW >= 3.2 && leftEnd !== 'concave' && rightEnd !== 'concave') {
+      const vb0 = sMin + Math.max(0.28, marginL * 0.65);
+      const vb1 = sMax - Math.max(0.28, marginR * 0.65);
+      const vbD = 0.72;
+      const vbY = sy0 + 0.04;
+      const paraTop = vbY + 0.82;
+      // Cantilevered concrete verandah slab & solid stucco parapet wall
+      frame.addBeveledBox(b, 'cornice', vb0, vbY, 0.0, vb1, vbY + 0.13, vbD, 0.014, 1.0);
+      frame.addBox(b, 'upperWall', vb0, vbY + 0.13, vbD - 0.11, vb1, paraTop, vbD, 1.4);
+      frame.addBox(b, 'upperWall', vb0, vbY + 0.13, 0.0, vb0 + 0.11, paraTop, vbD - 0.11, 1.2);
+      frame.addBox(b, 'upperWall', vb1 - 0.11, vbY + 0.13, 0.0, vb1, paraTop, vbD - 0.11, 1.2);
+      // Crisp whitewashed horizontal Art Deco speed-lines + top coping + wrought-iron upper grille rail
+      for (const bandY of [vbY + 0.30, vbY + 0.48, vbY + 0.66]) {
+        frame.addBox(b, 'cornice', vb0 - 0.01, bandY, vbD, vb1 + 0.01, bandY + 0.048, vbD + 0.036, 0.8);
+      }
+      frame.addBeveledBox(b, 'cornice', vb0 - 0.02, paraTop, vbD - 0.13, vb1 + 0.02, paraTop + 0.06, vbD + 0.03, 0.012, 1.0);
+      frame.addBox(b, 'iron', vb0 + 0.04, paraTop + 0.24, vbD - 0.06, vb1 - 0.04, paraTop + 0.275, vbD - 0.02, 0.5);
+      const posts = Math.max(4, Math.round((vb1 - vb0) / 0.85));
+      for (let pi = 0; pi <= posts; pi++) {
+        const px = vb0 + 0.06 + ((vb1 - vb0 - 0.12) * pi) / posts;
+        frame.addBox(b, 'iron', px - 0.014, paraTop + 0.05, vbD - 0.055, px + 0.014, paraTop + 0.26, vbD - 0.025, 0.4);
+      }
+    }
+
     // Horizontal story belt course / crowning cornice along top of each story (100% 90°-corner aware!)
-    const cornProj = isTopStory ? (style === 'style-b' ? 0.24 : 0.20) : 0.10;
+    const cornProj = isTopStory ? (style === 'style-b' ? 0.24 : style === 'style-f' ? 0.28 : 0.20) : style === 'style-f' ? 0.16 : 0.10;
     const cornH = isTopStory ? (style === 'style-b' ? 0.24 : 0.20) : 0.10;
     const cornMat: ShopMatKey = style === 'style-b' && isTopStory ? 'iron' : 'cornice';
     addCornerAwareCornice(b, frame, cornMat, sy1 - cornH, sy1 - cornH * 0.45, -0.02, cornProj * 0.62, leftEnd, rightEnd, 1.2);
     addCornerAwareCornice(b, frame, cornMat, sy1 - cornH * 0.45, sy1 + 0.02, -0.02, cornProj, leftEnd, rightEnd, 1.2);
 
-    // Classic architectural cornice dentils (Paris) or cast-iron modillion brackets (SoHo) along crown!
-    if (isTopStory && style !== 'style-c' && usableW >= 2.0) {
-      const step = style === 'style-b' ? 0.36 : 0.24;
+    // Classic architectural cornice dentils (Paris), cast-iron modillions (SoHo), or Art Deco brass crown fins (Midtown)!
+    if (isTopStory && (style === 'style-a' || style === 'style-b' || style === 'style-d') && usableW >= 2.0) {
+      const step = style === 'style-b' ? 0.36 : style === 'style-d' ? 0.42 : 0.24;
       const bStart = leftEnd === 'concave' ? cornProj + 0.16 : 0.16;
       const bEnd = rightEnd === 'concave' ? W - cornProj - 0.16 : W - 0.16;
       if (bEnd > bStart + 0.3) {
@@ -1524,6 +1678,8 @@ function buildUpperFacade(
           const bs = bStart + ((bEnd - bStart) * bi) / cnt;
           if (style === 'style-b') {
             frame.addBox(b, 'iron', bs - 0.038, sy1 - cornH - 0.14, 0.005, bs + 0.038, sy1 - cornH * 0.45, cornProj * 0.78, 0.5);
+          } else if (style === 'style-d') {
+            frame.addBox(b, 'brass', bs - 0.028, sy1 - cornH - 0.18, 0.005, bs + 0.028, sy1 + 0.02, cornProj * 0.85, 0.5);
           } else {
             frame.addBox(b, 'cornice', bs - 0.04, sy1 - cornH - 0.06, 0.005, bs + 0.04, sy1 - cornH, 0.075, 0.6);
           }
@@ -1902,10 +2058,70 @@ function buildRoofPatch(
     return;
   }
 
-  // === STANDARD PARAPET ROOF (SoHo, Tokyo, and lower setback terraces!) ===
+  // === CALIFORNIA SUBURB SPANISH REVIVAL TERRACOTTA HIP ROOF ===
+  if (style === 'style-e' && isTopmostRoof && w >= 2.2 && d >= 2.2) {
+    const eaveS = southSpans.length > 0 && !hasRoofAt(midX, z1 + 0.18) ? 0.36 : 0;
+    const eaveN = northSpans.length > 0 && !hasRoofAt(midX, z0 - 0.18) ? 0.36 : 0;
+    const eaveW = westSpans.length > 0 && !hasRoofAt(x0 - 0.18, midZ) ? 0.34 : 0;
+    const eaveE = eastSpans.length > 0 && !hasRoofAt(x1 + 0.18, midZ) ? 0.34 : 0;
+    const rx0 = x0 - eaveW;
+    const rx1 = x1 + eaveE;
+    const rz0 = z0 - eaveN;
+    const rz1 = z1 + eaveS;
+    const rw = rx1 - rx0;
+    const rd = rz1 - rz0;
+    const ridgeH = Math.min(2.35, Math.min(rw, rd) * 0.28 + 0.35);
+    const yBase = y + 0.04;
+    const yPeak = yBase + ridgeH;
+
+    // Base soffit deck + exposed dark redwood rafter tails under overhanging front/side eaves
+    b.addBox('accentWood', rx0 + 0.04, y - 0.06, rz0 + 0.04, rx1 - 0.04, yBase, rz1 - 0.04, 1.4);
+    if (eaveS > 0.1) {
+      const nRaf = Math.max(4, Math.floor(w / 0.65));
+      for (let ri = 0; ri <= nRaf; ri++) {
+        const rx = x0 + 0.18 + ((w - 0.36) * ri) / nRaf;
+        b.addBox('accentWood', rx - 0.035, y - 0.12, z1 - 0.04, rx + 0.035, yBase, rz1 - 0.04, 0.6);
+      }
+    }
+
+    // 4-sided hipped terracotta clay-tile roof (ridge runs along longer axis!)
+    const inset = Math.min(rw, rd) * 0.36;
+    const pSW: [number, number, number] = [rx0, yBase, rz1];
+    const pSE: [number, number, number] = [rx1, yBase, rz1];
+    const pNE: [number, number, number] = [rx1, yBase, rz0];
+    const pNW: [number, number, number] = [rx0, yBase, rz0];
+    if (rw >= rd) {
+      const rL: [number, number, number] = [rx0 + inset, yPeak, (rz0 + rz1) * 0.5];
+      const rR: [number, number, number] = [rx1 - inset, yPeak, (rz0 + rz1) * 0.5];
+      b.addQuad('roof', pSW, pSE, rR, rL, 1.8, 1.8);
+      b.addQuad('roof', pNE, pNW, rL, rR, 1.8, 1.8);
+      b.addQuad('roof', pNW, pSW, rL, rL, 1.8, 1.8);
+      b.addQuad('roof', pSE, pNE, rR, rR, 1.8, 1.8);
+      b.addBox('planterPot', rL[0], yPeak - 0.04, rL[2] - 0.09, rR[0], yPeak + 0.10, rR[2] + 0.09, 0.8);
+    } else {
+      const rN: [number, number, number] = [(rx0 + rx1) * 0.5, yPeak, rz0 + inset];
+      const rS: [number, number, number] = [(rx0 + rx1) * 0.5, yPeak, rz1 - inset];
+      b.addQuad('roof', pNW, pSW, rS, rN, 1.8, 1.8);
+      b.addQuad('roof', pSE, pNE, rN, rS, 1.8, 1.8);
+      b.addQuad('roof', pSW, pSE, rS, rS, 1.8, 1.8);
+      b.addQuad('roof', pNE, pNW, rN, rN, 1.8, 1.8);
+      b.addBox('planterPot', rN[0] - 0.09, yPeak - 0.04, rN[2], rS[0] + 0.09, yPeak + 0.10, rS[2], 0.8);
+    }
+
+    // Stucco Mission chimney with clay-tile cap on primary roof
+    if (isPrimaryRoof && w >= 3.2 && d >= 3.0) {
+      const chX = x0 + Math.min(1.6, w * 0.28);
+      const chZ = z0 + Math.min(1.5, d * 0.30);
+      b.addBox('upperWall', chX - 0.42, yBase, chZ - 0.32, chX + 0.42, yPeak + 0.55, chZ + 0.32, 1.2);
+      b.addBeveledBox('roof', chX - 0.50, yPeak + 0.55, chZ - 0.40, chX + 0.50, yPeak + 0.72, chZ + 0.40, 0.02, 1.0);
+    }
+    return;
+  }
+
+  // === STANDARD PARAPET ROOF (SoHo, Tokyo, Midtown, Mumbai, and lower setback terraces!) ===
   b.addBox('roof', x0 + 0.04, y - 0.04, z0 + 0.04, x1 - 0.04, y + 0.025, z1 - 0.04, 2.2);
 
-  const paraH = style === 'style-c' ? 0.38 : 0.54;
+  const paraH = style === 'style-c' ? 0.38 : style === 'style-d' ? 0.74 : style === 'style-f' ? 0.66 : 0.54;
   const paraT = 0.24;
   const wallMat: ShopMatKey = 'upperWall';
   const copMat: ShopMatKey = style === 'style-c' ? 'iron' : 'cornice';
@@ -1916,6 +2132,34 @@ function buildRoofPatch(
     if (a1 <= a0 + 0.08) continue;
     b.addBox(wallMat, a0, y, z1 - paraT, a1, y + paraH, z1, 1.8);
     b.addBeveledBox(copMat, a0 - 0.02, y + paraH, z1 - paraT - 0.03, a1 + 0.02, y + paraH + 0.08, z1 + 0.04, 0.015, 1.2);
+
+    // Midtown Art Deco stepped crown pylons & brass accents along front parapet
+    if (style === 'style-d' && isTopmostRoof && a1 - a0 >= 3.2) {
+      const sm = (a0 + a1) * 0.5;
+      const cw = Math.min(3.4, (a1 - a0) * 0.44);
+      b.addBox(wallMat, sm - cw * 0.5, y + paraH, z1 - paraT - 0.02, sm + cw * 0.5, y + paraH + 0.56, z1 + 0.02, 1.4);
+      b.addBox(wallMat, sm - cw * 0.28, y + paraH + 0.56, z1 - paraT - 0.02, sm + cw * 0.28, y + paraH + 0.96, z1 + 0.02, 1.2);
+      b.addBeveledBox('brass', sm - cw * 0.30, y + paraH + 0.94, z1 - paraT - 0.04, sm + cw * 0.30, y + paraH + 1.03, z1 + 0.05, 0.012, 0.8);
+      for (const px of [a0 + 0.24, a1 - 0.24]) {
+        b.addBox('cornice', px - 0.22, y + paraH, z1 - paraT - 0.02, px + 0.22, y + paraH + 0.42, z1 + 0.04, 1.0);
+        b.addBox('brass', px - 0.04, y + paraH + 0.08, z1 + 0.03, px + 0.04, y + paraH + 0.46, z1 + 0.07, 0.5);
+      }
+    }
+
+    // Mumbai South-Mumbai Art Deco stepped sunburst pediment along front parapet!
+    if (style === 'style-f' && isTopmostRoof && a1 - a0 >= 3.0) {
+      const sm = (a0 + a1) * 0.5;
+      const pw = Math.min(3.8, (a1 - a0) * 0.52);
+      b.addBox(wallMat, sm - pw * 0.5, y + paraH, z1 - paraT, sm + pw * 0.5, y + paraH + 0.44, z1, 1.4);
+      b.addBox(wallMat, sm - pw * 0.28, y + paraH + 0.44, z1 - paraT, sm + pw * 0.28, y + paraH + 0.82, z1, 1.2);
+      b.addBeveledBox('cornice', sm - pw * 0.52, y + paraH + 0.42, z1 - paraT - 0.02, sm + pw * 0.52, y + paraH + 0.49, z1 + 0.04, 0.012, 1.0);
+      b.addBeveledBox('cornice', sm - pw * 0.30, y + paraH + 0.80, z1 - paraT - 0.02, sm + pw * 0.30, y + paraH + 0.88, z1 + 0.04, 0.012, 1.0);
+      // 3 signature white horizontal Art Deco speed-lines + central brass sunburst disc
+      for (const dy of [0.16, 0.30, 0.44]) {
+        b.addBox('cornice', a0 + 0.1, y + dy, z1, a1 - 0.1, y + dy + 0.045, z1 + 0.035, 0.8);
+      }
+      b.addCylinder('brass', sm, y + paraH + 0.38, y + paraH + 0.68, z1 + 0.02, 0.18, 0.18, 12);
+    }
   }
   for (const [s0, s1] of northSpans) {
     const a0 = hasTallerAt(s0 - 0.14, z0 + 0.14) ? s0 + 0.01 : s0;
@@ -1939,8 +2183,37 @@ function buildRoofPatch(
     b.addBeveledBox(copMat, x1 - paraT - 0.03, y + paraH, zIn0 - 0.006, x1 + 0.04, y + paraH + 0.08, zIn1 + 0.006, 0.015, 1.2);
   }
 
-  // Non-cloned rooftop architecture: ONLY primary roof gets hero skylight & chimney/flue!
-  if (isPrimaryRoof && w >= 2.8 && d >= 2.6) {
+  // Non-cloned rooftop architecture: ONLY primary roof gets hero rooftop landmark!
+  if (style === 'style-d' && isPrimaryRoof && w >= 3.2 && d >= 3.0) {
+    // Iconic NYC Midtown cedar rooftop water tower on steel stilts + mechanical louver penthouse!
+    const wtX = x0 + Math.min(1.65, w * 0.30);
+    const wtZ = z0 + Math.min(1.65, d * 0.32);
+    const legH = 1.45;
+    for (const dx of [-0.52, 0.52]) {
+      for (const dz of [-0.52, 0.52]) {
+        b.addOrientedCylinder('iron', [wtX + dx * 1.18, y + 0.02, wtZ + dz * 1.18], [wtX + dx * 0.85, y + legH, wtZ + dz * 0.85], 0.048, 0.042, 6);
+      }
+    }
+    b.addBox('iron', wtX - 0.65, y + legH - 0.06, wtZ - 0.65, wtX + 0.65, y + legH + 0.05, wtZ + 0.65, 0.6);
+    b.addCylinder('accentWood', wtX, y + legH + 0.05, y + legH + 1.82, wtZ, 0.72, 0.70, 16);
+    for (const hy of [0.35, 0.92, 1.48]) {
+      b.addCylinder('iron', wtX, y + legH + hy, y + legH + hy + 0.045, wtZ, 0.735, 0.735, 16);
+    }
+    b.addCylinder('roof', wtX, y + legH + 1.82, y + legH + 2.52, wtZ, 0.84, 0.05, 16);
+    if (w >= 5.0 && d >= 4.2) {
+      const mX = x1 - 1.5;
+      const mZ = z0 + 1.4;
+      b.addBox('steel', mX - 0.9, y + 0.03, mZ - 0.7, mX + 0.9, y + 1.25, mZ + 0.7, 1.2);
+      b.addBeveledBox('iron', mX - 0.95, y + 1.25, mZ - 0.75, mX + 0.95, y + 1.38, mZ + 0.75, 0.02, 1.0);
+    }
+  } else if (style === 'style-f' && isPrimaryRoof && w >= 2.8 && d >= 2.6) {
+    // Mumbai rooftop overhead water tank on concrete plinth piers
+    const tX = x0 + Math.min(1.5, w * 0.30);
+    const tZ = z0 + Math.min(1.4, d * 0.32);
+    b.addBox('cornice', tX - 0.62, y + 0.02, tZ - 0.56, tX + 0.62, y + 0.45, tZ + 0.56, 1.0);
+    b.addCylinder('iron', tX, y + 0.45, y + 1.62, tZ, 0.56, 0.56, 16);
+    b.addCylinder('steel', tX, y + 1.62, y + 1.72, tZ, 0.58, 0.46, 16);
+  } else if (isPrimaryRoof && w >= 2.8 && d >= 2.6) {
     const skW = Math.min(w - 2.0, 2.8);
     const skD = Math.min(d - 2.0, 1.8);
     if (skW >= 1.1 && skD >= 0.9) {
@@ -2511,7 +2784,7 @@ function neonBlade(
   const mountX=attachRight?Math.min(f.width-.06,x+width/2):f.width-.04;
   const inner=1.08,outer=inner+width;
   if(addLight){
-    const light=new THREE.PointLight(neonPair(s)?.[0]??(s.neon==='Tokyo'?'#ff208e':s.neon==='Western'?'#ff902f':s.neon==='Paris'?'#39ffca':'#ff4518'),0,5,1.6);
+    const light=new THREE.PointLight(neonPair(s)?.[0]??(s.neon==='Tokyo'?'#ff208e':s.neon==='Western'?'#ff902f':s.neon==='Paris'?'#39ffca':s.neon==='Mumbai'?'#ffb319':'#ff4518'),0,5,1.6);
     light.position.set(...f.pt(Math.min(f.width-.26,x),low+height*.43,.76));
     lights.push({kind:'neon',light});
   }
@@ -2788,7 +3061,7 @@ function populateBuildingArchitecture(
         batcher.addCylinder('iron',cx,y+.65,y+1.35,cz,.13,.13,14);
         batcher.addCylinder('steel',cx,y+1.35,y+1.43,cz,.22,.16,14);
       }
-    }else buildRoofPatch(batcher, rp, contextBoxes, style, idx === 0 && (!spec || spec.business==='Coffee shop'), isTopmost);
+    }else buildRoofPatch(batcher, rp, contextBoxes, style, idx === 0 && (!spec || spec.business==='Coffee shop' || style === 'style-d' || style === 'style-e' || style === 'style-f'), isTopmost);
   });
 
   // Pick prominent ground facades for fascia signage & projecting corner blade signs
@@ -3073,7 +3346,11 @@ export function generateShopfrontScene(
   if (!planned && !tokyoRestaurant && showTerrace && (!spec || ['Coffee shop','Restaurant','Pub','Izakaya'].includes(spec.business))) {
     const placed: PlacedCircle[] = [];
     const foliagePalette: FoliagePaletteKind =
-      style === 'style-a' ? 'olive' : style === 'style-b' ? 'emerald' : 'fern';
+      style === 'style-a' || style === 'style-e'
+        ? 'olive'
+        : style === 'style-b' || style === 'style-d' || style === 'style-f'
+          ? 'emerald'
+          : 'fern';
 
     const reserve = (x: number, z: number, r: number) => placed.push({ x, z, r });
 

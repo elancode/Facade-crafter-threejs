@@ -55,10 +55,22 @@ with sync_playwright() as pw:
     click("Street view")
     snap("05-tokyo-yokocho-walk")
 
-    # 6. Select an individual lot chip, open inline editor, edit floors
+    # 6. Midtown Avenue (NY Midtown Art Deco towers + rooftop water towers)
+    click("Midtown Avenue")
+    snap("06-midtown-avenue")
+
+    # 7. California Main St (Spanish Revival stucco + terracotta hip roofs)
+    click("California Main St")
+    snap("07-california-main-st")
+
+    # 8. Mumbai Colaba (South Mumbai Art Deco verandahs + monsoon chajjas + saffron neon)
+    click("Mumbai Colaba")
+    snap("08-mumbai-colaba")
+
+    # 9. Select an individual lot chip to verify inline editor
     p.locator('button:has-text("N2 ")').first.evaluate("e=>e.click()")
     p.wait_for_timeout(1200)
-    snap("06-lot-editor-focus")
+    snap("09-lot-editor-focus")
 
     b.close()
     if errors:

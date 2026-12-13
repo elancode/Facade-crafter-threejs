@@ -54,8 +54,8 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 0 16px;
+  gap: 10px;
+  padding: 0 12px;
   background: #ffffff;
   border-bottom: 1px solid var(--border-subtle);
   z-index: 30;
@@ -94,6 +94,12 @@ body,
   border-left: 1px solid var(--border-subtle);
 }
 
+@media (max-width: 1560px) {
+  .brand-sub {
+    display: none;
+  }
+}
+
 .preset-group {
   display: flex;
   align-items: center;
@@ -102,6 +108,13 @@ body,
   background: var(--bg-subtle);
   border: 1px solid rgba(17, 17, 17, 0.05);
   border-radius: 9px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.preset-group::-webkit-scrollbar {
+  display: none;
 }
 
 .preset-btn {
@@ -109,13 +122,14 @@ body,
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
-  padding: 5px 11px;
+  padding: 5px 8px;
   border-radius: 6.5px;
   cursor: pointer;
   transition: color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .preset-btn:hover {
@@ -132,17 +146,19 @@ body,
 .stats-strip {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 12px;
+  gap: 9px;
+  padding: 4px 10px;
   border-radius: 8px;
   background: #ffffff;
   border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .stat-item {
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .stat-label {
@@ -563,15 +579,15 @@ body,
 .dock-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 500;
-  padding: 5px 7.5px;
-  border-radius: 8.5px;
+  padding: 4.5px 6px;
+  border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;

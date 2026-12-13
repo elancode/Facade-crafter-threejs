@@ -40,7 +40,7 @@ export function frontagePlan(s:BuildingSpec,width:number):{kind:BayKind;width:nu
   else result.push({kind:mode==='Parking'?'parking':mode==='Vacant'?'vacant':s.business!=='None'?'shop':hotel?'lobby':'plain',width:remaining});
   return result;
 }
-export const NEON_STYLES = ['Off','Regional','Paris','Tokyo','Chinatown','Western'] as const;
+export const NEON_STYLES = ['Off','Regional','Paris','Tokyo','Chinatown','Western','Mumbai'] as const;
 // Independent palette stream so rerolling never changes the building.
 const neonPairs = [
   ['#ff176c','#21fff3'], ['#16eaff','#ff43b1'], ['#ff9800','#945aff'],
@@ -55,43 +55,46 @@ export function neonPair(s:BuildingSpec){
 }
 export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
   if(neon!=='Regional')return neon??'Off';
-  return style==='style-a'?'Paris':style==='style-b'?'Western':'Tokyo';
+  if(style==='style-a')return 'Paris';
+  if(style==='style-c')return 'Tokyo';
+  if(style==='style-f')return 'Mumbai';
+  return 'Western';
 }
 
 // Keep vertical legends short enough to read from street level.
-type Legends = [string,string,string,string]; // Paris, SoHo, Tokyo, Chinatown
+type Legends = [string,string,string,string,string]; // Paris, Western, Tokyo, Chinatown, Mumbai
 const buildingNames:Record<BuildingType,Legends>={
-  Hotel:['HÔTEL','HOTEL','ホテル','大酒店'],
-  Apartment:['RÉSIDENCE','APTS','マンション','公寓'],
-  Office:['BUREAUX','OFFICE','オフィス','商務樓'],
-  Warehouse:['DÉPÔT','DEPOT','倉庫','倉庫'],
-  'Market hall':['HALLES','MARKET','市場','市場'],
-  'Detached house':['VILLA','HOME','一戸建','住宅'],
-  Townhouse:['MAISON','HOUSE','町家','排屋'],
-  'Mixed-use':['GALERIE','PLAZA','複合ビル','商住樓'],
-  'Corner building':['ANGLE','CORNER','角ビル','街角'],
-  'Single-story shop':['BOUTIQUE','SHOP','商店','商店']
+  Hotel:['HÔTEL','HOTEL','ホテル','大酒店','PALACE'],
+  Apartment:['RÉSIDENCE','APTS','マンション','公寓','MANSION'],
+  Office:['BUREAUX','OFFICE','オフィス','商務樓','CHAMBERS'],
+  Warehouse:['DÉPÔT','DEPOT','倉庫','倉庫','GODOWN'],
+  'Market hall':['HALLES','MARKET','市場','市場','BAZAAR'],
+  'Detached house':['VILLA','HOME','一戸建','住宅','BUNGALOW'],
+  Townhouse:['MAISON','HOUSE','町家','排屋','CHAWL'],
+  'Mixed-use':['GALERIE','PLAZA','複合ビル','商住樓','ARCADE'],
+  'Corner building':['ANGLE','CORNER','角ビル','街角','CHOWK'],
+  'Single-story shop':['BOUTIQUE','SHOP','商店','商店','EMPORIUM']
 };
 const tenantNames:Record<Exclude<BusinessType,'None'>,Legends>={
-  'Coffee shop':['CAFÉ','COFFEE','喫茶店','咖啡店'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン','日式拉麵'],
-  'Sushi bar':['SUSHI','SUSHI','寿司','壽司'],
-  Izakaya:['IZAKAYA','IZAKAYA','居酒屋','居酒屋'],
-  Bakery:['FOURNIL','BAKERY','パン屋','麵包店'],
-  Patisserie:['GÂTEAUX','CAKES','洋菓子','甜品店'],
-  'Convenience store':['ÉPICERIE','MART','コンビニ','便利店'],
-  Market:['MARCHÉ','MARKET','市場','市場'],
-  Restaurant:['BISTRO','EAT','食堂','餐廳'],
-  Deli:['TRAITEUR','DELI','惣菜','熟食店'],
-  Bookstore:['LIVRES','BOOKS','書店','書店'],
-  'Clothing store':['MODE','STYLE','洋服店','服飾店'],
-  Pharmacy:['PHARMACIE','DRUGS','薬局','藥房'],
-  Pub:['BAR','PUB','パブ','酒吧']
+  'Coffee shop':['CAFÉ','COFFEE','喫茶店','咖啡店','IRANI'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','日式拉麵','NOODLES'],
+  'Sushi bar':['SUSHI','SUSHI','寿司','壽司','SUSHI'],
+  Izakaya:['IZAKAYA','IZAKAYA','居酒屋','居酒屋','TANDOOR'],
+  Bakery:['FOURNIL','BAKERY','パン屋','麵包店','BAKERY'],
+  Patisserie:['GÂTEAUX','CAKES','洋菓子','甜品店','MITHAI'],
+  'Convenience store':['ÉPICERIE','MART','コンビニ','便利店','KIRANA'],
+  Market:['MARCHÉ','MARKET','市場','市場','BAZAAR'],
+  Restaurant:['BISTRO','EAT','食堂','餐廳','DARBAR'],
+  Deli:['TRAITEUR','DELI','惣菜','熟食店','CHAAT'],
+  Bookstore:['LIVRES','BOOKS','書店','書店','BOOKS'],
+  'Clothing store':['MODE','STYLE','洋服店','服飾店','SILKS'],
+  Pharmacy:['PHARMACIE','DRUGS','薬局','藥房','CHEMIST'],
+  Pub:['BAR','PUB','パブ','酒吧','LOUNGE']
 };
 export function neonLegend(s:BuildingSpec,style:StyleKey){
   const design=resolveNeon(style,s.neon);
   const names=s.business==='None'?buildingNames[s.type]:tenantNames[s.business];
-  return design==='Off'?'':names[design==='Paris'?0:design==='Western'?1:design==='Tokyo'?2:3];
+  return design==='Off'?'':names[design==='Paris'?0:design==='Western'?1:design==='Tokyo'?2:design==='Chinatown'?3:4];
 }
 export interface BuildingSpec {
   neon?: typeof NEON_STYLES[number];
@@ -144,18 +147,34 @@ export function randomSpec(s:BuildingSpec,seed:number):BuildingSpec {
   const r=seeded(seed), broad=['Warehouse','Market hall','Office','Hotel','Apartment'].includes(s.type);
   return normalizeSpec({...s,seed,width:Math.round((broad?10+r()*12:5+r()*8)*2)/2,depth:Math.round((broad?10+r()*13:6+r()*8)*2)/2,floors:isSingleStory(s.type)?1:1+Math.floor(r()*(broad?7:4)),weathering:Math.round(r()*65)});
 }
-const LABELS:Record<BusinessType,[string,string,string]> = {
-  'None':['','',''], 'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン'], 'Sushi bar':['SUSHI','SUSHI BAR','寿司'],
-  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋'], 'Bakery':['BOULANGERIE','BAKERY','パン屋'],
-  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子'], 'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ'],
-  'Market':['MARCHÉ','MARKET','市場'], 'Restaurant':['RESTAURANT','RESTAURANT','食堂'],
-  'Deli':['TRAITEUR','DELI','惣菜'], 'Bookstore':['LIBRAIRIE','BOOKS','書店'],
-  'Clothing store':['BOUTIQUE','APPAREL','衣料品'], 'Pharmacy':['PHARMACIE','PHARMACY','薬局'], 'Pub':['BRASSERIE','PUB','パブ']
+// Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai
+const LABELS:Record<BusinessType,[string,string,string,string]> = {
+  'None':['','','',''], 'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','IRANI CAFÉ'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','NOODLE HOUSE'], 'Sushi bar':['SUSHI','SUSHI BAR','寿司','SUSHI BAR'],
+  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','TANDOOR BAR'], 'Bakery':['BOULANGERIE','BAKERY','パン屋','BAKERY & CHAI'],
+  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','MITHAI SWEETS'], 'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','KIRANA MART'],
+  'Market':['MARCHÉ','MARKET','市場','BAZAAR'], 'Restaurant':['RESTAURANT','RESTAURANT','食堂','DARBAR DINING'],
+  'Deli':['TRAITEUR','DELI','惣菜','CHAAT & DELI'], 'Bookstore':['LIBRAIRIE','BOOKS','書店','BOOK HOUSE'],
+  'Clothing store':['BOUTIQUE','APPAREL','衣料品','SILKS & TEXTILES'], 'Pharmacy':['PHARMACIE','PHARMACY','薬局','CHEMIST'], 'Pub':['BRASSERIE','PUB','パブ','GYMKHANA BAR']
 };
-export function businessLabel(b:BusinessType,style:StyleKey){return LABELS[b][style==='style-a'?0:style==='style-b'?1:2];}
+export function businessLabel(b:BusinessType,style:StyleKey){
+  return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:1];
+}
 export function signIdentity(spec:BuildingSpec,style:StyleKey) {
-  const names=style==='style-a'?['MAISON LUNE','BELLEVUE','LE JARDIN','RUE BLEUE']:style==='style-b'?['MERCER','MAPLE','ORCHARD','WEST END']:['AOI','SAKURA','MORI','HANA'];
+  const names =
+    style==='style-a' ? ['MAISON LUNE','BELLEVUE','LE JARDIN','RUE BLEUE'] :
+    style==='style-b' ? ['MERCER','MAPLE','ORCHARD','WEST END'] :
+    style==='style-c' ? ['AOI','SAKURA','MORI','HANA'] :
+    style==='style-d' ? ['LEXINGTON','MADISON','VANDERBILT','BRYANT'] :
+    style==='style-e' ? ['LAUREL','PALM COURT','SOLANA','SUNSET'] :
+                        ['KALA GHODA','COLABA','MARINE','BOMBAY'];
   const r=seeded(spec.seed);
-  return {name:names[Math.floor(r()*names.length)],label:businessLabel(spec.business,style),color:spec.business==='Convenience store'?'#17755a':spec.business==='Ramen shop'?'#9b3027':spec.business==='Sushi bar'?'#273955':spec.business==='Patisserie'?'#775665':spec.business==='Pharmacy'?'#287653':style==='style-a'?'#25493b':style==='style-b'?'#343b45':'#283d5d'};
+  const baseColor =
+    style==='style-a' ? '#25493b' :
+    style==='style-b' ? '#343b45' :
+    style==='style-c' ? '#283d5d' :
+    style==='style-d' ? '#222a38' :
+    style==='style-e' ? '#964b30' :
+                        '#1f5656';
+  return {name:names[Math.floor(r()*names.length)],label:businessLabel(spec.business,style),color:spec.business==='Convenience store'?'#17755a':spec.business==='Ramen shop'?'#9b3027':spec.business==='Sushi bar'?'#273955':spec.business==='Patisserie'?'#775665':spec.business==='Pharmacy'?'#287653':baseColor};
 }

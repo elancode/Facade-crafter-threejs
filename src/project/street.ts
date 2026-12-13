@@ -321,21 +321,33 @@ function generateSlotSpec(
       ? pickBusiness(rng, district, style, business)
       : undefined;
 
-  // Floors: organic skyline rhythm that avoids monotonous identical heights next door
+  // Floors: organic skyline rhythm tailored to each city's real scale
   let minF = 2;
   let maxF = 4;
-  if (district === 'Boulevard & hotels') {
+  if (style === 'style-d') {
+    // New York Midtown: taller Art Deco & commercial tower avenue scale
+    minF = district === 'Boulevard & hotels' ? 5 : 4;
+    maxF = district === 'Boulevard & hotels' ? 9 : 7;
+  } else if (style === 'style-e') {
+    // California Suburb: low-rise sunlit bungalows & village storefronts
+    minF = 1;
+    maxF = district === 'Boulevard & hotels' ? 3 : 2;
+  } else if (style === 'style-f') {
+    // Mumbai Colaba / Kala Ghoda: 3-5 story heritage Art Deco rhythm
+    minF = district === 'Residential' ? 3 : 2;
+    maxF = district === 'Boulevard & hotels' ? 6 : 5;
+  } else if (district === 'Boulevard & hotels') {
     minF = type === 'Hotel' ? 4 : 3;
     maxF = style === 'style-a' ? 6 : 7;
   } else if (district === 'Dining & nightlife') {
     minF = 2;
     maxF = 4;
   } else if (district === 'Residential') {
-    minF = type === 'Detached house' ? 2 : 2;
+    minF = 2;
     maxF = type === 'Apartment' ? 5 : 3;
   } else {
     minF = type === 'Hotel' ? 4 : 2;
-    maxF = type === 'Hotel' ? 6 : style === 'style-a' ? 5 : 5;
+    maxF = type === 'Hotel' ? 6 : 5;
   }
   let floors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
   if (!isSingleStory(type) && prevFloors !== undefined && floors === prevFloors && maxF > minF) {
@@ -355,17 +367,19 @@ function generateSlotSpec(
     targetW = Math.max(minW, 5.5 + rng() * 3.5);
   } else if (style === 'style-c' && ['Ramen shop', 'Sushi bar', 'Izakaya'].includes(business)) {
     targetW = Math.max(minW, 5.5 + rng() * 2.5);
+  } else if (style === 'style-e') {
+    targetW = Math.max(minW, 7.5 + rng() * 4.5);
   } else {
     targetW = Math.max(minW, 6.0 + rng() * 4.5);
   }
   const width = snapHalf(clamp(targetW, minW, 18));
   const depth = snapHalf(clamp(type === 'Hotel' ? 10 + rng() * 3.5 : 7.5 + rng() * 3.5, 6, 15));
 
-  // Roof style: mostly Regional for authentic city identity, occasional Flat/Gabled in residential/mixed
+  // Roof style: Regional preserves Mansard (Paris), Terracotta hip (California), Deco crowns (Midtown/Mumbai)
   let roof: RoofType = 'Regional';
-  if (district === 'Residential' && type === 'Detached house' && rng() < 0.65) {
+  if (district === 'Residential' && type === 'Detached house' && style !== 'style-e' && rng() < 0.65) {
     roof = 'Gabled';
-  } else if (style !== 'style-a' && rng() < 0.16) {
+  } else if ((style === 'style-b' || style === 'style-c') && rng() < 0.16) {
     roof = 'Flat';
   }
 
@@ -938,7 +952,11 @@ export function generateStreetScene(
   // === UNIFIED STREET FURNITURE: LAMPS, TREES, BISTRO TERRACES & PLANTERS ===
   const placed: PlacedCircle[] = [];
   const foliagePalette: FoliagePaletteKind =
-    style === 'style-a' ? 'olive' : style === 'style-b' ? 'emerald' : 'fern';
+    style === 'style-a' || style === 'style-e'
+      ? 'olive'
+      : style === 'style-b' || style === 'style-d' || style === 'style-f'
+        ? 'emerald'
+        : 'fern';
 
   const reserve = (x: number, z: number, r: number) => placed.push({ x, z, r });
   for (const [acx, acz] of allWorldArcadeCols) reserve(acx, acz, 0.52);

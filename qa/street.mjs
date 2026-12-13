@@ -47,9 +47,9 @@ try {
   assert.deepEqual(a, b, 'createStreetSpec must be deterministic');
   assert.equal(a.buildings.length, DEFAULT_STREET_PARAMS.count);
 
-  // 2. Test all combinations of layout, density, district, style, neon
+  // 2. Test all combinations of layout, density, district, style, neon across all 6 regions
   let cases = 0;
-  for (const style of ['style-a', 'style-b', 'style-c']) {
+  for (const style of ['style-a', 'style-b', 'style-c', 'style-d', 'style-e', 'style-f']) {
     for (const layout of STREET_LAYOUTS) {
       for (const density of STREET_DENSITIES) {
         for (const district of STREET_DISTRICTS) {

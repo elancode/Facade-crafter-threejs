@@ -48,7 +48,7 @@ export interface MassingState {
 export type ToolMode = 'extrude' | 'setback' | 'split' | 'inset';
 export type SplitAxis = 'auto' | 'u' | 'v' | 'grid';
 
-export type StyleKey = 'style-a' | 'style-b' | 'style-c';
+export type StyleKey = 'style-a' | 'style-b' | 'style-c' | 'style-d' | 'style-e' | 'style-f';
 export type LightingKey = 'mood-a' | 'mood-b' | 'mood-c';
 
 export interface DragPreviewInfo {
@@ -182,7 +182,7 @@ export interface ProjectConfig {
   repoSlug: string;
   scale: MassingScaleConfig;
   presets: PresetDef[];
-  styles: [StyleOption, StyleOption, StyleOption];
+  styles: StyleOption[];
   lightingOptions: [LightingOption, LightingOption, LightingOption];
   defaultLighting: LightingKey;
   lightingLooks: Record<LightingKey, StudioLook>;
