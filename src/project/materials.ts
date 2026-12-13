@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { LightingKey, StyleKey } from '../core/types';
-import { signIdentity, seeded, type BuildingSpec } from './procedural';
+import { neonLegend, resolveNeon, signIdentity, seeded, type BuildingSpec } from './procedural';
 import {
   ACGTextureManager,
   createCanvasTexture,
@@ -579,20 +579,30 @@ function drawChalkboardCanvas(
   ctx.fillText('Freshly Baked Every Morning', w * 0.5, h - 56);
 }
 
-// American roadside marquee with warm chasing-bulb trim and a turquoise arrow.
-function drawWesternNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec){
-  const labels:Record<BuildingSpec['business'],string>={
-    None:'', 'Coffee shop':'COFFEE','Ramen shop':'RAMEN','Sushi bar':'SUSHI',
-    Izakaya:'IZAKAYA',Bakery:'BAKERY',Patisserie:'CAKES','Convenience store':'MART',
-    Market:'MARKET',Restaurant:'EAT',Deli:'DELI',Bookstore:'BOOKS',
-    'Clothing store':'STYLE',Pharmacy:'DRUGS',Pub:'PUB'
-  };
-  const buildings:Record<BuildingSpec['type'],string>={
-    Hotel:'HOTEL',Apartment:'APTS',Office:'OFFICE',Warehouse:'DEPOT',
-    'Market hall':'MARKET','Detached house':'HOME',Townhouse:'HOME',
-    'Mixed-use':'PLAZA','Corner building':'PLAZA','Single-story shop':'SHOP'
-  };
-  const word=labels[s.business]||buildings[s.type];
+// French enamel blade with a stepped gold border and double diamond finials.
+function drawParisNeon(ctx:CanvasRenderingContext2D,word:string){
+  ctx.save();
+  ctx.fillStyle='#042728';ctx.fillRect(0,0,256,1024);
+  ctx.lineJoin='round';ctx.textAlign='center';ctx.textBaseline='middle';
+  const step=790/word.length;
+  ctx.font='bold '+Math.min(176,step*.98)+'px Georgia,serif';
+  for(const blur of [24,9,0]){
+    ctx.shadowBlur=blur;ctx.shadowColor='#ffb644';
+    ctx.strokeStyle=blur?'#ffbc55':'#fff5b8';ctx.lineWidth=blur?7:3;
+    ctx.beginPath();
+    for(const y of [67,957]){
+      ctx.moveTo(86,y);ctx.lineTo(128,y-31);ctx.lineTo(170,y);ctx.lineTo(128,y+31);ctx.closePath();
+    }
+    ctx.stroke();
+    for(const inset of [14,28]){
+      ctx.beginPath();ctx.roundRect(inset,inset,256-2*inset,1024-2*inset,[54,54,54,54]);ctx.stroke();
+    }
+    ctx.shadowColor='#14ffcd';ctx.fillStyle=blur?'#41efbe':'#ebfff1';
+    [...word].forEach((ch,i)=>ctx.fillText(ch,128,117+(i+.5)*step,166));
+  }
+  ctx.restore();
+}
+function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string){
   const {width:w,height:h}=ctx.canvas;
   ctx.save();
   ctx.scale(w/256,h/1024);
@@ -624,16 +634,12 @@ function drawWesternNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec){
   ctx.restore();
 }
 
-function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec){
-  if(s.neon==='Western')return drawWesternNeon(ctx,s);
-  const tokyo=s.neon==='Tokyo',w=ctx.canvas.width,h=ctx.canvas.height;
+function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec,style:StyleKey){
+  const design=resolveNeon(style,s.neon),word=neonLegend(s,style);
+  if(design==='Western')return drawWesternNeon(ctx,word);
+  if(design==='Paris')return drawParisNeon(ctx,word);
+  const tokyo=design==='Tokyo',w=ctx.canvas.width,h=ctx.canvas.height;
   const pink=tokyo?'#ff138e':'#ff2215',trim=tokyo?'#14edff':'#ffbb22';
-  const words:Partial<Record<BuildingSpec['business'],string[]>>={
-    'Ramen shop':['ラーメン','日式拉麵'],'Sushi bar':['寿司','壽司'],'Izakaya':['居酒屋','居酒屋'],
-    'Coffee shop':['喫茶店','咖啡店'],'Bakery':['パン屋','麵包店'],'Market':['市場','市場'],
-    'Convenience store':['コンビニ','便利店'],'Patisserie':['洋菓子','甜品店']
-  };
-  const word=words[s.business]?.[tokyo?0:1]??(s.type==='Hotel'?(tokyo?'ホテル':'大酒店'):(tokyo?'夜の街':'霓虹城'));
   ctx.save();
   ctx.fillStyle=tokyo?'#100924':'#260603';ctx.fillRect(0,0,w,h);
   ctx.lineJoin='round';ctx.lineCap='round';
@@ -644,7 +650,7 @@ function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec){
     if(!tokyo)ctx.strokeRect(35,36,w-70,h-72);
     ctx.shadowColor=pink;ctx.strokeStyle=blur?pink:'#fff4e7';
     ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='bold 163px "Noto Sans CJK JP",sans-serif';
+    ctx.font='bold '+Math.min(163,Math.floor(751/word.length))+'px "Noto Sans CJK JP",sans-serif';
     ctx.lineWidth=blur?9:2.5;
     [...word].forEach((char,i)=>ctx.strokeText(char,w/2,90+(i+.5)*(h-180)/word.length,w*.65));
     for(const y of [72,h-72]){
@@ -981,14 +987,14 @@ export class ShopfrontMaterials {
     const neonTex=createCanvasTexture(256,1024,()=>{});
     this.canvasTextures.push(neonTex);
     const neonPanel=this.track(new THREE.MeshBasicMaterial({map:neonTex,toneMapped:false}));
-    const hotelTex=createCanvasTexture(1024,128,(ctx,w,h)=>{
-      ctx.fillStyle='#202525';ctx.fillRect(0,0,w,h);
-      ctx.fillStyle='#ffdfa1';ctx.font='68px Georgia,serif';ctx.textAlign='center';
-      ctx.fillText('H O T E L    ·    A O I',w/2,88);
-    });
-    this.canvasTextures.push(hotelTex);
-    const hotelSign=this.track(new THREE.MeshStandardMaterial({map:hotelTex,emissiveMap:hotelTex,emissive:0xffe5be,emissiveIntensity:.52}));
     const buildStyleSet = (style: StyleKey): Record<ShopMatKey, THREE.Material> => {
+      const hotelTex=createCanvasTexture(1024,128,(ctx,w,h)=>{
+        ctx.fillStyle='#202525';ctx.fillRect(0,0,w,h);
+        ctx.fillStyle='#ffdfa1';ctx.font='68px Georgia,serif';ctx.textAlign='center';
+        ctx.fillText(style==='style-a'?'H Ô T E L    ·    L U N E':style==='style-b'?'H O T E L    ·    M E R C E R':'H O T E L    ·    A O I',w/2,88,w*.91);
+      });
+      this.canvasTextures.push(hotelTex);
+      const hotelSign=this.track(new THREE.MeshStandardMaterial({map:hotelTex,emissiveMap:hotelTex,emissive:0xffe5be,emissiveIntensity:.52}));
       // Crystal-clear Fresnel vitrine glass (low floor opacity so 3D interior shines clearly!)
       const vitrineGlass = createFresnelGlass('#f0f6fa', 0.16, 0.035, 0.6, false);
       this.vitrineGlassMats.push(vitrineGlass);
@@ -1564,7 +1570,7 @@ export class ShopfrontMaterials {
     }
     if(spec?.neon && spec.neon!=='Off'){
       const map=(set.neonPanel as THREE.MeshBasicMaterial).map!;
-      drawNeon((map.image as HTMLCanvasElement).getContext('2d')!,spec);
+      drawNeon((map.image as HTMLCanvasElement).getContext('2d')!,spec,style);
       map.needsUpdate=true;
     }
     this.drawIdentity(set,style,spec);

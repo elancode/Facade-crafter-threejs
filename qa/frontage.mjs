@@ -5,7 +5,7 @@ import {MeshBasicMaterial} from 'three';
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 try {
   const {generateShopfrontScene}=await vite.ssrLoadModule('/src/project/generator.ts');
-  const {NEON_STYLES,DEFAULT_SPEC,GROUND_FLOORS,BUILDING_TYPES,normalizeSpec,frontagePlan,massingForSpec}=await vite.ssrLoadModule('/src/project/procedural.ts');
+  const {neonLegend,resolveNeon,BUSINESS_TYPES,NEON_STYLES,DEFAULT_SPEC,GROUND_FLOORS,BUILDING_TYPES,normalizeSpec,frontagePlan,massingForSpec}=await vite.ssrLoadModule('/src/project/procedural.ts');
   const {createMassingFromBoxes}=await vite.ssrLoadModule('/src/core/massingEngine.ts');
   const mat=new MeshBasicMaterial();
   const set=()=>new Proxy({}, {get:()=>mat});
@@ -48,4 +48,27 @@ try {
     }
   }
   console.log(count,'hotel scenes');
+  count=0;
+  for(const [style,regional] of [['style-a','Paris'],['style-b','Western'],['style-c','Tokyo']]){
+    assert.equal(resolveNeon(style,'Regional'),regional);
+    for(const neon of NEON_STYLES){
+      if(neon!=='Regional')assert.equal(resolveNeon(style,neon),neon);
+      for(const business of BUSINESS_TYPES){
+        const label=neonLegend({...DEFAULT_SPEC,business,neon},style);
+        assert.equal(Boolean(label),neon!=='Off');
+      }
+      for(const type of BUILDING_TYPES){
+        const s=normalizeSpec({...DEFAULT_SPEC,type,neon,business:'None'});
+        const state=createMassingFromBoxes(massingForSpec(s));
+        const {group,dynamicLights}=generateShopfrontScene(state,style,'mood-c',false,false,materials,s);
+        const panel=group.getObjectByName('batch_neonPanel');
+        assert.equal(Boolean(panel),neon!=='Off',type+' '+style+' '+neon);
+        assert.equal(dynamicLights.filter(l=>l.kind==='neon').length,neon==='Off'?0:1);
+        if(panel)assert(panel.geometry.attributes.position.array.every(Number.isFinite));
+        group.traverse(obj=>{if(obj.isMesh)obj.geometry.dispose()});
+        count++;
+      }
+    }
+  }
+  console.log(count,'building / region / neon cases');
 }finally{await vite.close()}

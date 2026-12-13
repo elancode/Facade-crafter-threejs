@@ -39,3 +39,9 @@ Run `node qa/frontage.mjs` for the frontage allocation and hotel geometry suites
 Run `python qa/hotel.py /tmp/hotel` with the same browser setup as above. Inspect the full building and entrance views, the separate ramen bay, the Tokyo sign in daylight and evening, both storefronts, and the Chinatown sign after returning to a standalone hotel. The browser test checks that the business control disappears on returning to a standalone hotel.
 
 The hotel quick start produces a 14 m frontage. A lobby plus one store needs 8 m, and a lobby plus two stores needs 12 m. The sign height is a requested maximum. Shorter façades limit the rendered height to suit the mounting position.
+
+## Regional neon
+
+Run `python qa/regional.py /tmp/regional` with the browser setup above. The script selects Regional, cycles through all building choices in Paris, SoHo and Tokyo, and captures the evening WebGL canvas for each case. Transparent pixels appear black in the JPEG captures. The script verifies that switching from a single-story type preserves the floor count for the next building. Inspect the labels, sign mounts, and placement relative to doors and windows.
+
+Use `node qa/frontage.mjs` for all 180 combinations of building type, city and neon mode. Regional uses the Paris, Western and Tokyo designs respectively. The primary tenant supplies the sign text when present, otherwise the building type supplies it. Each manual design can be used independently of the city.

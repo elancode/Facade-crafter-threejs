@@ -1,16 +1,23 @@
 import React, {useState} from 'react';
 import type { StyleKey } from '../core/types';
-import { NEON_STYLES, GROUND_FLOORS, defaultTenant, minFrontage, usesTenant, type GroundFloor, BUILDING_TYPES, BUSINESS_TYPES, DEFAULT_SPEC, isSingleStory, normalizeSpec, randomSpec, type BuildingSpec } from '../project/procedural';
+import { neonLegend, NEON_STYLES, GROUND_FLOORS, defaultTenant, minFrontage, usesTenant, type GroundFloor, BUILDING_TYPES, BUSINESS_TYPES, DEFAULT_SPEC, isSingleStory, normalizeSpec, randomSpec, type BuildingSpec } from '../project/procedural';
 interface Props { style:StyleKey; onStyle:(s:StyleKey)=>void; onGenerate:(s:BuildingSpec)=>void; onExport:()=>void; active:boolean; }
 export function GeneratorPanel({style,onStyle,onGenerate,onExport,active}:Props) {
   const [spec,setSpec]=useState<BuildingSpec>(DEFAULT_SPEC);
   const change=<K extends keyof BuildingSpec>(key:K,value:BuildingSpec[K])=>setSpec(s=>({...s,[key]:value}));
-  const apply=(s:BuildingSpec)=>{const next=normalizeSpec(s);setSpec(next);onGenerate(next);};
+  // A single-story constraint applies only to the generated model.
+  const updateDraft=(next:BuildingSpec)=>setSpec(previous=>
+    isSingleStory(next.type)?{...next,floors:previous.floors}:next);
+  const apply=(s:BuildingSpec)=>{
+    const next=normalizeSpec(s);
+    updateDraft(next);
+    onGenerate(next);
+  };
   const mode=spec.groundFloor??'Default';
   const commercial=usesTenant(spec.type,mode);
   const minimum=minFrontage(spec.type,mode);
   const chooseType=(type:BuildingSpec['type'])=>setSpec({...spec,type,groundFloor:'Default',business:defaultTenant(type),secondBusiness:undefined});
-  const chooseMode=(groundFloor:GroundFloor)=>setSpec(normalizeSpec({...spec,groundFloor}));
+  const chooseMode=(groundFloor:GroundFloor)=>updateDraft(normalizeSpec({...spec,groundFloor}));
   const tenants=BUSINESS_TYPES.filter(v=>v!=='None');
   const nextSeed=()=>Math.floor(Math.random()*2147483647);
   const label:React.CSSProperties={display:'flex',flexDirection:'column',gap:3,fontSize:10,fontWeight:600,color:'#56616d'};
@@ -31,6 +38,7 @@ export function GeneratorPanel({style,onStyle,onGenerate,onExport,active}:Props)
     <label style={label}>Roof<select style={input} value={spec.roof} onChange={e=>change('roof',e.target.value as BuildingSpec['roof'])}>{['Regional','Flat','Gabled'].map(v=><option key={v}>{v}</option>)}</select></label>
     <label style={label}>Neon<select aria-label="Neon" style={input} value={spec.neon??'Off'} onChange={e=>change('neon',e.target.value as BuildingSpec['neon'])}>{NEON_STYLES.map(v=><option key={v}>{v}</option>)}</select></label>
     {spec.neon&&spec.neon!=='Off'&&<label style={label}>Neon height (m)<input style={{...input,width:70}} type="number" min={2} max={10} step={.5} value={spec.neonHeight??6} onChange={e=>change('neonHeight',Number(e.target.value))}/></label>}
+    {spec.neon&&spec.neon!=='Off'&&<small style={{fontSize:11,color:'#245e50',alignSelf:'center'}}>{neonLegend(spec,style)}</small>}
     <label style={label}>Weathering %<input style={{...input,width:65}} type="number" min={0} max={100} value={spec.weathering} onChange={e=>change('weathering',Number(e.target.value))}/></label>
     <label style={label}>Seed<input style={{...input,width:100}} type="number" min={0} max={2147483647} value={spec.seed} onChange={e=>change('seed',Number(e.target.value))}/></label>
     <button style={{...input,background:'#245e50',color:'white',cursor:'pointer',fontWeight:700}} onClick={()=>apply(spec)}>Generate</button>

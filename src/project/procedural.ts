@@ -40,7 +40,47 @@ export function frontagePlan(s:BuildingSpec,width:number):{kind:BayKind;width:nu
   else result.push({kind:mode==='Parking'?'parking':mode==='Vacant'?'vacant':s.business!=='None'?'shop':hotel?'lobby':'plain',width:remaining});
   return result;
 }
-export const NEON_STYLES = ['Off','Tokyo','Chinatown','Western'] as const;
+export const NEON_STYLES = ['Off','Regional','Paris','Tokyo','Chinatown','Western'] as const;
+export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
+  if(neon!=='Regional')return neon??'Off';
+  return style==='style-a'?'Paris':style==='style-b'?'Western':'Tokyo';
+}
+
+// Keep vertical legends short enough to read from street level.
+type Legends = [string,string,string,string]; // Paris, SoHo, Tokyo, Chinatown
+const buildingNames:Record<BuildingType,Legends>={
+  Hotel:['HÔTEL','HOTEL','ホテル','大酒店'],
+  Apartment:['RÉSIDENCE','APTS','マンション','公寓'],
+  Office:['BUREAUX','OFFICE','オフィス','商務樓'],
+  Warehouse:['DÉPÔT','DEPOT','倉庫','倉庫'],
+  'Market hall':['HALLES','MARKET','市場','市場'],
+  'Detached house':['VILLA','HOME','一戸建','住宅'],
+  Townhouse:['MAISON','HOUSE','町家','排屋'],
+  'Mixed-use':['GALERIE','PLAZA','複合ビル','商住樓'],
+  'Corner building':['ANGLE','CORNER','角ビル','街角'],
+  'Single-story shop':['BOUTIQUE','SHOP','商店','商店']
+};
+const tenantNames:Record<Exclude<BusinessType,'None'>,Legends>={
+  'Coffee shop':['CAFÉ','COFFEE','喫茶店','咖啡店'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','日式拉麵'],
+  'Sushi bar':['SUSHI','SUSHI','寿司','壽司'],
+  Izakaya:['IZAKAYA','IZAKAYA','居酒屋','居酒屋'],
+  Bakery:['FOURNIL','BAKERY','パン屋','麵包店'],
+  Patisserie:['GÂTEAUX','CAKES','洋菓子','甜品店'],
+  'Convenience store':['ÉPICERIE','MART','コンビニ','便利店'],
+  Market:['MARCHÉ','MARKET','市場','市場'],
+  Restaurant:['BISTRO','EAT','食堂','餐廳'],
+  Deli:['TRAITEUR','DELI','惣菜','熟食店'],
+  Bookstore:['LIVRES','BOOKS','書店','書店'],
+  'Clothing store':['MODE','STYLE','洋服店','服飾店'],
+  Pharmacy:['PHARMACIE','DRUGS','薬局','藥房'],
+  Pub:['BAR','PUB','パブ','酒吧']
+};
+export function neonLegend(s:BuildingSpec,style:StyleKey){
+  const design=resolveNeon(style,s.neon);
+  const names=s.business==='None'?buildingNames[s.type]:tenantNames[s.business];
+  return design==='Off'?'':names[design==='Paris'?0:design==='Western'?1:design==='Tokyo'?2:3];
+}
 export interface BuildingSpec {
   neon?: typeof NEON_STYLES[number];
   neonHeight?: number;
