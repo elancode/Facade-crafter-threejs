@@ -39,7 +39,7 @@ export interface ShopfrontBuildResult {
   };
 }
 
-interface VerticalPatch {
+export interface VerticalPatch {
   dir: '+z' | '-z' | '+x' | '-x';
   plane: number;
   u0: number;
@@ -54,7 +54,7 @@ interface PlacedCircle {
   r: number;
 }
 
-interface EntranceSpot {
+export interface EntranceSpot {
   x: number;
   z: number;
   ox: number;
@@ -75,7 +75,7 @@ function hash2(a: number, b: number): number {
  *  - d is outward offset along the exterior normal (d=0 is massing plane, d>0 projects out, d<0 recesses in)
  * Guarantees right × up === outward normal for ALL 4 vertical directions!
  */
-class FacadeFrame {
+export class FacadeFrame {
   public readonly dir: '+z' | '-z' | '+x' | '-x';
   public readonly plane: number;
   public readonly u0: number;
@@ -196,7 +196,7 @@ function pointInsideAnyBox(boxes: MassingBox[], x: number, y: number, z: number,
   return false;
 }
 
-function pointNearAnyGroundBox(boxes: MassingBox[], x: number, z: number, margin: number): boolean {
+export function pointNearAnyGroundBox(boxes: MassingBox[], x: number, z: number, margin: number): boolean {
   for (const bx of boxes) {
     if (bx.min[1] >= 2.2) continue;
     if (
@@ -349,7 +349,7 @@ function addBistroChair(
   b.addQuad(slatMat, slatPts(-sw, sy0, szB), slatPts(sw, sy0, szB), slatPts(sw, sy0, szF), slatPts(-sw, sy0, szF), 0.3, 0.1);
 }
 
-function addBistroTableSet(
+export function addBistroTableSet(
   b: MaterialGeometryBatcher<ShopMatKey>,
   cx: number,
   y0: number,
@@ -405,7 +405,7 @@ function addBistroTableSet(
   }
 }
 
-function addChalkboardEasel(
+export function addChalkboardEasel(
   b: MaterialGeometryBatcher<ShopMatKey>,
   cx: number,
   y0: number,
@@ -472,7 +472,7 @@ function addChalkboardEasel(
   b.addOrientedCylinder('brass', toW(boardW * 0.46, 0.34, 0.17), toW(boardW * 0.46, 0.34, -0.17), 0.006, 0.006, 5);
 }
 
-function addPottedLaurel(
+export function addPottedLaurel(
   b: MaterialGeometryBatcher<ShopMatKey>,
   foliage: BotanicalFoliageBatcher,
   cx: number,
@@ -572,13 +572,14 @@ function addCornerAwareCornice(
   frame.addBox(b, mat, sA, y0, dBack, sB, y1, proj, uvScale);
 }
 
-function addVintageStreetlamp(
+export function addVintageStreetlamp(
   b: MaterialGeometryBatcher<ShopMatKey>,
   cx: number,
   y0: number,
   cz: number,
   style: StyleKey,
-  dynamicLights: DynamicShopLight[]
+  dynamicLights: DynamicShopLight[],
+  addLight = true
 ): void {
   if (style === 'style-c') {
     // Sleek contemporary Tokyo Aoyama dark-bronze architectural streetlamp with warm vertical lantern head
@@ -594,9 +595,11 @@ function addVintageStreetlamp(
       }
     }
     b.addBeveledBox('iron', cx - 0.17, y0 + 3.62, cz - 0.17, cx + 0.17, y0 + 3.70, cz + 0.17, 0.016, 0.6);
-    const ptLight = new THREE.PointLight('#ffbe6b', 0, 11.0, 1.75);
-    ptLight.position.set(cx, y0 + 3.40, cz);
-    dynamicLights.push({ light: ptLight, kind: 'lamp' });
+    if (addLight) {
+      const ptLight = new THREE.PointLight('#ffbe6b', 0, 11.0, 1.75);
+      ptLight.position.set(cx, y0 + 3.40, cz);
+      dynamicLights.push({ light: ptLight, kind: 'lamp' });
+    }
     return;
   }
 
@@ -618,9 +621,11 @@ function addVintageStreetlamp(
   b.addSphere('brass', cx - 0.26, y0 + 3.18, cz, 0.026, 8, 6);
   b.addSphere('brass', cx + 0.26, y0 + 3.18, cz, 0.026, 8, 6);
 
-  const ptLight = new THREE.PointLight('#ffbe6b', 0, 11.5, 1.75);
-  ptLight.position.set(cx, y0 + 3.42, cz);
-  dynamicLights.push({ light: ptLight, kind: 'lamp' });
+  if (addLight) {
+    const ptLight = new THREE.PointLight('#ffbe6b', 0, 11.5, 1.75);
+    ptLight.position.set(cx, y0 + 3.42, cz);
+    dynamicLights.push({ light: ptLight, kind: 'lamp' });
+  }
 }
 
 function addProjectingBladeSign(
@@ -2489,19 +2494,30 @@ function buildBusinessInterior(tokyo:boolean,b:MaterialGeometryBatcher<ShopMatKe
   if(!retail)b.addBox('warmGlow',x0+.35,cy-.04,z0+d*.5-.06,x1-.35,cy-.01,z0+d*.5+.06);
   if(lights.length<3){const l=new THREE.PointLight(retail?'#fff2d8':'#ffc476',.4,10,1.7);l.position.set((x0+x1)/2,cy-.4,(z0+z1)/2);lights.push({light:l,kind:'interior'});}
 }
-function neonBlade(lights:DynamicShopLight[],b:MaterialGeometryBatcher<ShopMatKey>,vp:VerticalPatch,s:BuildingSpec){
+function neonBlade(
+  lights: DynamicShopLight[],
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  vp: VerticalPatch,
+  s: BuildingSpec,
+  attachRight = false,
+  addLight = true
+){
   if(!s.neon||s.neon==='Off'||vp.u1-vp.u0<2)return;
   const f=new FacadeFrame('+z',vp.plane,vp.u0,vp.u1);
   const low=vp.v1>5?4.2:3.93;
   const height=Math.min(s.neonHeight??6,Math.max(2.6,vp.v1-low+.62));
-  const width=Math.min(1.54,height*.255),x=f.width+width/2-.24;
+  const width=Math.min(1.54,height*.255);
+  const x=attachRight?Math.max(width/2+.08,f.width-width/2-.10):f.width+width/2-.24;
+  const mountX=attachRight?Math.min(f.width-.06,x+width/2):f.width-.04;
   const inner=1.08,outer=inner+width;
-  const light=new THREE.PointLight(neonPair(s)?.[0]??(s.neon==='Tokyo'?'#ff208e':s.neon==='Western'?'#ff902f':s.neon==='Paris'?'#39ffca':'#ff4518'),0,5,1.6);
-  light.position.set(...f.pt(f.width-.26,low+height*.43,.76));
-  lights.push({kind:'neon',light});
+  if(addLight){
+    const light=new THREE.PointLight(neonPair(s)?.[0]??(s.neon==='Tokyo'?'#ff208e':s.neon==='Western'?'#ff902f':s.neon==='Paris'?'#39ffca':'#ff4518'),0,5,1.6);
+    light.position.set(...f.pt(Math.min(f.width-.26,x),low+height*.43,.76));
+    lights.push({kind:'neon',light});
+  }
   for(const y of [Math.min(low+.3,vp.v1-.6),Math.min(low+height-.4,vp.v1-.15)]){
-    f.addBox(b,'iron',f.width-.32,y-.13,0,f.width-.04,y+.13,.1);
-    f.addBox(b,'steel',f.width-.25,y-.058,.1,x+.065,y+.058,.23);
+    f.addBox(b,'iron',mountX-.28,y-.13,0,mountX,y+.13,.1);
+    f.addBox(b,'steel',Math.min(mountX-.21,x-.065),y-.058,.1,Math.max(mountX-.06,x+.065),y+.058,.23);
     f.addBox(b,'steel',x-.065,y-.058,.23,x+.065,y+.058,inner+.09);
   }
   f.addBox(b,'iron',x-.085,Math.min(low,vp.v1-.68),inner,x+.085,low+height,inner+.14);
@@ -2623,27 +2639,95 @@ function shutter(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,top:number,
   }
 }
 
-export function generateShopfrontScene(
+export interface BuildingBuildOptions {
+  attachLeft?: boolean;
+  attachRight?: boolean;
+  neighborLeftHeight?: number;
+  neighborRightHeight?: number;
+  neighborLeftDepth?: number;
+  neighborRightDepth?: number;
+  styleMats?: Record<ShopMatKey, THREE.Material>;
+  secondMats?: Record<ShopMatKey, THREE.Material>;
+  allowNeonLight?: boolean;
+  allowInteriorLights?: boolean;
+}
+
+export interface BuildingArchitectureResult {
+  group: THREE.Group;
+  bounds: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
+  dynamicLights: DynamicShopLight[];
+  entrances: EntranceSpot[];
+  arcadeColumns: [number, number][];
+  groundPatches: VerticalPatch[];
+  planned: boolean;
+  tokyoRestaurant: boolean;
+  stats: {
+    stories: number;
+    vitrines: number;
+    tables: number;
+  };
+}
+
+interface PopulatedBuildingData {
+  bounds: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
+  entrances: EntranceSpot[];
+  arcadeColumns: [number, number][];
+  groundPatches: VerticalPatch[];
+  planned: boolean;
+  tokyoRestaurant: boolean;
+  secondSpec?: BuildingSpec;
+  second: MaterialGeometryBatcher<ShopMatKey>;
+  tableCount: number;
+  vitrineCount: number;
+}
+
+function populateBuildingArchitecture(
   state: MassingState,
   style: StyleKey,
-  lighting: LightingKey,
-  showTerrace: boolean,
   showAwnings: boolean,
-  materials: ShopfrontMaterials,
-  spec?: BuildingSpec
-): ShopfrontBuildResult {
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  foliage: BotanicalFoliageBatcher,
+  dynamicLights: DynamicShopLight[],
+  spec?: BuildingSpec,
+  options?: BuildingBuildOptions
+): PopulatedBuildingData {
   const tokyoRestaurant=isTokyoRestaurant(style,spec);
   const hotel=spec?.type==='Hotel';
   const tokyoHousing=style==='style-c' && !!spec && ['Apartment','Mixed-use','Townhouse','Corner building','Single-story shop'].includes(spec.type);
   const planned=hotel||!!spec&&['Lobby and storefront','Multiple storefronts','Parking','Vacant'].includes(spec.groundFloor??'');
   const second=new MaterialGeometryBatcher<ShopMatKey>();
   const secondSpec=spec?.secondBusiness?{...spec,business:spec.secondBusiness}:undefined;
-  const batcher = new MaterialGeometryBatcher<ShopMatKey>();
-  const foliage = new BotanicalFoliageBatcher();
-  const dynamicLights: DynamicShopLight[] = [];
 
   const bounds = computeStateBounds(state);
   const patches = computeMergedExteriorPatches(state);
+
+  const attachLeft = Boolean(options?.attachLeft);
+  const attachRight = Boolean(options?.attachRight);
+  const contextBoxes: MassingBox[] = [...state.boxes];
+  if (attachLeft) {
+    const nh = options?.neighborLeftHeight ?? bounds.maxY;
+    const nd = options?.neighborLeftDepth ?? (bounds.maxZ - bounds.minZ);
+    contextBoxes.push({
+      id: '__nbr_left',
+      min: [bounds.minX - 1.2, 0, bounds.maxZ - nd],
+      max: [bounds.minX, nh, bounds.maxZ],
+      createdStep: 0,
+    });
+  }
+  if (attachRight) {
+    const nh = options?.neighborRightHeight ?? bounds.maxY;
+    const nd = options?.neighborRightDepth ?? (bounds.maxZ - bounds.minZ);
+    contextBoxes.push({
+      id: '__nbr_right',
+      min: [bounds.maxX, 0, bounds.maxZ - nd],
+      max: [bounds.maxX + 1.2, nh, bounds.maxZ],
+      createdStep: 0,
+    });
+  }
+
+  const isPartyWall = (vp: VerticalPatch): boolean =>
+    (attachLeft && vp.dir === '-x' && Math.abs(vp.plane - bounds.minX) < 0.08) ||
+    (attachRight && vp.dir === '+x' && Math.abs(vp.plane - bounds.maxX) < 0.08);
 
   const roofPatches: MergedExteriorPatch[] = [];
   const verticalPatches: VerticalPatch[] = [];
@@ -2682,7 +2766,9 @@ export function generateShopfrontScene(
       const a:[number,number,number]=[x0,y,z0], c:[number,number,number]=[x1,y,z0], d:[number,number,number]=[x1,y,z1], e:[number,number,number]=[x0,y,z1], r0:[number,number,number]=[x0,peak,mid],r1:[number,number,number]=[x1,peak,mid];
       batcher.addQuad('roof',a,r0,r1,c,2,2);batcher.addQuad('roof',r0,e,d,r1,2,2);
       batcher.addQuad('upperWall',a,e,r0,r0);batcher.addQuad('upperWall',d,c,r1,r1);
-      batcher.addBox('cornice',x0-.10,y-.06,z0-.10,x1+.10,y+.06,z1+.10,1.5);
+      const eaveL = attachLeft ? 0 : 0.10;
+      const eaveR = attachRight ? 0 : 0.10;
+      batcher.addBox('cornice',x0-eaveL,y-.06,z0-.10,x1+eaveR,y+.06,z1+.10,1.5);
     }else if(spec && spec.roof==='Flat'){
       const {u0:x0,u1:x1,v0:z0,v1:z1}=rp.rect,y=rp.plane;
       batcher.addBox('roof',x0,y-.05,z0,x1,y+.08,z1,2);
@@ -2702,11 +2788,11 @@ export function generateShopfrontScene(
         batcher.addCylinder('iron',cx,y+.65,y+1.35,cz,.13,.13,14);
         batcher.addCylinder('steel',cx,y+1.35,y+1.43,cz,.22,.16,14);
       }
-    }else buildRoofPatch(batcher, rp, state.boxes, style, idx === 0 && (!spec || spec.business==='Coffee shop'), isTopmost);
+    }else buildRoofPatch(batcher, rp, contextBoxes, style, idx === 0 && (!spec || spec.business==='Coffee shop'), isTopmost);
   });
 
   // Pick prominent ground facades for fascia signage & projecting corner blade signs
-  const groundPatches = verticalPatches.filter((vp) => vp.v0 < 0.15 && vp.v1 >= 2.2);
+  const groundPatches = verticalPatches.filter((vp) => vp.v0 < 0.15 && vp.v1 >= 2.2 && !isPartyWall(vp));
   let bestFrontPatch: VerticalPatch | null = null;
   let bestSidePatch: VerticalPatch | null = null;
   for (const gp of groundPatches) {
@@ -2719,14 +2805,31 @@ export function generateShopfrontScene(
     }
   }
 
-  if(bestFrontPatch&&spec)neonBlade(dynamicLights,batcher,bestFrontPatch,{...spec,neon:resolveNeon(style,spec.neon)});
+  if (bestFrontPatch && spec) {
+    neonBlade(
+      dynamicLights,
+      batcher,
+      bestFrontPatch,
+      { ...spec, neon: resolveNeon(style, spec.neon) },
+      attachRight,
+      options?.allowNeonLight ?? true
+    );
+  }
   const entrances: EntranceSpot[] = [];
   let tableCount=0;
   let vitrineCount = 0;
   let placedBladeSignCount = 0;
 
+  const interiorLightSink = options?.allowInteriorLights === false ? [] : dynamicLights;
+
   for (const vp of verticalPatches) {
     const frame = new FacadeFrame(vp.dir, vp.plane, vp.u0, vp.u1);
+
+    // Blind lot-line party wall when directly attached to a neighboring building on the street
+    if (isPartyWall(vp)) {
+      frame.addBox(batcher, 'upperWall', 0, vp.v0, -0.24, frame.width, vp.v1, 0, style === 'style-a' ? 2.6 : 1.85);
+      continue;
+    }
 
     // Split vertically into Ground Storefront (0 .. GROUND_STORY_H) and Upper Stories (GROUND_STORY_H .. v1)
     if (vp.v0 < 0.15 && vp.v1 >= 2.2) {
@@ -2752,10 +2855,10 @@ export function generateShopfrontScene(
               const target=tenant===secondSpec?second:batcher;
               const japanese=isTokyoRestaurant(style,tenant);
               vitrineCount+=japanese?buildTokyoRestaurantFront(foliage,target,sub,0,shopTop,tenant,true,entrances):
-                buildGroundStorefront(target,sub,0,shopTop,style,showAwnings,state.boxes,entrances,true,tenant);
+                buildGroundStorefront(target,sub,0,shopTop,style,showAwnings,contextBoxes,entrances,true,tenant);
               const unit:MassingBox={id:'tenant',createdStep:0,min:[at,0,frame.plane-spec.depth],max:[end,shopTop,frame.plane]};
-              if(tenant.business==='Coffee shop')tableCount+=buildGroundInterior(target,unit,[unit],style,dynamicLights);
-              else buildBusinessInterior(japanese,target,unit,tenant,dynamicLights);
+              if(tenant.business==='Coffee shop')tableCount+=buildGroundInterior(target,unit,[unit],style,interiorLightSink);
+              else buildBusinessInterior(japanese,target,unit,tenant,interiorLightSink);
             }
             at=end;
           }
@@ -2771,7 +2874,7 @@ export function generateShopfrontScene(
         shopTop,
         style,
         showAwnings,
-        state.boxes,
+        contextBoxes,
         entrances,
         allowSign,
         spec
@@ -2780,8 +2883,8 @@ export function generateShopfrontScene(
       // Projecting backlit blade sign STRICTLY on a TRUE CONVEX outer corner pier clear of overhead cantilevers & awnings!
       if (!planned && !tokyoRestaurant && spec?.business!=='None' && showAwnings && placedBladeSignCount < 2 && (vp === bestFrontPatch || vp === bestSidePatch) && frame.width >= 2.5) {
         const ySign = shopTop - 0.54; // Centered cleanly in frieze pier clear of cornice above & awning below!
-        const rEnd = classifyFacadeEnd(frame, 'right', shopTop * 0.5, state.boxes);
-        const lEnd = classifyFacadeEnd(frame, 'left', shopTop * 0.5, state.boxes);
+        const rEnd = classifyFacadeEnd(frame, 'right', shopTop * 0.5, contextBoxes);
+        const lEnd = classifyFacadeEnd(frame, 'left', shopTop * 0.5, contextBoxes);
         const rightClear = rEnd === 'convex' && !hasOverheadCantilever(frame, frame.width - 0.6, frame.width, shopTop, state.boxes);
         const leftClear = lEnd === 'convex' && !hasOverheadCantilever(frame, 0, 0.6, shopTop, state.boxes);
 
@@ -2801,21 +2904,121 @@ export function generateShopfrontScene(
         if(hotel&&spec)hotelRooms(batcher,frame,shopTop,vp.v1,spec);
         else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,shopTop,vp.v1,spec);
         else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,shopTop,vp.v1,spec,style);
-        else buildUpperFacade(batcher, foliage, frame, shopTop, vp.v1, style, state.boxes, spec);
+        else buildUpperFacade(batcher, foliage, frame, shopTop, vp.v1, style, contextBoxes, spec);
       }
     } else {
       if(hotel&&spec)hotelRooms(batcher,frame,vp.v0,vp.v1,spec);
       else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec);
       else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,vp.v0,vp.v1,spec,style);
-      else buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, state.boxes, spec);
+      else buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, contextBoxes, spec);
     }
   }
 
   // Real 3D illuminated ground café interior inside EVERY ground-level massing box
   if(!planned)for (const bx of state.boxes) {
-    if(!spec || spec.business==='Coffee shop') tableCount += buildGroundInterior(batcher, bx, state.boxes, style, dynamicLights);
-    else if(spec.business!=='None') buildBusinessInterior(tokyoRestaurant,batcher,bx,spec,dynamicLights);
+    if(!spec || spec.business==='Coffee shop') tableCount += buildGroundInterior(batcher, bx, state.boxes, style, interiorLightSink);
+    else if(spec.business!=='None') buildBusinessInterior(tokyoRestaurant,batcher,bx,spec,interiorLightSink);
   }
+
+  return {
+    bounds,
+    entrances,
+    arcadeColumns,
+    groundPatches,
+    planned,
+    tokyoRestaurant,
+    secondSpec,
+    second,
+    tableCount,
+    vitrineCount,
+  };
+}
+
+export function buildBuildingArchitecture(
+  state: MassingState,
+  style: StyleKey,
+  showAwnings: boolean,
+  materials: ShopfrontMaterials,
+  spec?: BuildingSpec,
+  options?: BuildingBuildOptions
+): BuildingArchitectureResult {
+  const batcher = new MaterialGeometryBatcher<ShopMatKey>();
+  const foliage = new BotanicalFoliageBatcher();
+  const dynamicLights: DynamicShopLight[] = [];
+
+  const data = populateBuildingArchitecture(
+    state,
+    style,
+    showAwnings,
+    batcher,
+    foliage,
+    dynamicLights,
+    spec,
+    options
+  );
+
+  const styleMats = options?.styleMats ?? materials.getStyleSet(style);
+  const group = batcher.buildMeshes(styleMats, {
+    transparentKeys: ['vitrineGlass', 'upperGlass'],
+    nonShadowKeys: ['street', 'crosswalk', 'warmGlow', 'lampGlobe', 'upperRoomWarm', 'upperRoomDim', 'curtain'],
+  });
+
+  if (data.secondSpec) {
+    const secondMats = options?.secondMats ?? materials.tenantSet(style, data.secondSpec);
+    group.add(
+      data.second.buildMeshes(secondMats, {
+        transparentKeys: ['vitrineGlass', 'upperGlass'],
+        nonShadowKeys: ['warmGlow', 'lampGlobe'],
+      })
+    );
+  }
+
+  const foliageGroup = foliage.buildGroup(materials.barkMat, materials.foliageMat);
+  group.add(foliageGroup);
+
+  const stories = Math.max(1, 1 + Math.round(Math.max(0, data.bounds.maxY - GROUND_STORY_H) / UPPER_STORY_H));
+  return {
+    group,
+    bounds: data.bounds,
+    dynamicLights,
+    entrances: data.entrances,
+    arcadeColumns: data.arcadeColumns,
+    groundPatches: data.groundPatches,
+    planned: data.planned,
+    tokyoRestaurant: data.tokyoRestaurant,
+    stats: {
+      stories,
+      vitrines: data.vitrineCount,
+      tables: data.tableCount,
+    },
+  };
+}
+
+export function generateShopfrontScene(
+  state: MassingState,
+  style: StyleKey,
+  lighting: LightingKey,
+  showTerrace: boolean,
+  showAwnings: boolean,
+  materials: ShopfrontMaterials,
+  spec?: BuildingSpec
+): ShopfrontBuildResult {
+  const batcher = new MaterialGeometryBatcher<ShopMatKey>();
+  const foliage = new BotanicalFoliageBatcher();
+  const dynamicLights: DynamicShopLight[] = [];
+
+  const data = populateBuildingArchitecture(
+    state,
+    style,
+    showAwnings,
+    batcher,
+    foliage,
+    dynamicLights,
+    spec
+  );
+  const { bounds, entrances, arcadeColumns, groundPatches, planned, tokyoRestaurant, secondSpec, second } = data;
+  let tableCount = data.tableCount;
+  const vitrineCount = data.vitrineCount;
 
   // === URBAN FRAMING: CRISP LIMESTONE SIDEWALK + PALE ARCHITECTURAL MODEL STREET + CROSSWALKS ===
   const padFront = 4.2;

@@ -35,6 +35,15 @@ import { ContactCard } from './components/ContactCard';
 import { PROJECT_CONFIG, createProjectDriver } from './project/index';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { massingForSpec, type BuildingSpec, hasSeating } from './project/procedural';
+import {
+  computeStreetSummaryMetrics,
+  createStreetSpec,
+  getStreetBuildingWorldBounds,
+  massingForStreet,
+  type StreetBuildingSlot,
+  type StreetParams,
+  type StreetSpec,
+} from './project/street';
 
 interface HistoryState {
   past: MassingState[];
@@ -77,6 +86,8 @@ declare global {
       resetCamera: () => void;
       getPresets: () => string[];
       getBounds: () => { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
+      generateStreet: (params: Partial<StreetParams>, styleOverride?: StyleKey) => StreetSpec;
+      getStreet: () => StreetSpec | undefined;
     };
   }
 }
@@ -101,6 +112,8 @@ export const App: React.FC = () => {
 
   const [style, setStyle] = useState<StyleKey>('style-a');
   const [spec, setSpec] = useState<BuildingSpec | undefined>();
+  const [streetSpec, setStreetSpec] = useState<StreetSpec | undefined>();
+  const [selectedStreetBuildingId, setSelectedStreetBuildingId] = useState<string | null>(null);
   const [lighting, setLighting] = useState<LightingKey>(config.defaultLighting);
   const [toggleA, setToggleA] = useState<boolean>(config.toggleA.defaultValue);
   const [toggleB, setToggleB] = useState<boolean>(config.toggleB.defaultValue);
@@ -131,6 +144,10 @@ export const App: React.FC = () => {
   stateRef.current = history.present;
   const selectedFaceIdRef = useRef<string | null>(selectedFaceId);
   selectedFaceIdRef.current = selectedFaceId;
+  const styleRef = useRef<StyleKey>(style);
+  styleRef.current = style;
+  const streetSpecRef = useRef<StreetSpec | undefined>(streetSpec);
+  streetSpecRef.current = streetSpec;
 
   const commitState = useCallback((next: MassingState, nextFocusFaceId: string | null) => {
     setHistory((h) => ({
@@ -146,6 +163,8 @@ export const App: React.FC = () => {
     (face: MassingFace, distance: number, insetMargin: number) => {
       const res = applyExtrude(stateRef.current, face, distance, insetMargin, config.scale);
       if (res.state !== stateRef.current) {
+        setStreetSpec(undefined);
+        setSelectedStreetBuildingId(null);
         commitState(res.state, res.newFaceId);
       }
     },
@@ -156,6 +175,8 @@ export const App: React.FC = () => {
     (face: MassingFace, axis: SplitAxis, ratio: number) => {
       const res = applySplitFace(stateRef.current, face, axis, ratio, config.scale);
       if (res.state !== stateRef.current) {
+        setStreetSpec(undefined);
+        setSelectedStreetBuildingId(null);
         commitState(res.state, res.newFaceId);
       }
     },
@@ -166,6 +187,8 @@ export const App: React.FC = () => {
     (face: MassingFace, margin: number) => {
       const res = applyInsetFace(stateRef.current, face, margin, config.scale);
       if (res.state !== stateRef.current) {
+        setStreetSpec(undefined);
+        setSelectedStreetBuildingId(null);
         commitState(res.state, res.newFaceId);
         setToolMode('extrude');
       }
@@ -223,8 +246,8 @@ export const App: React.FC = () => {
 
   const activeState = previewState ?? history.present;
   useEffect(() => {
-    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec);
-  }, [activeState, style, toggleA, toggleB, spec]);
+    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec, streetSpec);
+  }, [activeState, style, toggleA, toggleB, spec, streetSpec]);
 
   useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
   useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
@@ -237,10 +260,19 @@ export const App: React.FC = () => {
   );
 
   const metrics = useMemo(() => {
+    if (streetSpec) {
+      const sm = computeStreetSummaryMetrics(streetSpec);
+      return [
+        { label: 'Buildings', value: String(sm.buildings) },
+        { label: 'Length', value: `${sm.lengthMeters}m` },
+        { label: 'Max Floors', value: String(sm.maxFloors) },
+        { label: 'Shops', value: String(sm.businesses) },
+      ];
+    }
     const activeFaces = previewState ? computeExposedFaces(previewState) : exposedFaces;
     const m=config.computeMetrics(activeState, activeFaces.filter((f) => !f.locked).length);
     return spec ? [m[0], {label:'Volumes',value:String(activeState.boxes.length)}, {label:'Seed',value:String(spec.seed)},m[3]] : m;
-  }, [activeState, exposedFaces, previewState, config, spec]);
+  }, [activeState, exposedFaces, previewState, config, spec, streetSpec]);
 
   const frameStateCamera = useCallback(
     (state: MassingState) => {
@@ -265,6 +297,62 @@ export const App: React.FC = () => {
     [config.scale]
   );
 
+  const frameStreetCamera = useCallback((street: StreetSpec, state: MassingState) => {
+    const b = computeStateBounds(state);
+    const cx = (b.minX + b.maxX) * 0.5;
+    const spanX = Math.max(12, b.maxX - b.minX);
+    const spanY = Math.max(6, b.maxY - b.minY + 2.0);
+    const spanZ = Math.max(10, b.maxZ - b.minZ);
+    if (street.layout === 'Both sides') {
+      // Elevated diagonal avenue view looking right down the street corridor
+      const target = new THREE.Vector3(cx, Math.min(7.5, spanY * 0.36), 0);
+      const dist = Math.max(32, spanX * 0.92 + spanZ * 0.45);
+      const pos = new THREE.Vector3(
+        cx + dist * 0.72,
+        Math.max(14, spanY * 1.05 + dist * 0.24),
+        dist * 0.52
+      );
+      syncRef.current?.resetBoth(target, pos);
+    } else {
+      // Architectural 3/4 street frontage view framing the full row and sidewalk
+      const cz = (b.minZ + b.maxZ) * 0.5 + 2.2;
+      const target = new THREE.Vector3(cx, Math.min(7.0, spanY * 0.38), cz);
+      const radius = Math.hypot(spanX * 0.55, spanY * 0.55, spanZ * 0.4);
+      const dist = Math.max(28, radius * 2.55);
+      const pos = new THREE.Vector3(
+        cx + dist * 0.46,
+        Math.max(11, spanY * 0.72 + dist * 0.23),
+        cz + dist * 0.84
+      );
+      syncRef.current?.resetBoth(target, pos);
+    }
+  }, []);
+
+  const frameStreetWalkCamera = useCallback((street: StreetSpec) => {
+    const state = createMassingFromBoxes(massingForStreet(street));
+    const b = computeStateBounds(state);
+    const roadZ = street.layout === 'Both sides' ? 0 : 4.2 + street.roadWidth * 0.48;
+    const startX = b.minX - 6.5;
+    const targetX = (b.minX + b.maxX) * 0.5 + (b.maxX - b.minX) * 0.12;
+    const pos = new THREE.Vector3(startX, 2.7, roadZ + (street.layout === 'Both sides' ? 1.1 : 0.4));
+    const target = new THREE.Vector3(targetX, 4.4, street.layout === 'Both sides' ? -0.4 : 0.6);
+    syncRef.current?.resetBoth(target, pos);
+  }, []);
+
+  const frameStreetBuildingCamera = useCallback((slot: StreetBuildingSlot) => {
+    const wb = getStreetBuildingWorldBounds(slot);
+    const cx = (wb.minX + wb.maxX) * 0.5;
+    const cz = (wb.minZ + wb.maxZ) * 0.5;
+    const spanX = wb.maxX - wb.minX;
+    const spanY = wb.maxY + 2.0;
+    const dist = Math.max(16, Math.hypot(spanX * 0.72, spanY * 0.72) * 2.65);
+    const dirZ = slot.side === 'north' ? 1 : -1;
+    const dirX = slot.side === 'north' ? 0.42 : -0.42;
+    const target = new THREE.Vector3(cx, Math.max(2.6, spanY * 0.42), cz);
+    const pos = new THREE.Vector3(cx + dist * dirX, Math.max(6.2, spanY * 0.55 + dist * 0.18), cz + dist * 0.86 * dirZ);
+    syncRef.current?.resetBoth(target, pos);
+  }, []);
+
   const handleSelectPreset = useCallback(
     (presetId: string) => {
       const found = config.presets.find((p) => p.id === presetId) ?? config.presets[0];
@@ -276,6 +364,8 @@ export const App: React.FC = () => {
       }));
       setActivePreset(found.id);
       setSpec(undefined);
+      setStreetSpec(undefined);
+      setSelectedStreetBuildingId(null);
       setToggleA(true);
       setToggleB(true);
       if (found.defaultStyle) setStyle(found.defaultStyle);
@@ -289,6 +379,8 @@ export const App: React.FC = () => {
   const handleGenerate = (nextSpec: BuildingSpec) => {
     const next = createMassingFromBoxes(massingForSpec(nextSpec));
     setSpec(nextSpec);
+    setStreetSpec(undefined);
+    setSelectedStreetBuildingId(null);
     setPreviewState(null);
     setToggleA(hasSeating(nextSpec.business) && nextSpec.business !== 'Sushi bar' && nextSpec.business !== 'Ramen shop');
     setToggleB(!['None','Convenience store','Ramen shop','Sushi bar','Izakaya'].includes(nextSpec.business));
@@ -296,14 +388,45 @@ export const App: React.FC = () => {
     setToolMode('extrude');
     frameStateCamera(next);
   };
+
+  const handleGenerateStreet = useCallback(
+    (nextStreet: StreetSpec, frameCamera = true) => {
+      const next = createMassingFromBoxes(massingForStreet(nextStreet));
+      setStreetSpec(nextStreet);
+      setSpec(undefined);
+      setPreviewState(null);
+      setToggleA(true);
+      setToggleB(true);
+      setSelectedStreetBuildingId((prev) =>
+        prev && nextStreet.buildings.some((b) => b.id === prev) ? prev : null
+      );
+      commitState(next, findPrimaryFaceId(next));
+      setToolMode('extrude');
+      if (frameCamera) frameStreetCamera(nextStreet, next);
+    },
+    [commitState, frameStreetCamera]
+  );
+
   const exportSpec = () => {
-    const blob = new Blob([JSON.stringify({version:1,style,spec:spec??null,massing:history.present,lighting,terrace:toggleA,awnings:toggleB},null,2)],{type:'application/json'});
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='facade-building.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const payload = streetSpec
+      ? { version: 2, mode: 'street', style, street: streetSpec, lighting, terrace: toggleA, awnings: toggleB }
+      : { version: 1, style, spec: spec ?? null, massing: history.present, lighting, terrace: toggleA, awnings: toggleB };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = streetSpec ? 'facade-street.json' : 'facade-building.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleResetCamera = useCallback(() => {
-    frameStateCamera(stateRef.current);
-  }, [frameStateCamera]);
+    if (streetSpecRef.current) {
+      frameStreetCamera(streetSpecRef.current, stateRef.current);
+    } else {
+      frameStateCamera(stateRef.current);
+    }
+  }, [frameStateCamera, frameStreetCamera]);
 
   const handleUndo = useCallback(() => {
     setHistory((h) => {
@@ -407,6 +530,26 @@ export const App: React.FC = () => {
       resetCamera: () => handleResetCamera(),
       getPresets: () => config.presets.map((p) => p.id),
       getBounds: () => computeStateBounds(stateRef.current),
+      generateStreet: (params, styleOverride) => {
+        const nextStyle = styleOverride ?? styleRef.current;
+        if (styleOverride) setStyle(styleOverride);
+        const built = createStreetSpec(
+          {
+            seed: params.seed ?? 10472,
+            count: params.count ?? 5,
+            layout: params.layout ?? 'Row',
+            density: params.density ?? 'Attached',
+            district: params.district ?? 'Mixed retail',
+            roadWidth: params.roadWidth ?? 9,
+            neon: params.neon ?? 'Subtle',
+            weathering: params.weathering ?? 25,
+          },
+          nextStyle
+        );
+        handleGenerateStreet(built, true);
+        return built;
+      },
+      getStreet: () => streetSpecRef.current,
     };
     return () => { delete window.__vcStudio; };
   }, [
@@ -417,6 +560,7 @@ export const App: React.FC = () => {
     handleCommitSplit,
     handleCommitInset,
     handleResetCamera,
+    handleGenerateStreet,
   ]);
 
   useEffect(() => {
@@ -462,7 +606,21 @@ export const App: React.FC = () => {
         onResetCamera={handleResetCamera}
       />
 
-      <GeneratorPanel style={style} onStyle={setStyle} onGenerate={handleGenerate} onExport={exportSpec} active={Boolean(spec)} />
+      <GeneratorPanel
+        style={style}
+        onStyle={setStyle}
+        onLighting={setLighting}
+        onGenerate={handleGenerate}
+        onGenerateStreet={handleGenerateStreet}
+        onExport={exportSpec}
+        active={Boolean(spec)}
+        street={streetSpec}
+        selectedBuildingId={selectedStreetBuildingId}
+        onSelectBuilding={setSelectedStreetBuildingId}
+        onFocusBuilding={frameStreetBuildingCamera}
+        onFrameStreet={() => streetSpec && frameStreetCamera(streetSpec, stateRef.current)}
+        onWalkStreet={() => streetSpec && frameStreetWalkCamera(streetSpec)}
+      />
 
       <SplitPane
         left={

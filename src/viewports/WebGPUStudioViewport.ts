@@ -33,6 +33,7 @@ import {
   StyleKey,
 } from '../core/types';
 import type { BuildingSpec } from '../project/procedural';
+import type { StreetSpec } from '../project/street';
 import { TextureLoadProgress } from '../building/pbrHelpers';
 
 export type GPUBackendKind = 'WebGPU' | 'WebGL2';
@@ -55,7 +56,8 @@ export interface ProjectSceneDriver {
     lighting: LightingKey,
     toggleA: boolean,
     toggleB: boolean,
-    spec?: BuildingSpec
+    spec?: BuildingSpec,
+    street?: StreetSpec
   ) => GeneratedSceneResult;
   onLightingChange: (style: StyleKey, lighting: LightingKey) => void;
   setEnvironmentMap: (envMap: THREE.Texture | null) => void;
@@ -452,7 +454,8 @@ export class WebGPUStudioViewport {
     style: StyleKey,
     toggleA: boolean,
     toggleB: boolean,
-    spec?: BuildingSpec
+    spec?: BuildingSpec,
+    street?: StreetSpec
   ): void {
     this.lastState = state;
     this.currentStyle = style;
@@ -468,10 +471,24 @@ export class WebGPUStudioViewport {
     }
 
     this.driver.onLightingChange(style, this.currentLighting);
-    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB, spec);
+    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB, spec, street);
     this.contentRoot.add(res.group);
     this.currentBounds.copy(res.bounds);
     this.currentTick = res.onTick;
+
+    // Expand orbit limits & far clip plane cleanly for wide multi-building streets
+    if (!this.currentBounds.isEmpty()) {
+      const sz = new THREE.Vector3();
+      this.currentBounds.getSize(sz);
+      const radius = Math.max(8, 0.5 * Math.hypot(sz.x, sz.y, sz.z));
+      const maxDist = Math.max(this.config.scale.maxCamDist, radius * 5.2);
+      this.controls.maxDistance = maxDist;
+      const nextFar = Math.max(250, maxDist * 4);
+      if (Math.abs(this.camera.far - nextFar) > 10) {
+        this.camera.far = nextFar;
+        this.camera.updateProjectionMatrix();
+      }
+    }
 
     // Guarantee explicit envMap on cached materials for Three r172 WebGPU
     const cachedHdri = this.hdriCache.get(this.config.lightingLooks[this.currentLighting].hdriUrl);

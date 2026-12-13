@@ -50,6 +50,7 @@ export class MassingViewport {
   private overlayGroup = new THREE.Group();
   private gizmoGroup = new THREE.Group();
   private previewGroup = new THREE.Group();
+  private keyLight: THREE.DirectionalLight | null = null;
 
   private state: MassingState | null = null;
   private faces: MassingFace[] = [];
@@ -208,6 +209,7 @@ export class MassingViewport {
     key.shadow.camera.top = d;
     key.shadow.camera.bottom = -d;
     key.shadow.bias = -0.0004;
+    this.keyLight = key;
     this.scene.add(key);
 
     const rim = new THREE.DirectionalLight('#ffffff', 0.55);
@@ -231,20 +233,21 @@ export class MassingViewport {
       float(1.0).sub(totalShadow).mul(0.13)
     );
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(gs * 2.6, gs * 2.6), groundMat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(gs * 6, gs * 6), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.02;
     ground.receiveShadow = true;
     this.scene.add(ground);
 
     // Subtle neutral drafting grid on pure white studio floor
-    const minorGrid = new THREE.GridHelper(gs, this.scaleCfg.gridMinorDivs, '#efefef', '#f5f5f5');
+    const gridSpan = gs * 3;
+    const minorGrid = new THREE.GridHelper(gridSpan, this.scaleCfg.gridMinorDivs * 3, '#efefef', '#f5f5f5');
     minorGrid.position.y = -0.005;
     (minorGrid.material as THREE.Material).transparent = true;
     (minorGrid.material as THREE.Material).opacity = 0.65;
     this.scene.add(minorGrid);
 
-    const majorGrid = new THREE.GridHelper(gs, this.scaleCfg.gridMajorDivs, '#dcdcdc', '#e6e6e6');
+    const majorGrid = new THREE.GridHelper(gridSpan, this.scaleCfg.gridMajorDivs * 3, '#dcdcdc', '#e6e6e6');
     majorGrid.position.y = 0.0;
     (majorGrid.material as THREE.Material).transparent = true;
     (majorGrid.material as THREE.Material).opacity = 0.85;
@@ -267,8 +270,39 @@ export class MassingViewport {
       selectedFaceId && this.faces.some((f) => f.id === selectedFaceId && !f.locked)
         ? selectedFaceId
         : null;
+    this.updateCameraAndShadowBounds(state);
     this.rebuildMassingMeshes();
     this.rebuildOverlaysAndGizmo();
+  }
+
+  private updateCameraAndShadowBounds(state: MassingState): void {
+    if (state.boxes.length === 0) return;
+    let minX = Infinity, maxX = -Infinity, maxY = 0, minZ = Infinity, maxZ = -Infinity;
+    for (const b of state.boxes) {
+      minX = Math.min(minX, b.min[0]); maxX = Math.max(maxX, b.max[0]);
+      maxY = Math.max(maxY, b.max[1]);
+      minZ = Math.min(minZ, b.min[2]); maxZ = Math.max(maxZ, b.max[2]);
+    }
+    const radius = Math.max(8, 0.5 * Math.hypot(maxX - minX, maxY, maxZ - minZ));
+    const maxDist = Math.max(this.scaleCfg.maxCamDist, radius * 5.2);
+    this.controls.maxDistance = maxDist;
+    const nextFar = Math.max(250, maxDist * 4);
+    if (Math.abs(this.camera.far - nextFar) > 10) {
+      this.camera.far = nextFar;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.keyLight) {
+      const reach = Math.max(this.scaleCfg.gridSize * 0.35, radius * 1.65);
+      const dist = Math.max(this.scaleCfg.gridSize * 0.5, reach * 1.8);
+      this.keyLight.position.set(dist * 0.55, dist * 0.88, dist * 0.48);
+      this.keyLight.shadow.camera.left = -reach;
+      this.keyLight.shadow.camera.right = reach;
+      this.keyLight.shadow.camera.top = reach;
+      this.keyLight.shadow.camera.bottom = -reach;
+      this.keyLight.shadow.camera.near = Math.max(0.2, dist - reach * 2.2);
+      this.keyLight.shadow.camera.far = dist + reach * 2.6;
+      this.keyLight.shadow.camera.updateProjectionMatrix();
+    }
   }
 
   public showProgrammaticDragPreview(face: MassingFace | null, delta: number, isSetback = false): void {

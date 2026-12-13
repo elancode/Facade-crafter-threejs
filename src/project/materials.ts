@@ -1539,6 +1539,18 @@ export class ShopfrontMaterials {
   }
 
   private secondSets:Partial<Record<StyleKey,Record<ShopMatKey,THREE.Material>>>={};
+  private buildingSets = new Map<string, Record<ShopMatKey, THREE.Material>>();
+  private currentEnvMap: THREE.Texture | null = null;
+
+  private ensureBaseColor(m: THREE.MeshStandardMaterial): THREE.Color {
+    let base = this.baseColors.get(m);
+    if (!base) {
+      base = m.color.clone();
+      this.baseColors.set(m, base);
+    }
+    return base;
+  }
+
   public tenantSet(style:StyleKey,spec:BuildingSpec){
     const base=this.sets[style];
     const set=this.secondSets[style]??={...base};
@@ -1559,6 +1571,209 @@ export class ShopfrontMaterials {
     return set;
   }
 
+  private palettePool = new Map<string, THREE.Material>();
+
+  private getPooledTint(
+    base: THREE.MeshStandardMaterial,
+    key: string,
+    hex: string,
+    scalar: number,
+    trackEnv: boolean
+  ): THREE.MeshStandardMaterial {
+    let mat = this.palettePool.get(key) as THREE.MeshStandardMaterial | undefined;
+    if (!mat) {
+      mat = base.clone();
+      mat.color.set(hex).multiplyScalar(scalar);
+      if (trackEnv) {
+        this.trackEnv(mat);
+        if (this.currentEnvMap) mat.envMap = this.currentEnvMap;
+      } else {
+        this.track(mat);
+      }
+      this.palettePool.set(key, mat);
+    }
+    return mat;
+  }
+
+  private getPooledAwning(
+    base: THREE.MeshStandardMaterial,
+    key: string,
+    palette: [string, string, string]
+  ): THREE.MeshStandardMaterial {
+    let mat = this.palettePool.get(key) as THREE.MeshStandardMaterial | undefined;
+    if (!mat) {
+      mat = this.track(base.clone());
+      const img = base.map!.image as HTMLCanvasElement;
+      const tex = createCanvasTexture(img.width, img.height, (ctx, w, h) =>
+        drawStripedAwningCanvas(ctx, w, h, palette[0], palette[1], palette[2])
+      );
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      this.canvasTextures.push(tex);
+      mat.map = tex;
+      this.palettePool.set(key, mat);
+    }
+    return mat;
+  }
+
+  private ensureSlotCanvasMat(
+    set: Record<ShopMatKey, THREE.Material>,
+    base: Record<ShopMatKey, THREE.Material>,
+    key: 'fasciaSign' | 'bladeSign' | 'noren' | 'jpMenu' | 'hotelSign'
+  ): THREE.MeshStandardMaterial {
+    if (set[key] !== base[key]) return set[key] as THREE.MeshStandardMaterial;
+    const src = base[key] as THREE.MeshStandardMaterial;
+    const cloned = src.clone();
+    const img = src.map!.image as HTMLCanvasElement;
+    const tex = createCanvasTexture(img.width, img.height, () => {});
+    this.canvasTextures.push(tex);
+    cloned.map = tex;
+    if (src.emissiveMap) cloned.emissiveMap = tex;
+    if (key === 'fasciaSign') {
+      this.trackEnv(cloned);
+      this.fasciaMats.push(cloned);
+      if (this.currentEnvMap) cloned.envMap = this.currentEnvMap;
+    } else if (key === 'bladeSign') {
+      this.trackEnv(cloned);
+      this.bladeMats.push(cloned);
+      if (this.currentEnvMap) cloned.envMap = this.currentEnvMap;
+    } else {
+      this.track(cloned);
+    }
+    set[key] = cloned;
+    return cloned;
+  }
+
+  public getBuildingSet(style: StyleKey, spec: BuildingSpec, slotKey: string): Record<ShopMatKey, THREE.Material> {
+    const cacheKey = `${style}:${slotKey}`;
+    const base = this.sets[style];
+    let set = this.buildingSets.get(cacheKey);
+    if (!set) {
+      set = { ...base };
+      this.buildingSets.set(cacheKey, set);
+    }
+
+    // Pool curated regional swatches so neighboring buildings look varied while still batching draw calls
+    const rng = seeded(spec.seed ^ 0x51a9c3);
+    const weatherBucket = spec.weathering >= 45 ? 1 : 0;
+    const weatherMul = weatherBucket ? 0.91 : 0.98;
+
+    const wallSwatches =
+      style === 'style-a'
+        ? ['#f7f3eb', '#ede3d0', '#e5dcd0', '#f1e5cf']
+        : style === 'style-b'
+          ? ['#b46f5a', '#965645', '#bd8262', '#7a645a']
+          : ['#d8dbe0', '#e4ddd1', '#bcc3cc', '#a9b1bc'];
+    const shopSwatches =
+      style === 'style-a'
+        ? ['#1e3f33', '#522229', '#1e2e47', '#323c3e']
+        : style === 'style-b'
+          ? ['#2a2f38', '#22382f', '#522624', '#263448']
+          : ['#5c4330', '#3a3430', '#24354e', '#2e403b'];
+    const awningPalettes: [string, string, string][] =
+      style === 'style-a'
+        ? [
+            ['#224c3d', '#f5eee0', '#d5b97d'],
+            ['#6c242c', '#f5eee0', '#d8bc82'],
+            ['#1f3352', '#f3eee4', '#cbb382'],
+            ['#344736', '#f4ede0', '#d2b87e'],
+          ]
+        : style === 'style-b'
+          ? [
+              ['#a8442a', '#f4ede2', '#35373e'],
+              ['#243b32', '#f1ece0', '#c7a76c'],
+              ['#273345', '#f2ede4', '#b88c5c'],
+              ['#6b2826', '#f4ede2', '#2a2d33'],
+            ]
+          : [
+              ['#203454', '#f3ede0', '#c7a96f'],
+              ['#5a3428', '#f3ece0', '#c6a574'],
+              ['#2b453a', '#f2ede2', '#bfa573'],
+              ['#6c2c2c', '#f4ede0', '#c8aa74'],
+            ];
+
+    const wi = Math.floor(rng() * wallSwatches.length);
+    const si = Math.floor(rng() * shopSwatches.length);
+    const ai = Math.floor(rng() * awningPalettes.length);
+
+    set.upperWall = this.getPooledTint(
+      base.upperWall as THREE.MeshStandardMaterial,
+      `${style}:wall:${wi}:${weatherBucket}`,
+      wallSwatches[wi],
+      weatherMul,
+      false
+    );
+    set.shopfront = this.getPooledTint(
+      base.shopfront as THREE.MeshStandardMaterial,
+      `${style}:shop:${si}:${weatherBucket}`,
+      shopSwatches[si],
+      weatherMul,
+      true
+    );
+    set.awning = this.getPooledAwning(
+      base.awning as THREE.MeshStandardMaterial,
+      `${style}:awning:${ai}`,
+      awningPalettes[ai]
+    );
+    set.trim = base.trim;
+    set.cornice = base.cornice;
+
+    // Lazily allocate & draw ONLY the sign canvases this building actually uses
+    if (spec.type === 'Hotel') {
+      const hotelMat = this.ensureSlotCanvasMat(set, base, 'hotelSign');
+      const hotelNames =
+        style === 'style-a'
+          ? ['H Ô T E L   ·   L U N E', 'H Ô T E L   ·   M A R A I S', 'H Ô T E L   ·   V E N D Ô M E', 'H Ô T E L   ·   B E L L E V U E']
+          : style === 'style-b'
+            ? ['H O T E L   ·   M E R C E R', 'H O T E L   ·   C R O S B Y', 'H O T E L   ·   L U D L O W', 'H O T E L   ·   B O W E R Y']
+            : ['H O T E L   ·   A O I', 'H O T E L   ·   S A K U R A', 'H O T E L   ·   G I N Z A', 'H O T E L   ·   A O Y A M A'];
+      const hTex = hotelMat.map as THREE.CanvasTexture;
+      const hc = hTex.image as HTMLCanvasElement;
+      const hctx = hc.getContext('2d')!;
+      hctx.fillStyle = '#202525';
+      hctx.fillRect(0, 0, hc.width, hc.height);
+      hctx.fillStyle = '#ffdfa1';
+      hctx.font = '68px Georgia,serif';
+      hctx.textAlign = 'center';
+      const title = hotelNames[Math.floor(seeded(spec.seed + 19)() * hotelNames.length)];
+      hctx.fillText(title, hc.width / 2, 88, hc.width * 0.91);
+      hTex.needsUpdate = true;
+    }
+
+    if (spec.neon && spec.neon !== 'Off') {
+      if (set.neonPanel === base.neonPanel) {
+        const neonSrc = base.neonPanel as THREE.MeshBasicMaterial;
+        const neonClone = this.track(neonSrc.clone());
+        const neonImg = neonSrc.map!.image as HTMLCanvasElement;
+        const neonTex = createCanvasTexture(neonImg.width, neonImg.height, () => {});
+        this.canvasTextures.push(neonTex);
+        neonClone.map = neonTex;
+        set.neonPanel = neonClone;
+      }
+      const nMap = (set.neonPanel as THREE.MeshBasicMaterial).map!;
+      drawNeon((nMap.image as HTMLCanvasElement).getContext('2d')!, spec, style);
+      nMap.needsUpdate = true;
+    }
+
+    if (spec.business !== 'None') {
+      const fasciaMat = this.ensureSlotCanvasMat(set, base, 'fasciaSign');
+      const bladeMat = this.ensureSlotCanvasMat(set, base, 'bladeSign');
+      fasciaMat.emissiveIntensity = (base.fasciaSign as THREE.MeshStandardMaterial).emissiveIntensity;
+      bladeMat.emissiveIntensity = (base.bladeSign as THREE.MeshStandardMaterial).emissiveIntensity;
+      if (style === 'style-c' && ['Ramen shop', 'Sushi bar', 'Izakaya'].includes(spec.business)) {
+        this.ensureSlotCanvasMat(set, base, 'noren');
+        this.ensureSlotCanvasMat(set, base, 'jpMenu');
+      }
+      this.drawIdentity(set, style, spec);
+    }
+
+    return set;
+  }
+
+  public getBuildingTenantSet(style: StyleKey, spec: BuildingSpec, slotKey: string): Record<ShopMatKey, THREE.Material> {
+    return this.getBuildingSet(style, spec, `${slotKey}:second`);
+  }
+
   private identityKey = '';
   private baseColors = new Map<THREE.MeshStandardMaterial, THREE.Color>();
   public applyIdentity(style:StyleKey,spec?:BuildingSpec):void {
@@ -1569,10 +1784,10 @@ export class ShopfrontMaterials {
     for(const [m,c] of this.baseColors)m.color.copy(c);
     for(const k of ['upperWall','shopfront','trim','cornice'] as ShopMatKey[]){
       const m=set[k] as THREE.MeshStandardMaterial;
-      if(!this.baseColors.has(m))this.baseColors.set(m,m.color.clone());
+      const baseCol=this.ensureBaseColor(m);
       if(spec){
         const r=seeded(spec.seed+k.length*37);
-        m.color.copy(this.baseColors.get(m)!).multiplyScalar((.88+r()*.16)*(1-spec.weathering*.0017));
+        m.color.copy(baseCol).multiplyScalar((.88+r()*.16)*(1-spec.weathering*.0017));
       }
     }
     if(spec?.neon && spec.neon!=='Off'){
@@ -1649,6 +1864,7 @@ export class ShopfrontMaterials {
   }
 
   public setEnvironmentMap(envMap: THREE.Texture | null): void {
+    this.currentEnvMap = envMap;
     for (const m of this.envTargets) {
       m.envMap = envMap;
       m.needsUpdate = true;

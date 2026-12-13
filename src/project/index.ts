@@ -9,6 +9,7 @@ import {
 import { TextureLoadProgress } from '../building/pbrHelpers';
 import { ProjectSceneDriver } from '../viewports/WebGPUStudioViewport';
 import type { BuildingSpec } from './procedural';
+import { generateStreetScene, type StreetSpec } from './street';
 import { ShopfrontMaterials } from './materials';
 import {
   computeShopfrontMetrics,
@@ -272,10 +273,21 @@ export function createProjectDriver(
       lighting: LightingKey,
       toggleA: boolean,
       toggleB: boolean,
-      spec?: BuildingSpec
+      spec?: BuildingSpec,
+      street?: StreetSpec
     ): GeneratedSceneResult => {
       currentLighting = lighting;
       materials.applyMood(lighting);
+      if (street) {
+        materials.applyIdentity(style, undefined);
+        const res = generateStreetScene(street, style, lighting, toggleA, toggleB, materials);
+        activeLights = res.dynamicLights;
+        syncLightIntensities(lighting);
+        return {
+          group: res.group,
+          bounds: res.bounds,
+        };
+      }
       materials.applyIdentity(style, spec);
       const res = generateShopfrontScene(state, style, lighting, toggleA, toggleB, materials, spec);
       activeLights = res.dynamicLights;

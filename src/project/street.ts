@@ -1,0 +1,1160 @@
+import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LightingKey, MassingBox, StyleKey, Vec3 } from '../core/types';
+import { createMassingFromBoxes } from '../core/massingEngine';
+import {
+  BotanicalFoliageBatcher,
+  FoliagePaletteKind,
+  MaterialGeometryBatcher,
+} from '../building/geometryBatcher';
+import { ShopfrontMaterials, ShopMatKey } from './materials';
+import {
+  BuildingSpec,
+  BuildingType,
+  BusinessType,
+  GroundFloor,
+  RoofType,
+  defaultTenant,
+  isSingleStory,
+  massingForSpec,
+  minFrontage,
+  normalizeSpec,
+  seeded,
+  usesTenant,
+} from './procedural';
+import {
+  DynamicShopLight,
+  GROUND_STORY_H,
+  ShopfrontBuildResult,
+  UPPER_STORY_H,
+  addBistroTableSet,
+  addChalkboardEasel,
+  addPottedLaurel,
+  addVintageStreetlamp,
+  buildBuildingArchitecture,
+  pointNearAnyGroundBox,
+} from './generator';
+
+export const STREET_LAYOUTS = ['Row', 'Both sides'] as const;
+export type StreetLayout = (typeof STREET_LAYOUTS)[number];
+
+export const STREET_DENSITIES = ['Attached', 'Alleys', 'Spaced'] as const;
+export type StreetDensity = (typeof STREET_DENSITIES)[number];
+
+export const STREET_DISTRICTS = [
+  'Mixed retail',
+  'Dining & nightlife',
+  'Boulevard & hotels',
+  'Residential',
+] as const;
+export type StreetDistrict = (typeof STREET_DISTRICTS)[number];
+
+export const STREET_NEON_MODES = ['Off', 'Subtle', 'Vibrant'] as const;
+export type StreetNeonMode = (typeof STREET_NEON_MODES)[number];
+
+export interface StreetParams {
+  seed: number;
+  count: number;
+  layout: StreetLayout;
+  density: StreetDensity;
+  district: StreetDistrict;
+  roadWidth: number;
+  neon: StreetNeonMode;
+  weathering: number;
+}
+
+export interface StreetBuildingSlot {
+  id: string;
+  side: 'north' | 'south';
+  index: number;
+  x: number;
+  frontZ: number;
+  rotY: number;
+  gapLeft: number;
+  gapRight: number;
+  spec: BuildingSpec;
+}
+
+export interface StreetSpec extends StreetParams {
+  buildings: StreetBuildingSlot[];
+}
+
+export const DEFAULT_STREET_PARAMS: StreetParams = {
+  seed: 10472,
+  count: 5,
+  layout: 'Row',
+  density: 'Attached',
+  district: 'Mixed retail',
+  roadWidth: 9,
+  neon: 'Subtle',
+  weathering: 25,
+};
+
+export const STREET_SIDEWALK_DEPTH = 4.2;
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
+}
+
+function snapHalf(v: number): number {
+  return Math.round(v * 2) / 2;
+}
+
+function pickWeighted<T>(rng: () => number, entries: [T, number][]): T {
+  let total = 0;
+  for (const [, w] of entries) total += w;
+  let roll = rng() * total;
+  for (const [val, w] of entries) {
+    roll -= w;
+    if (roll <= 0) return val;
+  }
+  return entries[entries.length - 1][0];
+}
+
+function pickBusiness(
+  rng: () => number,
+  district: StreetDistrict,
+  style: StyleKey,
+  avoid?: BusinessType
+): BusinessType {
+  const isTokyo = style === 'style-c';
+  const isParis = style === 'style-a';
+
+  let pool: [BusinessType, number][];
+  if (district === 'Dining & nightlife') {
+    pool = isTokyo
+      ? [
+          ['Ramen shop', 3.2],
+          ['Izakaya', 3.0],
+          ['Sushi bar', 2.4],
+          ['Coffee shop', 1.6],
+          ['Convenience store', 1.2],
+          ['Pub', 1.1],
+          ['Restaurant', 1.2],
+          ['Bakery', 0.8],
+        ]
+      : [
+          ['Coffee shop', 2.6],
+          ['Restaurant', 2.6],
+          ['Pub', 2.2],
+          ['Patisserie', isParis ? 2.2 : 1.0],
+          ['Bakery', 1.6],
+          ['Deli', 1.4],
+          ['Izakaya', 0.8],
+          ['Ramen shop', 0.9],
+          ['Sushi bar', 0.9],
+        ];
+  } else if (district === 'Boulevard & hotels') {
+    pool = isTokyo
+      ? [
+          ['Coffee shop', 2.4],
+          ['Sushi bar', 2.2],
+          ['Clothing store', 2.2],
+          ['Bookstore', 1.8],
+          ['Patisserie', 1.6],
+          ['Restaurant', 1.8],
+          ['Pharmacy', 1.3],
+          ['Bakery', 1.4],
+        ]
+      : [
+          ['Coffee shop', 2.8],
+          ['Patisserie', isParis ? 2.6 : 1.4],
+          ['Clothing store', 2.5],
+          ['Bookstore', 2.0],
+          ['Restaurant', 2.2],
+          ['Pharmacy', 1.4],
+          ['Bakery', 1.8],
+          ['Deli', 1.2],
+        ];
+  } else if (district === 'Residential') {
+    pool = [
+      ['Bakery', 2.2],
+      ['Coffee shop', 2.2],
+      ['Pharmacy', 1.6],
+      ['Bookstore', 1.6],
+      ['Deli', 1.4],
+      ['Convenience store', isTokyo ? 2.2 : 1.0],
+      ['Patisserie', isParis ? 1.6 : 0.8],
+    ];
+  } else {
+    // Mixed retail
+    pool = isTokyo
+      ? [
+          ['Coffee shop', 2.0],
+          ['Ramen shop', 2.2],
+          ['Sushi bar', 1.7],
+          ['Izakaya', 1.7],
+          ['Bookstore', 1.6],
+          ['Convenience store', 1.8],
+          ['Bakery', 1.5],
+          ['Clothing store', 1.6],
+          ['Pharmacy', 1.4],
+          ['Patisserie', 1.2],
+          ['Market', 0.9],
+          ['Deli', 1.1],
+        ]
+      : [
+          ['Coffee shop', 2.4],
+          ['Bakery', 2.1],
+          ['Patisserie', isParis ? 2.1 : 1.2],
+          ['Bookstore', 2.0],
+          ['Clothing store', 2.0],
+          ['Pharmacy', 1.6],
+          ['Restaurant', 1.7],
+          ['Deli', 1.6],
+          ['Pub', 1.3],
+          ['Market', 1.0],
+          ['Convenience store', 1.0],
+        ];
+  }
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const picked = pickWeighted(rng, pool);
+    if (picked !== avoid) return picked;
+  }
+  return pickWeighted(rng, pool);
+}
+
+function generateSlotSpec(
+  rng: () => number,
+  seed: number,
+  index: number,
+  rowCount: number,
+  isCornerEnd: boolean,
+  district: StreetDistrict,
+  density: StreetDensity,
+  style: StyleKey,
+  neonMode: StreetNeonMode,
+  baseWeathering: number,
+  prevBusiness?: BusinessType,
+  prevFloors?: number,
+  forceHotel = false
+): BuildingSpec {
+  let type: BuildingType;
+  if (forceHotel) {
+    type = 'Hotel';
+  } else if (district === 'Boulevard & hotels') {
+    const entries: [BuildingType, number][] = [
+      ['Mixed-use', 3.4],
+      ['Hotel', 0.55],
+      ['Apartment', 2.4],
+      ['Office', 1.7],
+      ...(isCornerEnd ? ([['Corner building', 2.6]] as [BuildingType, number][]) : []),
+    ];
+    type = pickWeighted(rng, entries);
+  } else if (district === 'Dining & nightlife') {
+    const entries: [BuildingType, number][] = [
+      ['Mixed-use', 4.2],
+      ['Single-story shop', 1.8],
+      ['Townhouse', 1.2],
+      ['Hotel', 0.7],
+      ...(isCornerEnd ? ([['Corner building', 2.2]] as [BuildingType, number][]) : []),
+    ];
+    type = pickWeighted(rng, entries);
+  } else if (district === 'Residential') {
+    const entries: [BuildingType, number][] = [
+      ['Townhouse', 3.2],
+      ['Apartment', 3.0],
+      ['Mixed-use', 1.5],
+      ...(density === 'Spaced' ? ([['Detached house', 2.2]] as [BuildingType, number][]) : []),
+      ...(isCornerEnd ? ([['Corner building', 1.4]] as [BuildingType, number][]) : []),
+    ];
+    type = pickWeighted(rng, entries);
+  } else {
+    // Mixed retail
+    const entries: [BuildingType, number][] = [
+      ['Mixed-use', 3.8],
+      ['Townhouse', 1.6],
+      ['Apartment', 1.8],
+      ['Single-story shop', 1.2],
+      ['Office', 0.8],
+      ['Hotel', rowCount >= 4 && index > 0 && index < rowCount - 1 ? 0.65 : 0.2],
+      ...(isCornerEnd ? ([['Corner building', 2.2]] as [BuildingType, number][]) : []),
+    ];
+    type = pickWeighted(rng, entries);
+  }
+
+  // Ground floor mode tailored to building type & district
+  let groundFloor: GroundFloor = 'Default';
+  if (type === 'Hotel') {
+    groundFloor = pickWeighted(rng, [
+      ['Default', 2.4],
+      ['Lobby and storefront', 2.6],
+      ['Multiple storefronts', 1.1],
+    ]);
+  } else if (district === 'Residential') {
+    groundFloor =
+      type === 'Mixed-use' || type === 'Corner building'
+        ? pickWeighted(rng, [
+            ['Commercial storefront', 2.6],
+            ['Default', 1.4],
+          ])
+        : pickWeighted(rng, [
+            ['Default', 4.2],
+            ['Commercial storefront', 1.2],
+            ['Parking', 0.6],
+          ]);
+  } else if (type === 'Apartment' || type === 'Townhouse' || type === 'Office') {
+    groundFloor = pickWeighted(rng, [
+      ['Commercial storefront', 2.8],
+      ['Default', 1.4],
+      ['Lobby and storefront', 1.3],
+      ['Multiple storefronts', 0.8],
+      ['Vacant', 0.25],
+    ]);
+  } else if (type === 'Mixed-use') {
+    groundFloor = pickWeighted(rng, [
+      ['Commercial storefront', 3.8],
+      ['Multiple storefronts', 1.3],
+      ['Lobby and storefront', 0.9],
+    ]);
+  }
+
+  const needsTenant = usesTenant(type, groundFloor);
+  const business: BusinessType = needsTenant
+    ? pickBusiness(rng, district, style, prevBusiness)
+    : defaultTenant(type) !== 'None' && groundFloor === 'Default'
+      ? pickBusiness(rng, district, style, prevBusiness)
+      : 'None';
+  const secondBusiness: BusinessType | undefined =
+    groundFloor === 'Multiple storefronts'
+      ? pickBusiness(rng, district, style, business)
+      : undefined;
+
+  // Floors: organic skyline rhythm that avoids monotonous identical heights next door
+  let minF = 2;
+  let maxF = 4;
+  if (district === 'Boulevard & hotels') {
+    minF = type === 'Hotel' ? 4 : 3;
+    maxF = style === 'style-a' ? 6 : 7;
+  } else if (district === 'Dining & nightlife') {
+    minF = 2;
+    maxF = 4;
+  } else if (district === 'Residential') {
+    minF = type === 'Detached house' ? 2 : 2;
+    maxF = type === 'Apartment' ? 5 : 3;
+  } else {
+    minF = type === 'Hotel' ? 4 : 2;
+    maxF = type === 'Hotel' ? 6 : style === 'style-a' ? 5 : 5;
+  }
+  let floors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
+  if (!isSingleStory(type) && prevFloors !== undefined && floors === prevFloors && maxF > minF) {
+    floors = floors < maxF ? floors + 1 : floors - 1;
+  }
+
+  // Width & depth respecting minFrontage
+  const minW = minFrontage(type, groundFloor);
+  let targetW: number;
+  if (type === 'Hotel') {
+    targetW = 12 + rng() * 4;
+  } else if (groundFloor === 'Multiple storefronts') {
+    targetW = Math.max(minW, 9.5 + rng() * 4.5);
+  } else if (type === 'Corner building') {
+    targetW = Math.max(minW, 8.5 + rng() * 3.5);
+  } else if (type === 'Single-story shop') {
+    targetW = Math.max(minW, 5.5 + rng() * 3.5);
+  } else if (style === 'style-c' && ['Ramen shop', 'Sushi bar', 'Izakaya'].includes(business)) {
+    targetW = Math.max(minW, 5.5 + rng() * 2.5);
+  } else {
+    targetW = Math.max(minW, 6.0 + rng() * 4.5);
+  }
+  const width = snapHalf(clamp(targetW, minW, 18));
+  const depth = snapHalf(clamp(type === 'Hotel' ? 10 + rng() * 3.5 : 7.5 + rng() * 3.5, 6, 15));
+
+  // Roof style: mostly Regional for authentic city identity, occasional Flat/Gabled in residential/mixed
+  let roof: RoofType = 'Regional';
+  if (district === 'Residential' && type === 'Detached house' && rng() < 0.65) {
+    roof = 'Gabled';
+  } else if (style !== 'style-a' && rng() < 0.16) {
+    roof = 'Flat';
+  }
+
+  // Neon sign presence
+  let neon: BuildingSpec['neon'] = 'Off';
+  let randomNeon = false;
+  let neonRoll = 0;
+  let neonHeight = 5.5;
+  const neonChance =
+    neonMode === 'Off'
+      ? 0
+      : neonMode === 'Subtle'
+        ? district === 'Dining & nightlife'
+          ? 0.55
+          : district === 'Residential'
+            ? 0.12
+            : 0.35
+        : district === 'Residential'
+          ? 0.4
+          : 0.8;
+  if (neonChance > 0 && (business !== 'None' || type === 'Hotel') && rng() < neonChance) {
+    neon = 'Regional';
+    randomNeon = neonMode === 'Vibrant' ? rng() < 0.72 : rng() < 0.35;
+    neonRoll = Math.floor(rng() * 8);
+    neonHeight = snapHalf(clamp(3.5 + rng() * 4.5, 3, Math.max(3.5, floors * 1.6)));
+  }
+
+  const weathering = Math.round(clamp(baseWeathering + (rng() - 0.5) * 26, 0, 100));
+
+  return normalizeSpec({
+    type,
+    groundFloor,
+    business,
+    secondBusiness,
+    seed,
+    floors,
+    width,
+    depth,
+    roof,
+    weathering,
+    neon,
+    neonHeight,
+    randomNeon,
+    neonRoll,
+    signage: true,
+  });
+}
+
+export function relayoutStreet(street: StreetSpec): StreetSpec {
+  const roadWidth = clamp(street.roadWidth, 6, 16);
+  const northFrontZ = street.layout === 'Both sides' ? -(roadWidth * 0.5 + STREET_SIDEWALK_DEPTH) : 0;
+  const southFrontZ = roadWidth * 0.5 + STREET_SIDEWALK_DEPTH;
+
+  const layoutRow = (side: 'north' | 'south'): StreetBuildingSlot[] => {
+    const row = street.buildings
+      .filter((b) => b.side === side)
+      .sort((a, b) => a.index - b.index)
+      .map((b, idx) => ({
+        ...b,
+        index: idx,
+        spec: normalizeSpec(b.spec),
+      }));
+
+    if (row.length === 0) return [];
+
+    let cursor = 0;
+    for (let i = 0; i < row.length; i++) {
+      const slot = row[i];
+      const w = slot.spec.width;
+      slot.x = cursor + w * 0.5;
+      slot.frontZ = side === 'north' ? northFrontZ : southFrontZ;
+      slot.rotY = side === 'north' ? 0 : Math.PI;
+      slot.gapLeft = i === 0 ? 0 : row[i - 1].gapRight;
+      if (i === row.length - 1) slot.gapRight = 0;
+      cursor += w + slot.gapRight;
+    }
+
+    const halfTotal = cursor * 0.5;
+    for (const slot of row) {
+      slot.x = Math.round((slot.x - halfTotal) * 1000) / 1000;
+    }
+    return row;
+  };
+
+  return {
+    ...street,
+    roadWidth,
+    buildings: [...layoutRow('north'), ...layoutRow('south')],
+  };
+}
+
+export function createStreetSpec(params: StreetParams, style: StyleKey): StreetSpec {
+  const count = Math.round(clamp(params.count, 2, 10));
+  const roadWidth = snapHalf(clamp(params.roadWidth, 6, 16));
+  const seed = Math.floor(clamp(params.seed, 0, 2147483647));
+  const weathering = Math.round(clamp(params.weathering, 0, 100));
+  const rng = seeded(seed ^ 0x3f2b19);
+
+  const sides: ('north' | 'south')[] = params.layout === 'Both sides' ? ['north', 'south'] : ['north'];
+  const buildings: StreetBuildingSlot[] = [];
+
+  for (const side of sides) {
+    // Choose alley gap indices if density === 'Alleys'
+    const gaps: number[] = new Array(count).fill(0);
+    if (params.density === 'Spaced') {
+      for (let i = 0; i < count - 1; i++) {
+        gaps[i] = snapHalf(1.5 + rng() * 1.5);
+      }
+    } else if (params.density === 'Alleys' && count >= 3) {
+      // Insert 1-2 pedestrian alleys cleanly breaking clusters of 2-3 buildings
+      let nextAlley = 1 + Math.floor(rng() * 2);
+      while (nextAlley < count - 1) {
+        gaps[nextAlley] = snapHalf(2.0 + rng() * 1.0);
+        nextAlley += 2 + Math.floor(rng() * 2);
+      }
+    }
+
+    // Guarantee at least one anchor hotel on Boulevard & hotels (north side)
+    const hotelIndex =
+      params.district === 'Boulevard & hotels' && side === 'north'
+        ? Math.min(count - 1, Math.max(1, Math.floor(count / 2)))
+        : -1;
+
+    let prevBusiness: BusinessType | undefined;
+    let prevFloors: number | undefined;
+
+    for (let i = 0; i < count; i++) {
+      const gapLeft = i === 0 ? 0 : gaps[i - 1];
+      const gapRight = i === count - 1 ? 0 : gaps[i];
+      const isCornerEnd = i === 0 || i === count - 1 || gapLeft > 0 || gapRight > 0;
+      const bSeed = Math.floor(rng() * 2147483646) + 1;
+      const spec = generateSlotSpec(
+        rng,
+        bSeed,
+        i,
+        count,
+        isCornerEnd,
+        params.district,
+        params.density,
+        style,
+        params.neon,
+        weathering,
+        prevBusiness,
+        prevFloors,
+        i === hotelIndex
+      );
+      if (spec.business !== 'None') prevBusiness = spec.business;
+      prevFloors = spec.floors;
+
+      buildings.push({
+        id: `${side}-${i}`,
+        side,
+        index: i,
+        x: 0,
+        frontZ: 0,
+        rotY: side === 'north' ? 0 : Math.PI,
+        gapLeft,
+        gapRight,
+        spec,
+      });
+    }
+  }
+
+  return relayoutStreet({
+    ...params,
+    seed,
+    count,
+    roadWidth,
+    weathering,
+    buildings,
+  });
+}
+
+export function updateStreetBuilding(
+  street: StreetSpec,
+  buildingId: string,
+  updater: (spec: BuildingSpec) => BuildingSpec
+): StreetSpec {
+  const next: StreetSpec = {
+    ...street,
+    buildings: street.buildings.map((slot) =>
+      slot.id === buildingId ? { ...slot, spec: normalizeSpec(updater(slot.spec)) } : slot
+    ),
+  };
+  return relayoutStreet(next);
+}
+
+export function rerollStreetBuilding(
+  street: StreetSpec,
+  buildingId: string,
+  style: StyleKey,
+  newSeed: number
+): StreetSpec {
+  const target = street.buildings.find((b) => b.id === buildingId);
+  if (!target) return street;
+  const row = street.buildings.filter((b) => b.side === target.side);
+  const prev = row.find((b) => b.index === target.index - 1);
+  const isCornerEnd =
+    target.index === 0 ||
+    target.index === row.length - 1 ||
+    target.gapLeft > 0 ||
+    target.gapRight > 0;
+  const rng = seeded(newSeed ^ 0x61b293);
+  const nextSpec = generateSlotSpec(
+    rng,
+    newSeed,
+    target.index,
+    row.length,
+    isCornerEnd,
+    street.district,
+    street.density,
+    style,
+    street.neon,
+    street.weathering,
+    prev?.spec.business !== 'None' ? prev?.spec.business : undefined,
+    prev?.spec.floors,
+    false
+  );
+  return updateStreetBuilding(street, buildingId, () => nextSpec);
+}
+
+function slotWorldOriginZ(slot: StreetBuildingSlot): number {
+  return slot.side === 'north'
+    ? slot.frontZ - slot.spec.depth * 0.5
+    : slot.frontZ + slot.spec.depth * 0.5;
+}
+
+function localPtToWorld(slot: StreetBuildingSlot, lx: number, lz: number): [number, number] {
+  const oz = slotWorldOriginZ(slot);
+  if (slot.side === 'north') {
+    return [slot.x + lx, oz + lz];
+  }
+  return [slot.x - lx, oz - lz];
+}
+
+function localDirToWorld(slot: StreetBuildingSlot, dx: number, dz: number): [number, number] {
+  return slot.side === 'north' ? [dx, dz] : [-dx, -dz];
+}
+
+export function massingForStreet(street: StreetSpec): { min: Vec3; max: Vec3 }[] {
+  const result: { min: Vec3; max: Vec3 }[] = [];
+  for (const slot of street.buildings) {
+    const localBoxes = massingForSpec(slot.spec);
+    const oz = slotWorldOriginZ(slot);
+    for (const b of localBoxes) {
+      if (slot.side === 'north') {
+        result.push({
+          min: [slot.x + b.min[0], b.min[1], oz + b.min[2]],
+          max: [slot.x + b.max[0], b.max[1], oz + b.max[2]],
+        });
+      } else {
+        result.push({
+          min: [slot.x - b.max[0], b.min[1], oz - b.max[2]],
+          max: [slot.x - b.min[0], b.max[1], oz - b.min[2]],
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export function getStreetBuildingWorldBounds(slot: StreetBuildingSlot): {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+} {
+  const hw = slot.spec.width * 0.5;
+  const h = GROUND_STORY_H + Math.max(0, slot.spec.floors - 1) * UPPER_STORY_H;
+  const minZ = slot.side === 'north' ? slot.frontZ - slot.spec.depth : slot.frontZ;
+  const maxZ = slot.side === 'north' ? slot.frontZ : slot.frontZ + slot.spec.depth;
+  return {
+    minX: slot.x - hw,
+    maxX: slot.x + hw,
+    minY: 0,
+    maxY: h,
+    minZ,
+    maxZ,
+  };
+}
+
+export function computeStreetSummaryMetrics(street: StreetSpec): {
+  buildings: number;
+  lengthMeters: number;
+  maxFloors: number;
+  businesses: number;
+} {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let maxFloors = 1;
+  let businesses = 0;
+  for (const slot of street.buildings) {
+    const b = getStreetBuildingWorldBounds(slot);
+    minX = Math.min(minX, b.minX);
+    maxX = Math.max(maxX, b.maxX);
+    maxFloors = Math.max(maxFloors, slot.spec.floors);
+    if (slot.spec.business !== 'None') businesses++;
+    if (slot.spec.secondBusiness && slot.spec.secondBusiness !== 'None') businesses++;
+  }
+  return {
+    buildings: street.buildings.length,
+    lengthMeters: Number.isFinite(minX) ? Math.round(maxX - minX) : 0,
+    maxFloors,
+    businesses,
+  };
+}
+
+interface PlacedCircle {
+  x: number;
+  z: number;
+  r: number;
+}
+
+export function generateStreetScene(
+  street: StreetSpec,
+  style: StyleKey,
+  lighting: LightingKey,
+  showTerrace: boolean,
+  showAwnings: boolean,
+  materials: ShopfrontMaterials
+): ShopfrontBuildResult {
+  const root = new THREE.Group();
+  root.name = 'street_root';
+
+  const streetBatcher = new MaterialGeometryBatcher<ShopMatKey>();
+  const streetFoliage = new BotanicalFoliageBatcher();
+  const dynamicLights: DynamicShopLight[] = [];
+
+  const allWorldBoxes: MassingBox[] = [];
+  const allWorldEntrances: {
+    x: number;
+    z: number;
+    ox: number;
+    oz: number;
+    rx: number;
+    rz: number;
+    allowTerrace: boolean;
+  }[] = [];
+  const allWorldArcadeCols: [number, number][] = [];
+  const terraceStrips: {
+    x0: number;
+    x1: number;
+    frontZ: number;
+    oz: number;
+    side: 'north' | 'south';
+  }[] = [];
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minNorthZ = Infinity;
+  let maxSouthZ = -Infinity;
+  let maxY = GROUND_STORY_H;
+  let totalVitrines = 0;
+  let totalTables = 0;
+  let maxStories = 1;
+
+  // Budget dynamic PointLights so large streets remain fast & within GPU uniform limits
+  let neonLightsRemaining = 5;
+  let interiorLightsRemaining = 4;
+
+  const bySide = {
+    north: street.buildings.filter((b) => b.side === 'north').sort((a, b) => a.index - b.index),
+    south: street.buildings.filter((b) => b.side === 'south').sort((a, b) => a.index - b.index),
+  };
+
+  for (let slotIdx = 0; slotIdx < street.buildings.length; slotIdx++) {
+    const slot = street.buildings[slotIdx];
+    const row = bySide[slot.side];
+    const worldLeftNeighbor = slot.index > 0 ? row[slot.index - 1] : undefined;
+    const worldRightNeighbor = slot.index < row.length - 1 ? row[slot.index + 1] : undefined;
+
+    // Account for 180° Y rotation on the south side when mapping world left/right -> local -x/+x!
+    const localLeftNeighbor = slot.side === 'north' ? worldLeftNeighbor : worldRightNeighbor;
+    const localRightNeighbor = slot.side === 'north' ? worldRightNeighbor : worldLeftNeighbor;
+    const localLeftGap = slot.side === 'north' ? slot.gapLeft : slot.gapRight;
+    const localRightGap = slot.side === 'north' ? slot.gapRight : slot.gapLeft;
+
+    const attachLeft = Boolean(localLeftNeighbor && localLeftGap < 0.05);
+    const attachRight = Boolean(localRightNeighbor && localRightGap < 0.05);
+
+    const localState = createMassingFromBoxes(massingForSpec(slot.spec));
+    const slotKey = `street_${slotIdx}`;
+    const styleMats = materials.getBuildingSet(style, slot.spec, slotKey);
+    const secondSpec = slot.spec.secondBusiness
+      ? { ...slot.spec, business: slot.spec.secondBusiness }
+      : undefined;
+    const secondMats = secondSpec
+      ? materials.getBuildingTenantSet(style, secondSpec, slotKey)
+      : undefined;
+
+    const wantsNeonLight = Boolean(slot.spec.neon && slot.spec.neon !== 'Off' && neonLightsRemaining > 0);
+    const wantsInteriorLight = interiorLightsRemaining > 0 && slotIdx % 2 === 0;
+
+    const built = buildBuildingArchitecture(
+      localState,
+      style,
+      showAwnings,
+      materials,
+      slot.spec,
+      {
+        attachLeft,
+        attachRight,
+        neighborLeftHeight: localLeftNeighbor
+          ? GROUND_STORY_H + Math.max(0, localLeftNeighbor.spec.floors - 1) * UPPER_STORY_H
+          : undefined,
+        neighborRightHeight: localRightNeighbor
+          ? GROUND_STORY_H + Math.max(0, localRightNeighbor.spec.floors - 1) * UPPER_STORY_H
+          : undefined,
+        neighborLeftDepth: localLeftNeighbor?.spec.depth,
+        neighborRightDepth: localRightNeighbor?.spec.depth,
+        styleMats,
+        secondMats,
+        allowNeonLight: wantsNeonLight,
+        allowInteriorLights: wantsInteriorLight,
+      }
+    );
+
+    if (wantsNeonLight && built.dynamicLights.some((l) => l.kind === 'neon')) {
+      neonLightsRemaining--;
+    }
+    if (wantsInteriorLight && built.dynamicLights.some((l) => l.kind === 'interior')) {
+      interiorLightsRemaining--;
+    }
+
+    const oz = slotWorldOriginZ(slot);
+    built.group.name = `street_building_${slot.id}`;
+    built.group.position.set(slot.x, 0, oz);
+    built.group.rotation.y = slot.rotY;
+    root.add(built.group);
+
+    for (const dl of built.dynamicLights) {
+      built.group.add(dl.light);
+      dynamicLights.push(dl);
+    }
+
+    // Track world bounds and boxes for street furniture collision avoidance
+    const wb = getStreetBuildingWorldBounds(slot);
+    minX = Math.min(minX, wb.minX);
+    maxX = Math.max(maxX, wb.maxX);
+    maxY = Math.max(maxY, built.bounds.maxY);
+    if (slot.side === 'north') minNorthZ = Math.min(minNorthZ, wb.minZ);
+    else maxSouthZ = Math.max(maxSouthZ, wb.maxZ);
+
+    for (const lb of localState.boxes) {
+      const [wx0, wz0] = localPtToWorld(slot, lb.min[0], lb.min[2]);
+      const [wx1, wz1] = localPtToWorld(slot, lb.max[0], lb.max[2]);
+      allWorldBoxes.push({
+        id: `${slot.id}_${lb.id}`,
+        min: [Math.min(wx0, wx1), lb.min[1], Math.min(wz0, wz1)],
+        max: [Math.max(wx0, wx1), lb.max[1], Math.max(wz0, wz1)],
+        createdStep: 0,
+      });
+    }
+
+    const qualifiesForTerrace =
+      !built.planned &&
+      !built.tokyoRestaurant &&
+      ['Coffee shop', 'Restaurant', 'Pub', 'Izakaya'].includes(slot.spec.business);
+
+    for (const ent of built.entrances) {
+      const [wx, wz] = localPtToWorld(slot, ent.x, ent.z);
+      const [wox, woz] = localDirToWorld(slot, ent.ox, ent.oz);
+      const [wrx, wrz] = localDirToWorld(slot, ent.rx, ent.rz);
+      allWorldEntrances.push({
+        x: wx,
+        z: wz,
+        ox: wox,
+        oz: woz,
+        rx: wrx,
+        rz: wrz,
+        allowTerrace: qualifiesForTerrace,
+      });
+    }
+
+    for (const [acx, acz] of built.arcadeColumns) {
+      allWorldArcadeCols.push(localPtToWorld(slot, acx, acz));
+    }
+
+    if (qualifiesForTerrace) {
+      const frontPatch = built.groundPatches
+        .filter((gp) => gp.dir === '+z')
+        .sort((a, b) => b.u1 - b.u0 - (a.u1 - a.u0))[0];
+      if (frontPatch) {
+        const [p0x] = localPtToWorld(slot, frontPatch.u0, frontPatch.plane);
+        const [p1x, pz] = localPtToWorld(slot, frontPatch.u1, frontPatch.plane);
+        terraceStrips.push({
+          x0: Math.min(p0x, p1x),
+          x1: Math.max(p0x, p1x),
+          frontZ: pz,
+          oz: slot.side === 'north' ? 1 : -1,
+          side: slot.side,
+        });
+      }
+    }
+
+    totalVitrines += built.stats.vitrines;
+    totalTables += built.stats.tables;
+    maxStories = Math.max(maxStories, built.stats.stories);
+  }
+
+  // Fallback bounds if empty
+  if (!Number.isFinite(minX)) {
+    minX = -6;
+    maxX = 6;
+    minNorthZ = -8;
+  }
+
+  // === CONTINUOUS URBAN STREETSCAPE: SIDEWALKS, CURBS, ROADWAY, CROSSWALKS & LANE MARKINGS ===
+  const bothSides = street.layout === 'Both sides';
+  const roadWidth = street.roadWidth;
+  const roadMinZ = bothSides ? -roadWidth * 0.5 : STREET_SIDEWALK_DEPTH;
+  const roadMaxZ = bothSides ? roadWidth * 0.5 : STREET_SIDEWALK_DEPTH + roadWidth;
+  const northFrontZ = bothSides ? roadMinZ - STREET_SIDEWALK_DEPTH : 0;
+  const northBackZ = (Number.isFinite(minNorthZ) ? minNorthZ : northFrontZ - 8) - 2.0;
+  const southBackZ = bothSides
+    ? (Number.isFinite(maxSouthZ) ? maxSouthZ : roadMaxZ + STREET_SIDEWALK_DEPTH + 8) + 2.0
+    : roadMaxZ + 2.4;
+
+  const endPad = 3.6;
+  const swMinX = minX - endPad;
+  const swMaxX = maxX + endPad;
+  const curbW = 0.22;
+
+  // North sidewalk platform (also fills alleyways cleanly between buildings!)
+  streetBatcher.addBox('sidewalk', swMinX, -0.14, northBackZ, swMaxX, -0.004, roadMinZ, 1.15);
+  // North sidewalk curbs
+  streetBatcher.addBeveledBox('curb', swMinX - curbW, -0.15, roadMinZ, swMaxX + curbW, 0.012, roadMinZ + curbW, 0.018, 1.2);
+  streetBatcher.addBeveledBox('curb', swMinX - curbW, -0.15, northBackZ - curbW, swMaxX + curbW, 0.012, northBackZ, 0.018, 1.2);
+  streetBatcher.addBeveledBox('curb', swMinX - curbW, -0.15, northBackZ, swMinX, 0.012, roadMinZ, 0.018, 1.2);
+  streetBatcher.addBeveledBox('curb', swMaxX, -0.15, northBackZ, swMaxX + curbW, 0.012, roadMinZ, 0.018, 1.2);
+
+  // South sidewalk (full building block in Both-sides mode, or crisp opposite boulevard curb strip in Row mode)
+  streetBatcher.addBox('sidewalk', swMinX, -0.14, roadMaxZ, swMaxX, -0.004, southBackZ, 1.15);
+  streetBatcher.addBeveledBox('curb', swMinX - curbW, -0.15, roadMaxZ - curbW, swMaxX + curbW, 0.012, roadMaxZ, 0.018, 1.2);
+  streetBatcher.addBeveledBox('curb', swMinX - curbW, -0.15, southBackZ, swMaxX + curbW, 0.012, southBackZ + curbW, 0.018, 1.2);
+  streetBatcher.addBeveledBox('curb', swMinX - curbW, -0.15, roadMaxZ, swMinX, 0.012, southBackZ, 0.018, 1.2);
+  streetBatcher.addBeveledBox('curb', swMaxX, -0.15, roadMaxZ, swMaxX + curbW, 0.012, southBackZ, 0.018, 1.2);
+
+  // Continuous asphalt roadway plinth extending cleanly past both ends of the block
+  const stMinX = swMinX - 4.4;
+  const stMaxX = swMaxX + 4.4;
+  const stMinZ = northBackZ - 1.4;
+  const stMaxZ = southBackZ + 1.4;
+  streetBatcher.addBeveledBox('street', stMinX, -0.28, stMinZ, stMaxX, -0.145, stMaxZ, 0.025, 5.0);
+
+  // Crisp pedestrian crosswalks at BOTH ends of the street block
+  const cwY0 = -0.144;
+  const cwY1 = -0.135;
+  const cwZSpan = roadMaxZ - roadMinZ - 1.2;
+  const stripeCount = Math.max(4, Math.floor(cwZSpan / 0.72));
+  const stripePitch = cwZSpan / stripeCount;
+  const stripeZStart = roadMinZ + 0.6 + (stripePitch - 0.38) * 0.5;
+  for (const cwX of [swMinX - 3.0, swMaxX + 0.6]) {
+    for (let i = 0; i < stripeCount; i++) {
+      const sz = stripeZStart + i * stripePitch;
+      streetBatcher.addBox('crosswalk', cwX, cwY0, sz, cwX + 2.4, cwY1, sz + 0.38, 1.0);
+    }
+  }
+
+  // Stop bars before each crosswalk + dashed roadway centerline
+  const roadMidZ = (roadMinZ + roadMaxZ) * 0.5;
+  const dashStart = swMinX + 0.8;
+  const dashEnd = swMaxX - 0.8;
+  for (let x = dashStart; x + 2.2 <= dashEnd; x += 4.4) {
+    streetBatcher.addBox('crosswalk', x, cwY0, roadMidZ - 0.075, x + 2.2, cwY1, roadMidZ + 0.075, 1.0);
+  }
+
+  // === UNIFIED STREET FURNITURE: LAMPS, TREES, BISTRO TERRACES & PLANTERS ===
+  const placed: PlacedCircle[] = [];
+  const foliagePalette: FoliagePaletteKind =
+    style === 'style-a' ? 'olive' : style === 'style-b' ? 'emerald' : 'fern';
+
+  const reserve = (x: number, z: number, r: number) => placed.push({ x, z, r });
+  for (const [acx, acz] of allWorldArcadeCols) reserve(acx, acz, 0.52);
+
+  const onSidewalk = (x: number, z: number, r: number): boolean => {
+    if (x < swMinX + r + 0.25 || x > swMaxX - r - 0.25) return false;
+    const onNorth = z >= northBackZ + r + 0.2 && z <= roadMinZ - r - 0.2;
+    const onSouth = z >= roadMaxZ + r + 0.2 && z <= southBackZ - r - 0.2;
+    return onNorth || onSouth;
+  };
+
+  const canPlace = (x: number, z: number, r: number, wallClear = 0.72): boolean => {
+    if (!onSidewalk(x, z, r)) return false;
+    if (pointNearAnyGroundBox(allWorldBoxes, x, z, wallClear)) return false;
+    for (const p of placed) {
+      if (Math.hypot(x - p.x, z - p.z) < r + p.r) return false;
+    }
+    return true;
+  };
+
+  // Always reserve doorway walk corridors
+  for (const ent of allWorldEntrances) {
+    reserve(ent.x + ent.ox * 1.15, ent.z + ent.oz * 1.15, 0.92);
+  }
+
+  // Boulevard streetlamps along the curb(s) (always visible when Terrace/Street Life is enabled)
+  if (showTerrace) {
+    let lampLightsRemaining = 6;
+    const streetLen = swMaxX - swMinX;
+    const lampCount = Math.max(2, Math.min(8, Math.round(streetLen / 13) + 1));
+    const lampSpacing = (streetLen - 2.4) / Math.max(1, lampCount - 1);
+
+    const northLampZ = roadMinZ - 0.62;
+    const southLampZ = roadMaxZ + 0.62;
+
+    for (let i = 0; i < lampCount; i++) {
+      const lx = swMinX + 1.2 + i * lampSpacing;
+      if (canPlace(lx, northLampZ, 0.34, 0.85)) {
+        const addLight = lampLightsRemaining > 0 && (lampCount <= 4 || i % 2 === 0 || i === lampCount - 1);
+        addVintageStreetlamp(streetBatcher, lx, -0.004, northLampZ, style, dynamicLights, addLight);
+        if (addLight) lampLightsRemaining--;
+        reserve(lx, northLampZ, 0.56);
+      }
+      // Staggered opposite curb lamps
+      const sx = Math.min(swMaxX - 1.2, lx + lampSpacing * 0.5);
+      if (i < lampCount - 1 || !bothSides) {
+        if (canPlace(sx, southLampZ, 0.34, 0.85)) {
+          const addLight = bothSides && lampLightsRemaining > 0 && i % 2 === 1;
+          addVintageStreetlamp(streetBatcher, sx, -0.004, southLampZ, style, dynamicLights, addLight);
+          if (addLight) lampLightsRemaining--;
+          reserve(sx, southLampZ, 0.56);
+        }
+      }
+    }
+
+    // Boulevard trees in raised granite curb planter beds (staggered between lamps, clear of buildings)
+    const treeStep = 14.5;
+    const northTreeZ = roadMinZ - 0.92;
+    const southTreeZ = roadMaxZ + 0.92;
+    let treeSeed = 709 + (street.seed % 997);
+    for (let tx = swMinX + 4.2; tx <= swMaxX - 4.2; tx += treeStep) {
+      if (canPlace(tx, northTreeZ, 0.68, 1.65)) {
+        streetBatcher.addBeveledBox('curb', tx - 0.52, -0.01, northTreeZ - 0.52, tx + 0.52, 0.14, northTreeZ + 0.52, 0.02, 1.0);
+        streetBatcher.addBox('soil', tx - 0.44, 0.02, northTreeZ - 0.44, tx + 0.44, 0.12, northTreeZ + 0.44, 0.6);
+        streetFoliage.addArchitecturalTree(tx, 0.08, northTreeZ, 0.66, treeSeed++, foliagePalette);
+        reserve(tx, northTreeZ, 1.05);
+      }
+      if (bothSides) {
+        const stx = tx + treeStep * 0.5;
+        if (stx <= swMaxX - 3.5 && canPlace(stx, southTreeZ, 0.68, 1.65)) {
+          streetBatcher.addBeveledBox('curb', stx - 0.52, -0.01, southTreeZ - 0.52, stx + 0.52, 0.14, southTreeZ + 0.52, 0.02, 1.0);
+          streetBatcher.addBox('soil', stx - 0.44, 0.02, southTreeZ - 0.44, stx + 0.44, 0.12, southTreeZ + 0.44, 0.6);
+          streetFoliage.addArchitecturalTree(stx, 0.08, southTreeZ, 0.66, treeSeed++, foliagePalette);
+          reserve(stx, southTreeZ, 1.05);
+        }
+      }
+    }
+
+    // Potted bay laurels & chalkboard easels outside qualifying terrace entrances
+    let chalkCount = 0;
+    for (let eIdx = 0; eIdx < allWorldEntrances.length; eIdx++) {
+      const ent = allWorldEntrances[eIdx];
+      if (!ent.allowTerrace) continue;
+      for (const side of [-1, 1]) {
+        const px = ent.x + ent.ox * 0.42 + ent.rx * side * 1.08;
+        const pz = ent.z + ent.oz * 0.42 + ent.rz * side * 1.08;
+        if (canPlace(px, pz, 0.34, 0.28)) {
+          addPottedLaurel(streetBatcher, streetFoliage, px, -0.004, pz, 301 + eIdx * 53 + side * 19, foliagePalette);
+          reserve(px, pz, 0.44);
+        }
+      }
+      if (chalkCount < 4) {
+        const cx = ent.x + ent.ox * 1.55 + ent.rx * 1.25;
+        const cz = ent.z + ent.oz * 1.55 + ent.rz * 1.25;
+        if (canPlace(cx, cz, 0.45, 0.55)) {
+          const yaw = Math.atan2(ent.ox, ent.oz) - 0.35;
+          addChalkboardEasel(streetBatcher, cx, -0.004, cz, yaw);
+          reserve(cx, cz, 0.58);
+          chalkCount++;
+        }
+      }
+    }
+
+    // Sidewalk bistro tables along qualifying café/restaurant/pub storefronts
+    for (const strip of terraceStrips) {
+      const w = strip.x1 - strip.x0;
+      if (w < 2.2) continue;
+      const count = Math.max(1, Math.floor(w / 2.55));
+      for (let i = 0; i < count; i++) {
+        const tx = strip.x0 + 0.85 + ((w - 1.7) * (i + 0.5)) / count;
+        const tz = strip.frontZ + strip.oz * 1.62;
+        if (canPlace(tx, tz, 0.92, 1.05)) {
+          const facing = (strip.side === 'north' ? 0 : Math.PI) + 0.08 * (i % 2 === 0 ? 1 : -1);
+          addBistroTableSet(streetBatcher, tx, -0.004, tz, facing, style, true);
+          reserve(tx, tz, 1.02);
+          totalTables++;
+        }
+      }
+    }
+  }
+
+  // Build streetscape & street furniture meshes using the base style set
+  const baseMats = materials.getStyleSet(style);
+  const streetMeshGroup = streetBatcher.buildMeshes(baseMats, {
+    transparentKeys: ['vitrineGlass', 'upperGlass'],
+    nonShadowKeys: ['street', 'crosswalk', 'warmGlow', 'lampGlobe'],
+  });
+  streetMeshGroup.name = 'street_ground_and_furniture';
+  root.add(streetMeshGroup);
+
+  const foliageGroup = streetFoliage.buildGroup(materials.barkMat, materials.foliageMat);
+  foliageGroup.name = 'street_foliage';
+  root.add(foliageGroup);
+
+  // Merge all meshes sharing identical materials across the entire street into single draw calls!
+  root.updateMatrixWorld(true);
+  const mergedRoot = new THREE.Group();
+  mergedRoot.name = 'street_root';
+
+  interface MergeBucket {
+    mat: THREE.Material;
+    castShadow: boolean;
+    receiveShadow: boolean;
+    renderOrder: number;
+    name: string;
+    geos: THREE.BufferGeometry[];
+  }
+  const buckets = new Map<string, MergeBucket>();
+  const toDispose: THREE.BufferGeometry[] = [];
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    const mat = mesh.material;
+    const g = mesh.geometry;
+    const attrKeys = Object.keys(g.attributes).sort().join(',');
+    const indexed = g.index ? '1' : '0';
+    const key = `${mat.uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${mesh.renderOrder}|${indexed}|${attrKeys}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        mat,
+        castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow,
+        renderOrder: mesh.renderOrder,
+        name: mesh.name || 'street_batch',
+        geos: [],
+      };
+      buckets.set(key, bucket);
+    }
+    const cloned = g.clone();
+    cloned.applyMatrix4(mesh.matrixWorld);
+    bucket.geos.push(cloned);
+    toDispose.push(g);
+  });
+
+  for (const bucket of buckets.values()) {
+    const mergedGeo = bucket.geos.length === 1 ? bucket.geos[0] : mergeGeometries(bucket.geos, false);
+    if (bucket.geos.length > 1) {
+      for (const cg of bucket.geos) cg.dispose();
+    }
+    if (!mergedGeo) continue;
+    const mesh = new THREE.Mesh(mergedGeo, bucket.mat);
+    mesh.name = bucket.name;
+    mesh.castShadow = bucket.castShadow;
+    mesh.receiveShadow = bucket.receiveShadow;
+    mesh.renderOrder = bucket.renderOrder;
+    mergedRoot.add(mesh);
+  }
+  for (const g of toDispose) g.dispose();
+
+  // Move all dynamic lights into world space under mergedRoot
+  const worldPos = new THREE.Vector3();
+  for (const dl of dynamicLights) {
+    if (dl.light.parent) {
+      dl.light.getWorldPosition(worldPos);
+      dl.light.parent.remove(dl.light);
+      dl.light.position.copy(worldPos);
+    }
+    mergedRoot.add(dl.light);
+  }
+
+  const sceneBounds = new THREE.Box3(
+    new THREE.Vector3(swMinX, -0.28, northBackZ),
+    new THREE.Vector3(swMaxX, maxY + 1.8, southBackZ)
+  );
+
+  void lighting;
+  return {
+    group: mergedRoot,
+    bounds: sceneBounds,
+    dynamicLights,
+    stats: {
+      stories: maxStories,
+      vitrines: totalVitrines,
+      tables: totalTables,
+    },
+  };
+}
