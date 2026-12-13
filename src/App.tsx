@@ -291,7 +291,7 @@ export const App: React.FC = () => {
     setSpec(nextSpec);
     setPreviewState(null);
     setToggleA(hasSeating(nextSpec.business) && nextSpec.business !== 'Sushi bar' && nextSpec.business !== 'Ramen shop');
-    setToggleB(nextSpec.business !== 'None' && nextSpec.business !== 'Convenience store');
+    setToggleB(!['None','Convenience store','Ramen shop','Sushi bar','Izakaya'].includes(nextSpec.business));
     commitState(next, findPrimaryFaceId(next));
     setToolMode('extrude');
     frameStateCamera(next);

@@ -49,7 +49,8 @@ export type ShopMatKey =
   | 'mansardZinc'
   | 'curtain'
   | 'noren'
-  | 'flowerRed';
+  | 'flowerRed'
+  | 'jpMenu';
 
 function createParisianLimestoneTextures(): {
   map: THREE.CanvasTexture;
@@ -843,6 +844,9 @@ export class ShopfrontMaterials {
     const parisLimestone = createParisianLimestoneTextures();
     const zincMaps = createStandingSeamZincTextures();
     const norenTex = createCanvasTexture(256, 320, (ctx, w, h) => drawNorenCanvas(ctx, w, h));
+    const jpMenuTex=createCanvasTexture(256,512,(ctx,w,h)=>{ctx.fillStyle='#eee4cf';ctx.fillRect(0,0,w,h);});
+    this.canvasTextures.push(jpMenuTex);
+    const jpMenuMat=this.track(new THREE.MeshStandardMaterial({map:jpMenuTex,roughness:.85}));
     this.canvasTextures.push(
       parisLimestone.map,
       parisLimestone.normalMap,
@@ -1408,6 +1412,7 @@ export class ShopfrontMaterials {
         curtain: curtainMat,
         noren: norenMat,
         flowerRed: flowerRedMat,
+        jpMenu: jpMenuMat,
       };
     };
 
@@ -1466,6 +1471,35 @@ export class ShopfrontMaterials {
       };
       draw(ctx,fc.width,fc.height,false);draw(bctx,bc.width,bc.height,true);
     }
+    const noren=(set.noren as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
+    const nc=noren.image as HTMLCanvasElement,nctx=nc.getContext('2d')!;
+    const menu=(set.jpMenu as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
+    const mc=menu.image as HTMLCanvasElement,mctx=mc.getContext('2d')!;
+    if(spec && style==='style-c' && ['Ramen shop','Sushi bar','Izakaya'].includes(spec.business)){
+      const {label}=signIdentity(spec,style),ramen=spec.business==='Ramen shop',sushi=spec.business==='Sushi bar';
+      // Three panels share one continuous Japanese word, with no coffee branding.
+      nctx.fillStyle=ramen?'#eee5d1':sushi?'#34455d':'#833c2c';nctx.fillRect(0,0,nc.width,nc.height);
+      nctx.fillStyle=ramen?'#272522':'#f7eedd';nctx.textAlign='center';nctx.textBaseline='middle';
+      nctx.font='bold 55px sans-serif';nctx.fillText(label,nc.width/2,nc.height*.49,nc.width*.90);
+      nctx.strokeStyle=ramen?'#8f3027':'#e4d4ad';nctx.lineWidth=4;nctx.beginPath();nctx.moveTo(10,nc.height*.80);nctx.lineTo(nc.width-10,nc.height*.80);nctx.stroke();
+      mctx.fillStyle='#e9dfc7';mctx.fillRect(0,0,mc.width,mc.height);
+      mctx.fillStyle='#252522';mctx.textAlign='center';mctx.textBaseline='middle';mctx.font='bold 35px sans-serif';mctx.fillText(label,mc.width/2,45,mc.width*.92);
+      const rows=ramen?['醤油ラーメン','味噌ラーメン','塩ラーメン','餃子']:sushi?['にぎり','まぐろ','おまかせ','味噌汁']:['焼き鳥','枝豆','唐揚げ','お酒'];
+      rows.forEach((item,i)=>{
+        const y=108+i*91;
+        mctx.fillStyle='#8d342b';mctx.beginPath();mctx.arc(45,y,24,0,Math.PI*2);mctx.fill();
+        mctx.fillStyle='#f2d49b';mctx.beginPath();mctx.ellipse(45,y-3,16,10,0,0,Math.PI*2);mctx.fill();
+        mctx.fillStyle='#282723';mctx.textAlign='left';mctx.font='bold 20px sans-serif';mctx.fillText(item,80,y-12,160);
+        mctx.font='18px sans-serif';mctx.fillText('¥'+(ramen?850+i*100:600+i*180),80,y+18);
+      });
+      mctx.strokeStyle='#a48a70';mctx.strokeRect(6,6,mc.width-12,mc.height-12);
+      // High contrast, large shop-name lettering in place of a gilded cafe sign.
+      ctx.fillStyle=ramen?'#a82d23':sushi?'#e9dfc7':'#42342d';ctx.fillRect(0,0,fc.width,fc.height);
+      ctx.fillStyle=sushi?'#20272b':'#fff3d8';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='900 '+Math.round(fc.height*.49)+'px sans-serif';ctx.fillText(label,fc.width*.50,fc.height*.43,fc.width*.88);
+      ctx.font='600 '+Math.round(fc.height*.16)+'px sans-serif';ctx.fillText(signIdentity(spec,style).name,fc.width*.5,fc.height*.83,fc.width*.9);
+    }else drawNorenCanvas(nctx,nc.width,nc.height);
+    noren.needsUpdate=true;menu.needsUpdate=true;
     fascia.needsUpdate=true;blade.needsUpdate=true;
   }
 
