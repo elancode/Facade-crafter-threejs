@@ -8,6 +8,7 @@ import {
 } from '../core/types';
 import { TextureLoadProgress } from '../building/pbrHelpers';
 import { ProjectSceneDriver } from '../viewports/WebGPUStudioViewport';
+import type { BuildingSpec } from './procedural';
 import { ShopfrontMaterials } from './materials';
 import {
   computeShopfrontMetrics,
@@ -18,8 +19,8 @@ import {
 export const PROJECT_CONFIG: ProjectConfig = {
   id: '08-facade-craft',
   name: 'Facade Crafter',
-  subtitle: 'Boutique Storefront & Café Studio',
-  rightBadgeSub: 'Boutique Facade & Café PBR',
+  subtitle: 'Procedural Building Studio',
+  rightBadgeSub: 'Architecture & Business Grammar',
   repoSlug: 'Facade-crafter-threejs',
   scale: {
     verticalSnap: 3.4,
@@ -253,7 +254,9 @@ export function createProjectDriver(
     const isEvening = lighting === 'mood-c';
     const isApero = lighting === 'mood-b';
     for (const dl of activeLights) {
-      if (dl.kind === 'interior') {
+      if(dl.kind==='neon'){
+        dl.light.intensity=isEvening?16:isApero?5:0;
+      }else if (dl.kind === 'interior') {
         dl.light.intensity = isEvening ? 6.4 : isApero ? 1.8 : 0.45;
       } else {
         dl.light.intensity = isEvening ? 5.6 : isApero ? 1.1 : 0.0;
@@ -268,11 +271,13 @@ export function createProjectDriver(
       style: StyleKey,
       lighting: LightingKey,
       toggleA: boolean,
-      toggleB: boolean
+      toggleB: boolean,
+      spec?: BuildingSpec
     ): GeneratedSceneResult => {
       currentLighting = lighting;
       materials.applyMood(lighting);
-      const res = generateShopfrontScene(state, style, lighting, toggleA, toggleB, materials);
+      materials.applyIdentity(style, spec);
+      const res = generateShopfrontScene(state, style, lighting, toggleA, toggleB, materials, spec);
       activeLights = res.dynamicLights;
       syncLightIntensities(lighting);
       return {
