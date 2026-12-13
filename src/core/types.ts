@@ -48,7 +48,7 @@ export interface MassingState {
 export type ToolMode = 'extrude' | 'setback' | 'split' | 'inset';
 export type SplitAxis = 'auto' | 'u' | 'v' | 'grid';
 
-export type StyleKey = 'style-a' | 'style-b' | 'style-c' | 'style-d' | 'style-e' | 'style-f' | 'style-g';
+export type StyleKey = 'style-a' | 'style-b' | 'style-c' | 'style-d' | 'style-e' | 'style-f' | 'style-g' | 'style-h';
 export type LightingKey = 'mood-a' | 'mood-b' | 'mood-c';
 
 export type BalconyMode = 'regional' | 'continuous' | 'juliette' | 'mixed' | 'none';

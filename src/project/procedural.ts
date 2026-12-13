@@ -177,26 +177,26 @@ export function randomSpec(s:BuildingSpec,seed:number):BuildingSpec {
   const r=seeded(seed), broad=['Warehouse','Market hall','Office','Hotel','Apartment'].includes(s.type);
   return normalizeSpec({...s,seed,width:Math.round((broad?10+r()*12:5+r()*8)*2)/2,depth:Math.round((broad?10+r()*13:6+r()*8)*2)/2,floors:isSingleStory(s.type)?1:1+Math.floor(r()*(broad?7:4)),weathering:Math.round(r()*65)});
 }
-// Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai, Chinese
-const LABELS:Record<BusinessType,[string,string,string,string,string]> = {
-  'None':['','','','',''],
-  'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','IRANI CAFÉ','茶叶 · TEA HOUSE'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン','NOODLE HOUSE','面馆 · NOODLES'],
-  'Sushi bar':['SUSHI','SUSHI BAR','寿司','SUSHI BAR','寿司料理'],
-  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','TANDOOR BAR','深夜烧烤'],
-  'Bakery':['BOULANGERIE','BAKERY','パン屋','BAKERY & CHAI','烘焙面包'],
-  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','MITHAI SWEETS','甜品工坊'],
-  'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','KIRANA MART','便民超市'],
-  'Market':['MARCHÉ','MARKET','市場','BAZAAR','生鲜超市'],
-  'Restaurant':['RESTAURANT','RESTAURANT','食堂','DARBAR DINING','快餐 · DINING'],
-  'Deli':['TRAITEUR','DELI','惣菜','CHAAT & DELI','熟食卤味'],
-  'Bookstore':['LIBRAIRIE','BOOKS','書店','BOOK HOUSE','书店 · BOOKS'],
-  'Clothing store':['BOUTIQUE','APPAREL','衣料品','SILKS & TEXTILES','服饰专卖'],
-  'Pharmacy':['PHARMACIE','PHARMACY','薬局','CHEMIST','大药房 · RX'],
-  'Pub':['BRASSERIE','PUB','パブ','GYMKHANA BAR','手机维修 · TECH'],
+// Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai, Chinese, Italy
+const LABELS:Record<BusinessType,[string,string,string,string,string,string]> = {
+  'None':['','','','','',''],
+  'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','IRANI CAFÉ','茶叶 · TEA HOUSE','CAFFÈ · BAR'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','NOODLE HOUSE','面馆 · NOODLES','OSTERIA'],
+  'Sushi bar':['SUSHI','SUSHI BAR','寿司','SUSHI BAR','寿司料理','CRUDO BAR'],
+  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','TANDOOR BAR','深夜烧烤','ENOTECA'],
+  'Bakery':['BOULANGERIE','BAKERY','パン屋','BAKERY & CHAI','烘焙面包','FORNO · PANE'],
+  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','MITHAI SWEETS','甜品工坊','PASTICCERIA'],
+  'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','KIRANA MART','便民超市','ALIMENTARI'],
+  'Market':['MARCHÉ','MARKET','市場','BAZAAR','生鲜超市','MERCATO'],
+  'Restaurant':['RESTAURANT','RESTAURANT','食堂','DARBAR DINING','快餐 · DINING','TRATTORIA'],
+  'Deli':['TRAITEUR','DELI','惣菜','CHAAT & DELI','熟食卤味','SALUMERIA'],
+  'Bookstore':['LIBRAIRIE','BOOKS','書店','BOOK HOUSE','书店 · BOOKS','LIBRERIA'],
+  'Clothing store':['BOUTIQUE','APPAREL','衣料品','SILKS & TEXTILES','服饰专卖','SARTORIA'],
+  'Pharmacy':['PHARMACIE','PHARMACY','薬局','CHEMIST','大药房 · RX','FARMACIA'],
+  'Pub':['BRASSERIE','PUB','パブ','GYMKHANA BAR','手机维修 · TECH','BIRRERIA'],
 };
 export function businessLabel(b:BusinessType,style:StyleKey){
-  return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:style==='style-g'?4:1];
+  return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:style==='style-g'?4:style==='style-h'?5:1];
 }
 export function signIdentity(spec:BuildingSpec,style:StyleKey) {
   const names =
@@ -206,7 +206,8 @@ export function signIdentity(spec:BuildingSpec,style:StyleKey) {
     style==='style-d' ? ['LEXINGTON','MADISON','VANDERBILT','BRYANT'] :
     style==='style-e' ? ['LAUREL','PALM COURT','SOLANA','SUNSET'] :
     style==='style-f' ? ['KALA GHODA','COLABA','MARINE','BOMBAY'] :
-                        ['茶叶','快餐','手机维修','幸福百货'];
+    style==='style-g' ? ['茶叶','快餐','手机维修','幸福百货'] :
+                        ['DA MARCO','TRASTEVERE','VIA ROMA','BELLA VITA'];
   const r=seeded(spec.seed);
   const baseColor =
     style==='style-a' ? '#25493b' :
@@ -215,6 +216,7 @@ export function signIdentity(spec:BuildingSpec,style:StyleKey) {
     style==='style-d' ? '#222a38' :
     style==='style-e' ? '#964b30' :
     style==='style-f' ? '#1f5656' :
-                        '#22416b';
+    style==='style-g' ? '#22416b' :
+                        '#6c2422';
   return {name:names[Math.floor(r()*names.length)],label:businessLabel(spec.business,style),color:spec.business==='Convenience store'?'#17755a':spec.business==='Ramen shop'?'#9b3027':spec.business==='Sushi bar'?'#273955':spec.business==='Patisserie'?'#775665':spec.business==='Pharmacy'?'#287653':style==='style-g'&&spec.business==='Pub'?'#2e333c':style==='style-g'&&spec.business==='Restaurant'?'#383330':baseColor};
 }

@@ -238,6 +238,7 @@ export function GeneratorPanel({
                 <option value="style-e">California / Suburb</option>
                 <option value="style-f">Indian / Mumbai</option>
                 <option value="style-g">Chinese / Urban Block</option>
+                <option value="style-h">Italian / Rome</option>
               </select>
             </label>
             <label style={label}>
@@ -511,6 +512,7 @@ export function GeneratorPanel({
                 <option value="style-e">California / Suburb</option>
                 <option value="style-f">Indian / Mumbai</option>
                 <option value="style-g">Chinese / Urban Block</option>
+                <option value="style-h">Italian / Rome</option>
               </select>
             </label>
             <label style={label}>
@@ -795,6 +797,27 @@ export function GeneratorPanel({
                 }}
               >
                 Chinese Block
+              </button>
+              <button
+                style={{ ...input, cursor: 'pointer' }}
+                onClick={() => {
+                  onLighting('mood-b');
+                  applyStreet(
+                    {
+                      seed: 39104,
+                      count: 5,
+                      layout: 'Both sides',
+                      density: 'Attached',
+                      district: 'Dining & nightlife',
+                      roadWidth: 8.0,
+                      neon: 'Off',
+                      weathering: 30,
+                    },
+                    'style-h'
+                  );
+                }}
+              >
+                Rome Trastevere
               </button>
             </div>
           </>

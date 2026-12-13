@@ -598,6 +598,7 @@ export function addVintageStreetlamp(
     }
     b.addBeveledBox('iron', cx - 0.17, y0 + 3.62, cz - 0.17, cx + 0.17, y0 + 3.70, cz + 0.17, 0.016, 0.6);
     if (addLight) {
+      addPoleStreetSignBlades(b, cx, y0 + 2.75, cz);
       const ptLight = new THREE.PointLight('#ffbe6b', 0, 11.0, 1.75);
       ptLight.position.set(cx, y0 + 3.40, cz);
       dynamicLights.push({ light: ptLight, kind: 'lamp' });
@@ -621,6 +622,7 @@ export function addVintageStreetlamp(
     b.addCylinder('iron', cx, y0 + 4.08, y0 + 4.18, cz + 0.56, 0.13, 0.04, 12);
     b.addSphere('lampGlobe', cx, y0 + 3.92, cz + 0.56, 0.18, 14, 10);
     if (addLight) {
+      addPoleStreetSignBlades(b, cx, y0 + 3.22, cz);
       const ptLight = new THREE.PointLight('#ffca7a', 0, 12.5, 1.7);
       ptLight.position.set(cx, y0 + 3.85, cz + 0.56);
       dynamicLights.push({ light: ptLight, kind: 'lamp' });
@@ -637,6 +639,7 @@ export function addVintageStreetlamp(
     b.addBox('lampGlobe', cx - 0.10, y0 + 3.24, cz - 0.10, cx + 0.10, y0 + 3.58, cz + 0.10, 0.5);
     b.addCylinder('iron', cx, y0 + 3.58, y0 + 3.74, cz, 0.18, 0.03, 4);
     if (addLight) {
+      addPoleStreetSignBlades(b, cx, y0 + 2.66, cz);
       const ptLight = new THREE.PointLight('#ffc878', 0, 11.0, 1.75);
       ptLight.position.set(cx, y0 + 3.40, cz);
       dynamicLights.push({ light: ptLight, kind: 'lamp' });
@@ -681,7 +684,7 @@ export function addVintageStreetlamp(
     return;
   }
 
-  // Classic Parisian / SoHo fluted cast-iron boulevard streetlamp with milk-glass globe
+  // Classic Parisian / SoHo / Roman fluted cast-iron boulevard streetlamp with milk-glass globe
   b.addCylinder('iron', cx, y0, y0 + 0.18, cz, 0.20, 0.17, 8);
   b.addCylinder('iron', cx, y0 + 0.18, y0 + 0.72, cz, 0.15, 0.095, 8);
   b.addCylinder('brass', cx, y0 + 0.70, y0 + 0.76, cz, 0.11, 0.11, 10);
@@ -700,10 +703,169 @@ export function addVintageStreetlamp(
   b.addSphere('brass', cx + 0.26, y0 + 3.18, cz, 0.026, 8, 6);
 
   if (addLight) {
+    if (style === 'style-b') {
+      addPoleStreetSignBlades(b, cx, y0 + 2.74, cz);
+    }
     const ptLight = new THREE.PointLight('#ffbe6b', 0, 11.5, 1.75);
     ptLight.position.set(cx, y0 + 3.42, cz);
     dynamicLights.push({ light: ptLight, kind: 'lamp' });
   }
+}
+
+/** Authentic crossed double-sided municipal DOT street-name blades mounted on corner streetlamp poles (NYC, CA, Tokyo). */
+function addPoleStreetSignBlades(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  yBot: number,
+  cz: number
+): void {
+  const bladeLen = 0.88;
+  const bladeH = 0.24;
+  const halfL = bladeLen * 0.5;
+  const halfT = 0.012;
+  // Collar clamp around pole
+  b.addCylinder('steel', cx, yBot - 0.03, yBot + bladeH + 0.24, cz, 0.068, 0.068, 8);
+
+  // Lower blade (along X axis, readable from +/-Z)
+  const y0 = yBot;
+  const y1 = yBot + bladeH;
+  b.addBox('iron', cx - halfL, y0, cz - halfT, cx + halfL, y1, cz + halfT, 0.5);
+  b.addQuadUV(
+    'streetSign',
+    [cx - halfL + 0.01, y0 + 0.01, cz + halfT + 0.004],
+    [cx + halfL - 0.01, y0 + 0.01, cz + halfT + 0.004],
+    [cx + halfL - 0.01, y1 - 0.01, cz + halfT + 0.004],
+    [cx - halfL + 0.01, y1 - 0.01, cz + halfT + 0.004],
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1]
+  );
+  b.addQuadUV(
+    'streetSign',
+    [cx + halfL - 0.01, y0 + 0.01, cz - halfT - 0.004],
+    [cx - halfL + 0.01, y0 + 0.01, cz - halfT - 0.004],
+    [cx - halfL + 0.01, y1 - 0.01, cz - halfT - 0.004],
+    [cx + halfL - 0.01, y1 - 0.01, cz - halfT - 0.004],
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1]
+  );
+
+  // Upper perpendicular cross-street blade (along Z axis, readable from +/-X)
+  const uy0 = y1 + 0.02;
+  const uy1 = uy0 + bladeH;
+  b.addBox('iron', cx - halfT, uy0, cz - halfL, cx + halfT, uy1, cz + halfL, 0.5);
+  b.addQuadUV(
+    'streetSign',
+    [cx + halfT + 0.004, uy0 + 0.01, cz + halfL - 0.01],
+    [cx + halfT + 0.004, uy0 + 0.01, cz - halfL + 0.01],
+    [cx + halfT + 0.004, uy1 - 0.01, cz - halfL + 0.01],
+    [cx + halfT + 0.004, uy1 - 0.01, cz + halfL - 0.01],
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1]
+  );
+  b.addQuadUV(
+    'streetSign',
+    [cx - halfT - 0.004, uy0 + 0.01, cz - halfL + 0.01],
+    [cx - halfT - 0.004, uy0 + 0.01, cz + halfL - 0.01],
+    [cx - halfT - 0.004, uy1 - 0.01, cz + halfL - 0.01],
+    [cx - halfT - 0.004, uy1 - 0.01, cz - halfL + 0.01],
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1]
+  );
+}
+
+/** Mid-facade projecting double-sided cantilever lightbox / enamel sign mounted on steel wall brackets & tie rod! */
+function addProjectingMidSign(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  frame: FacadeFrame,
+  sPos: number,
+  yBot: number,
+  signLen: number,
+  signH: number,
+  matKey: 'projSignA' | 'projSignB'
+): void {
+  const d0 = 0.24;
+  const d1 = d0 + signLen;
+  const halfT = 0.075;
+  const yTop = yBot + signH;
+
+  // Wall-mounted steel bracket plates & horizontal cantilever arms
+  frame.addBox(b, 'iron', sPos - 0.08, yBot - 0.04, 0.0, sPos + 0.08, yTop + 0.04, 0.035, 0.5);
+  frame.addBox(b, 'iron', sPos - 0.035, yBot + 0.06, 0.02, sPos + 0.035, yBot + 0.12, d0 + 0.06, 0.5);
+  frame.addBox(b, 'iron', sPos - 0.035, yTop - 0.12, 0.02, sPos + 0.035, yTop - 0.06, d0 + 0.06, 0.5);
+
+  // Diagonal tension tie-rod from upper wall anchor to outer top edge of sign cabinet
+  const anchorPt = frame.pt(sPos, yTop + Math.min(0.55, signLen * 0.28), 0.02);
+  const outerPt = frame.pt(sPos, yTop - 0.02, d0 + signLen * 0.72);
+  b.addOrientedCylinder('iron', anchorPt, outerPt, 0.016, 0.016, 6);
+
+  // Solid 3D dark-iron lightbox cabinet housing
+  frame.addBeveledBox(b, 'iron', sPos - halfT, yBot, d0, sPos + halfT, yTop, d1, 0.015, 0.6);
+
+  // Double-sided illuminated graphic faces with exact [0..1] UVs
+  const pad = 0.03;
+  const sR = sPos + halfT + 0.006;
+  const sL = sPos - halfT - 0.006;
+  b.addQuadUV(
+    matKey,
+    frame.pt(sR, yBot + pad, d1 - pad),
+    frame.pt(sR, yBot + pad, d0 + pad),
+    frame.pt(sR, yTop - pad, d0 + pad),
+    frame.pt(sR, yTop - pad, d1 - pad),
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1]
+  );
+  b.addQuadUV(
+    matKey,
+    frame.pt(sL, yBot + pad, d0 + pad),
+    frame.pt(sL, yBot + pad, d1 - pad),
+    frame.pt(sL, yTop - pad, d1 - pad),
+    frame.pt(sL, yTop - pad, d0 + pad),
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1]
+  );
+}
+
+/** Wall-mounted municipal street-name plaque on convex building corner (Paris blue enamel, Rome marble, HK bilingual, Mumbai BMC). */
+function addCornerStreetSign(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  frame: FacadeFrame,
+  yBot: number,
+  side: 'left' | 'right',
+  style: StyleKey
+): void {
+  const plaqueW = 0.78;
+  const plaqueH = 0.39;
+  const margin = 0.18;
+  const s0 = side === 'left' ? margin : frame.width - margin - plaqueW;
+  const s1 = s0 + plaqueW;
+  const y0 = yBot;
+  const y1 = yBot + plaqueH;
+  const frameMat: ShopMatKey = style === 'style-h' ? 'cornice' : 'iron';
+
+  frame.addBeveledBox(b, frameMat, s0 - 0.025, y0 - 0.025, 0.0, s1 + 0.025, y1 + 0.025, 0.038, 0.008, 0.5);
+  b.addQuadUV(
+    'streetSign',
+    frame.pt(s0, y0, 0.043),
+    frame.pt(s1, y0, 0.043),
+    frame.pt(s1, y1, 0.043),
+    frame.pt(s0, y1, 0.043),
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1]
+  );
 }
 
 /** Stylized urban parked e-scooter / moped placed neatly along sidewalk curb! */
@@ -1932,6 +2094,35 @@ function buildUpperFacade(
         const louvW = Math.min(0.24, winW * 0.22);
         frame.addBox(b, 'shopfront', w0 + 0.02, winBot + 0.04, 0.01, w0 + 0.02 + louvW, winTop - 0.04, 0.055, 0.7);
         frame.addBox(b, 'shopfront', w1 - 0.02 - louvW, winBot + 0.04, 0.01, w1 - 0.02, winTop - 0.04, 0.055, 0.7);
+      } else if (style === 'style-h') {
+        // Italian / Rome Trastevere: travertine classical architrave lintel, Roman green louvered shutters & terracotta window boxes!
+        frame.addBeveledBox(b, 'cornice', w0 - 0.20, winTop + 0.01, -0.02, w1 + 0.20, winTop + 0.16, 0.14, 0.014, 0.9);
+        frame.addBeveledBox(b, 'cornice', w0 - 0.12, winBot - 0.12, -0.02, w1 + 0.12, winBot, 0.12, 0.012, 0.8);
+        const shutW = Math.min(0.30, (bayW - winW) * 0.38);
+        if (shutW >= 0.14) {
+          frame.addBox(b, 'shopfront', w0 - shutW - 0.05, winBot + 0.02, 0.01, w0 - 0.05, winTop - 0.02, 0.058, 0.7);
+          frame.addBox(b, 'shopfront', w1 + 0.05, winBot + 0.02, 0.01, w1 + shutW + 0.05, winTop - 0.02, 0.058, 0.7);
+        }
+        if (lvlIdx === 0 && balcMode !== 'none') {
+          const railH = winBot + 0.72;
+          const railD = 0.18;
+          frame.addBox(b, 'iron', w0 - 0.05, railH - 0.02, railD - 0.018, w1 + 0.05, railH + 0.018, railD + 0.018, 0.5);
+          frame.addBox(b, 'iron', w0 - 0.05, winBot + 0.04, railD - 0.014, w1 + 0.05, winBot + 0.07, railD + 0.014, 0.5);
+          const spCnt = Math.max(6, Math.round(winW / 0.15));
+          for (let sp = 0; sp <= spCnt; sp++) {
+            const sx = w0 - 0.03 + ((winW + 0.06) * sp) / spCnt;
+            frame.addBox(b, 'iron', sx - 0.008, winBot + 0.06, railD - 0.008, sx + 0.008, railH - 0.02, railD + 0.008, 0.4);
+          }
+        }
+        if (frame.dir === '+z' && hash2(baySeed, 59) < 0.72) {
+          frame.addBox(b, 'planterPot', wm - 0.28, winBot + 0.02, 0.015, wm + 0.28, winBot + 0.17, 0.13, 0.6);
+          const fPt = frame.pt(wm, winBot + 0.16, 0.085);
+          foliage.addPottedPlant(fPt[0], fPt[1], fPt[2], 0.24, baySeed + 71, 'olive');
+          for (const dx of [-0.16, 0, 0.16]) {
+            const gp = frame.pt(wm + dx, winBot + 0.23, 0.095);
+            b.addSphere('flowerRed', gp[0], gp[1], gp[2], 0.038, 7, 6);
+          }
+        }
       } else if (style === 'style-b') {
         // SoHo Brick: exposed black steel lintel beam + subtle iron window sill grille
         frame.addBox(b, 'iron', w0 - 0.12, winTop + 0.015, 0.005, w1 + 0.12, winTop + 0.135, 0.065, 0.8);
@@ -2076,6 +2267,54 @@ function buildUpperFacade(
       for (let pi = 0; pi <= posts; pi++) {
         const px = vb0 + 0.06 + ((vb1 - vb0 - 0.12) * pi) / posts;
         frame.addBox(b, 'iron', px - 0.014, paraTop + 0.05, vbD - 0.055, px + 0.014, paraTop + 0.26, vbD - 0.025, 0.4);
+      }
+    }
+
+    // === MID-FACADE PROJECTING CANTILEVER SIGNS & WALL-MOUNTED MUNICIPAL STREET PLAQUES ===
+    if (frame.dir === '+z' && usableW >= 3.0 && spec?.signage !== false) {
+      const pierL = sMin + Math.max(0.24, marginL * 0.48);
+      const pierR = sMax - Math.max(0.24, marginR * 0.48);
+      const signRoll = hash2((spec?.seed ?? 31) + lvlIdx * 29, Math.round(frame.plane * 17 + W * 11));
+
+      if (style === 'style-g') {
+        // Hong Kong / Chinese urban streetscape: layered projecting lightboxes jutting out from 2nd–4th floors!
+        if (lvlIdx === 0) {
+          addProjectingMidSign(b, frame, pierL, sy0 + 0.45, 2.05, 0.86, 'projSignA');
+          if (usableW >= 5.0) {
+            addProjectingMidSign(b, frame, pierR, sy0 + 0.92, 1.38, 0.72, 'projSignB');
+          }
+        } else if (lvlIdx === 1 && signRoll < 0.78) {
+          const sPick = signRoll < 0.42 ? pierR : pierL;
+          addProjectingMidSign(b, frame, sPick, sy0 + 0.55, 1.72, 0.78, signRoll < 0.42 ? 'projSignA' : 'projSignB');
+        } else if (lvlIdx === 2 && signRoll < 0.45 && usableW >= 4.8) {
+          addProjectingMidSign(b, frame, pierL, sy0 + 0.62, 1.45, 0.70, 'projSignB');
+        }
+      } else if (style === 'style-c') {
+        // Tokyo: crisp double-sided projecting izakaya & coffee lightboxes on 2nd–3rd floors
+        if (lvlIdx === 0) {
+          addProjectingMidSign(b, frame, pierR, sy0 + 0.58, 1.32, 0.66, signRoll < 0.5 ? 'projSignA' : 'projSignB');
+        } else if (lvlIdx === 1 && signRoll < 0.55) {
+          addProjectingMidSign(b, frame, pierL, sy0 + 0.62, 1.18, 0.60, signRoll < 0.5 ? 'projSignB' : 'projSignA');
+        }
+      } else if (style === 'style-b' || style === 'style-d') {
+        // NYC SoHo / Midtown: projecting vintage neon/deli sign on the side opposite any fire escape
+        if (lvlIdx === 0) {
+          const sPick = hasFireEscapeFacade ? (fePreferRight ? pierL : pierR) : signRoll < 0.5 ? pierL : pierR;
+          addProjectingMidSign(b, frame, sPick, sy0 + 0.52, 1.34, 0.66, signRoll < 0.55 ? 'projSignA' : 'projSignB');
+        }
+      } else if (lvlIdx === 0) {
+        // Paris (PHARMACIE/TABAC), Italy (TRATTORIA/TABACCHI), California, Mumbai: classic projecting enamel sign
+        const sPick = signRoll < 0.5 ? pierR : pierL;
+        addProjectingMidSign(b, frame, sPick, sy0 + 0.48, 1.12, 0.56, signRoll < 0.55 ? 'projSignA' : 'projSignB');
+      }
+
+      // Authentic wall-mounted municipal street-name plaques on convex building corners (Paris, Rome, HK, Mumbai)
+      if (lvlIdx === 0 && (style === 'style-a' || style === 'style-h' || style === 'style-g' || style === 'style-f')) {
+        if (leftEnd === 'convex') {
+          addCornerStreetSign(b, frame, sy0 + 0.14, 'left', style);
+        } else if (rightEnd === 'convex') {
+          addCornerStreetSign(b, frame, sy0 + 0.14, 'right', style);
+        }
       }
     }
 
@@ -2496,8 +2735,8 @@ function buildRoofPatch(
     return;
   }
 
-  // === CALIFORNIA SUBURB SPANISH REVIVAL TERRACOTTA HIP ROOF ===
-  if (style === 'style-e' && isTopmostRoof && w >= 2.2 && d >= 2.2) {
+  // === CALIFORNIA SUBURB & ITALY ROME TERRACOTTA HIP ROOF ===
+  if ((style === 'style-e' || style === 'style-h') && isTopmostRoof && w >= 2.2 && d >= 2.2) {
     const eaveS = southSpans.length > 0 && !hasRoofAt(midX, z1 + 0.18) ? 0.36 : 0;
     const eaveN = northSpans.length > 0 && !hasRoofAt(midX, z0 - 0.18) ? 0.36 : 0;
     const eaveW = westSpans.length > 0 && !hasRoofAt(x0 - 0.18, midZ) ? 0.34 : 0;
@@ -2593,31 +2832,35 @@ function buildRoofPatch(
       b.addCylinder('brass', sm, y + paraH + 0.38, y + paraH + 0.68, z1 + 0.02, 0.18, 0.18, 12);
     }
 
-    // Chinese Urban Block: Iconic 3D red rooftop character billboard mounted on steel roof truss!
-    if (style === 'style-g' && isTopmostRoof && a1 - a0 >= 4.2) {
-      const signW = Math.min(8.6, (a1 - a0) * 0.74);
+    // Chinese Urban Block: Occasional framed dark-cabinet rooftop neon lightbox on steel roof truss!
+    const roofSignRoll = hash2(Math.round(x0 * 7 + a0 * 3), Math.round(z1 * 11));
+    if (style === 'style-g' && isTopmostRoof && a1 - a0 >= 5.0 && roofSignRoll < 0.42) {
+      const signW = Math.min(7.2, (a1 - a0) * 0.66);
       const signH = signW * 0.25; // Exact 4:1 aspect ratio matching 1024x256 canvas!
-      const scx = a0 + (a1 - a0) * 0.45;
+      const scx = a0 + (a1 - a0) * 0.5;
       const sz = z1 - 0.55;
-      const sy0 = y + paraH + 0.16;
+      const sy0 = y + paraH + 0.20;
       const sy1 = sy0 + signH;
-      // Steel truss frame & diagonal back braces
+      // Steel truss legs & diagonal back braces
       const posts = Math.max(3, Math.round(signW / 1.8) + 1);
       for (let pi = 0; pi < posts; pi++) {
         const px = scx - signW * 0.5 + (signW * pi) / (posts - 1);
-        b.addBox('iron', px - 0.035, y + 0.02, sz - 0.04, px + 0.035, sy1, sz + 0.04, 0.5);
-        b.addOrientedCylinder('iron', [px, y + 0.04, sz - 0.95], [px, sy1 - 0.22, sz - 0.03], 0.024, 0.024, 6);
+        b.addBox('iron', px - 0.035, y + 0.02, sz - 0.06, px + 0.035, sy0 + 0.08, sz + 0.02, 0.5);
+        b.addOrientedCylinder('iron', [px, y + 0.04, sz - 0.92], [px, sy1 - 0.18, sz - 0.12], 0.024, 0.024, 6);
       }
-      b.addBox('iron', scx - signW * 0.5, sy0, sz - 0.04, scx + signW * 0.5, sy0 + 0.06, sz + 0.04, 0.5);
-      b.addBox('iron', scx - signW * 0.5, sy1 - 0.06, sz - 0.04, scx + signW * 0.5, sy1, sz + 0.04, 0.5);
-      b.addQuad(
+      // Solid 3D dark-metal lightbox cabinet housing behind the neon face
+      b.addBeveledBox('iron', scx - signW * 0.5 - 0.06, sy0 - 0.05, sz - 0.16, scx + signW * 0.5 + 0.06, sy1 + 0.05, sz + 0.06, 0.02, 0.7);
+      // Full-frame [0..1] UV mapped glowing sign face
+      b.addQuadUV(
         'rooftopSign',
-        [scx - signW * 0.5, sy0, sz + 0.06],
-        [scx + signW * 0.5, sy0, sz + 0.06],
-        [scx + signW * 0.5, sy1, sz + 0.06],
-        [scx - signW * 0.5, sy1, sz + 0.06],
-        1,
-        1
+        [scx - signW * 0.5, sy0, sz + 0.068],
+        [scx + signW * 0.5, sy0, sz + 0.068],
+        [scx + signW * 0.5, sy1, sz + 0.068],
+        [scx - signW * 0.5, sy1, sz + 0.068],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1]
       );
     }
   }

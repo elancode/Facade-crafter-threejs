@@ -344,6 +344,10 @@ function generateSlotSpec(
     // Chinese Urban Block: 4-7 story walk-up residential/commercial apartment blocks
     minF = 4;
     maxF = district === 'Boulevard & hotels' ? 7 : 6;
+  } else if (style === 'style-h') {
+    // Italian / Rome Trastevere: 3-5 story warm ochre terracotta palazzi
+    minF = 3;
+    maxF = district === 'Boulevard & hotels' ? 5 : 4;
   } else if (district === 'Boulevard & hotels') {
     minF = type === 'Hotel' ? 4 : 3;
     maxF = style === 'style-a' ? 6 : 7;

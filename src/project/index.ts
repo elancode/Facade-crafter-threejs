@@ -115,6 +115,14 @@ export const PROJECT_CONFIG: ProjectConfig = {
         { min: [-9.0, 0, -6.5], max: [9.0, 20.8, 6.5] },
       ],
     },
+    {
+      id: 'italy-rome',
+      label: 'Rome Trastevere',
+      defaultStyle: 'style-h',
+      boxes: [
+        { min: [-6.0, 0, -4.5], max: [6.0, 14.0, 4.5] },
+      ],
+    },
   ],
   styles: [
     { id: 'style-a', label: 'Paris', accent: '#2f6e5b' },
@@ -124,6 +132,7 @@ export const PROJECT_CONFIG: ProjectConfig = {
     { id: 'style-e', label: 'California', accent: '#c97843' },
     { id: 'style-f', label: 'Mumbai', accent: '#d4822a' },
     { id: 'style-g', label: 'Chinese', accent: '#c83226' },
+    { id: 'style-h', label: 'Italy', accent: '#b84a32' },
   ],
   lightingOptions: [
     {
