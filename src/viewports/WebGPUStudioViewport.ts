@@ -32,6 +32,7 @@ import {
   ProjectConfig,
   StyleKey,
 } from '../core/types';
+import type { BuildingSpec } from '../project/procedural';
 import { TextureLoadProgress } from '../building/pbrHelpers';
 
 export type GPUBackendKind = 'WebGPU' | 'WebGL2';
@@ -53,7 +54,8 @@ export interface ProjectSceneDriver {
     style: StyleKey,
     lighting: LightingKey,
     toggleA: boolean,
-    toggleB: boolean
+    toggleB: boolean,
+    spec?: BuildingSpec
   ) => GeneratedSceneResult;
   onLightingChange: (style: StyleKey, lighting: LightingKey) => void;
   setEnvironmentMap: (envMap: THREE.Texture | null) => void;
@@ -449,7 +451,8 @@ export class WebGPUStudioViewport {
     state: MassingState,
     style: StyleKey,
     toggleA: boolean,
-    toggleB: boolean
+    toggleB: boolean,
+    spec?: BuildingSpec
   ): void {
     this.lastState = state;
     this.currentStyle = style;
@@ -465,7 +468,7 @@ export class WebGPUStudioViewport {
     }
 
     this.driver.onLightingChange(style, this.currentLighting);
-    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB);
+    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB, spec);
     this.contentRoot.add(res.group);
     this.currentBounds.copy(res.bounds);
     this.currentTick = res.onTick;

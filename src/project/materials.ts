@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { LightingKey, StyleKey } from '../core/types';
+import { signIdentity, seeded, type BuildingSpec } from './procedural';
 import {
   ACGTextureManager,
   createCanvasTexture,
@@ -1430,6 +1431,42 @@ export class ShopfrontMaterials {
 
   public getStyleSet(style: StyleKey): Record<ShopMatKey, THREE.Material> {
     return this.sets[style];
+  }
+
+  private identityKey = '';
+  private baseColors = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+  public applyIdentity(style:StyleKey,spec?:BuildingSpec):void {
+    const key=style+JSON.stringify(spec??null);
+    if(this.identityKey===key)return;
+    this.identityKey=key;
+    const set=this.sets[style];
+    for(const [m,c] of this.baseColors)m.color.copy(c);
+    for(const k of ['upperWall','shopfront','trim','cornice'] as ShopMatKey[]){
+      const m=set[k] as THREE.MeshStandardMaterial;
+      if(!this.baseColors.has(m))this.baseColors.set(m,m.color.clone());
+      if(spec){
+        const r=seeded(spec.seed+k.length*37);
+        m.color.copy(this.baseColors.get(m)!).multiplyScalar((.88+r()*.16)*(1-spec.weathering*.0017));
+      }
+    }
+    const fascia=(set.fasciaSign as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
+    const blade=(set.bladeSign as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
+    const fc=fascia.image as HTMLCanvasElement,bc=blade.image as HTMLCanvasElement;
+    const ctx=fc.getContext('2d')!, bctx=bc.getContext('2d')!;
+    if(!spec){drawFasciaSignCanvas(ctx,fc.width,fc.height,style);drawBladeSignCanvas(bctx,bc.width,bc.height,style);}
+    else {
+      const {name,label,color}=signIdentity(spec,style);
+      const draw=(c:CanvasRenderingContext2D,w:number,h:number,isBlade:boolean)=>{
+        c.fillStyle=color;c.fillRect(0,0,w,h);
+        c.strokeStyle='#e9d5a9';c.lineWidth=5;c.strokeRect(12,12,w-24,h-24);
+        if(spec.business==='Convenience store'){c.fillStyle='#ebc161';c.fillRect(0,0,w,h*.12);c.fillStyle='#d75841';c.fillRect(0,h*.88,w,h*.12);}
+        c.fillStyle='#fff6e7';c.textAlign='center';c.textBaseline='middle';
+        c.font='700 '+Math.round(h*(isBlade?.14:.28))+'px sans-serif';c.fillText(label,w/2,h*.43,w*.88);
+        c.font='500 '+Math.round(h*(isBlade?.09:.15))+'px sans-serif';c.fillText(name,w/2,h*.72,w*.82);
+      };
+      draw(ctx,fc.width,fc.height,false);draw(bctx,bc.width,bc.height,true);
+    }
+    fascia.needsUpdate=true;blade.needsUpdate=true;
   }
 
   public setEnvironmentMap(envMap: THREE.Texture | null): void {

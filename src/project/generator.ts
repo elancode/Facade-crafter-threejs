@@ -17,6 +17,7 @@ import {
   MaterialGeometryBatcher,
 } from '../building/geometryBatcher';
 import { ShopfrontMaterials, ShopMatKey } from './materials';
+import { seeded, isRetail, type BuildingSpec } from './procedural';
 
 export const GROUND_STORY_H = 3.8;
 export const UPPER_STORY_H = 3.4;
@@ -884,7 +885,8 @@ function buildGroundStorefront(
   showAwnings: boolean,
   allBoxes: MassingBox[],
   entrances: EntranceSpot[],
-  hasSignAllowed: boolean
+  hasSignAllowed: boolean,
+  spec?: BuildingSpec
 ): number {
   const W = frame.width;
   const yMid = (v0 + shopTop) * 0.5;
@@ -905,7 +907,10 @@ function buildGroundStorefront(
   }
 
   const pierW = Math.min(0.42, usableW * 0.14);
-  const kickH = Math.min(0.66, (shopTop - v0) * 0.20);
+  const business=spec?.business;
+  const market=business==='Market'||business==='Convenience store';
+  const noodle=business==='Ramen shop'||business==='Izakaya';
+  const kickH = Math.min(market?0.38:0.66, (shopTop - v0) * 0.20);
   const friezeH = Math.min(0.80, (shopTop - v0) * 0.22);
   const friezeBot = shopTop - friezeH;
   const cornBot = shopTop - 0.16;
@@ -962,7 +967,7 @@ function buildGroundStorefront(
   const inner0 = sMin + pierW;
   const inner1 = sMax - pierW;
   const innerW = inner1 - inner0;
-  const bayCount = Math.max(1, Math.round(innerW / 2.6));
+  const bayCount = Math.max(1, Math.round(innerW / (market?3.5:business==='Sushi bar'?1.9:2.6)));
   const bayW = innerW / bayCount;
   const mullionW = 0.15;
 
@@ -1007,7 +1012,7 @@ function buildGroundStorefront(
       frame.addBox(b, 'shopfront', op1 - 0.06, v0 + 0.038, recessD, op1, friezeBot - 0.05, 0.0, 1.0);
 
       // Tokyo Kissa signature: authentic 3-panel indigo split Noren fabric entrance curtain clearly visible under canopy!
-      if (style === 'style-c' && opW >= 1.0) {
+      if ((noodle || business==='Sushi bar' || (style === 'style-c' && (!spec || business==='Coffee shop'))) && opW >= 1.0) {
         const rodY = Math.min(doorTop - 0.14, v0 + 2.22);
         const norenBot = rodY - 0.62;
         const norenD = 0.02;
@@ -1118,7 +1123,7 @@ function buildGroundStorefront(
 
       const shelfTop = sillTop + 0.06;
       frame.addBox(b, 'counterWood', op0 + 0.08, sillTop - 0.04, -0.54, op1 - 0.08, shelfTop, -0.20, 0.9);
-      if (opW >= 1.25) {
+      if (opW >= 1.25 && (!spec || business==='Coffee shop' || business==='Bakery' || business==='Patisserie')) {
         const wMid = (op0 + op1) * 0.5;
         const pStand = frame.pt(wMid - opW * 0.22, shelfTop, -0.36);
         b.addCylinder('brass', pStand[0], shelfTop, shelfTop + 0.11, pStand[2], 0.045, 0.022, 10);
@@ -1139,9 +1144,29 @@ function buildGroundStorefront(
     }
   }
 
+  if(spec && hasSignAllowed) {
+    if(noodle || business==='Sushi bar') {
+      for(const s of [inner0+.18,inner1-.18]){
+        const p=frame.pt(s,Math.min(shopTop-.9,v0+2.45),.43);
+        b.addCylinder('iron',p[0],p[1]+.22,p[1]+.42,p[2],.025,.025,8);
+        b.addSphere(noodle?'flowerRed':'warmGlow',p[0],p[1],p[2],.20,14,10);
+        for(const yy of [-.12,.12])b.addCylinder('iron',p[0],p[1]+yy,p[1]+yy+.035,p[2],.15,.15,12);
+      }
+    }
+    if(market) {
+      frame.addBox(b,'iron',inner0,friezeBot-.05,.03,inner1,friezeBot+.12,.10);
+      frame.addBox(b,'warmGlow',inner0,friezeBot+.12,.04,inner1,friezeBot+.19,.105);
+      if(business==='Market' && innerW>=3){
+        const p=frame.pt(inner0+.5,.35,.45);
+        b.addBox('counterWood',p[0]-.32,.02,p[2]-.28,p[0]+.32,.55,p[2]+.28);
+        for(let j=0;j<5;j++)b.addSphere(j%2?'flowerRed':'bottleGreen',p[0]+(j-2)*.1,.60,p[2],.075,8,6);
+      }
+    }
+  }
+
   // 5. Crisp gilded / backlit shopfront fascia sign board (mounted proudly on frieze!)
   if (hasSignAllowed && innerW >= 2.2) {
-    const signW = Math.min(innerW - 0.36, 4.8);
+    const signW = Math.min(innerW - 0.36, market?10:4.8);
     const signH = Math.min(friezeH - 0.22, 0.56);
     const sMid = (inner0 + inner1) * 0.5;
     const signY0 = friezeBot + (cornBot - friezeBot - signH) * 0.5;
@@ -1226,7 +1251,8 @@ function buildUpperFacade(
   v0: number,
   v1: number,
   style: StyleKey,
-  allBoxes: MassingBox[]
+  allBoxes: MassingBox[],
+  spec?: BuildingSpec
 ): void {
   const W = frame.width;
   const trimPad = frame.isXAxisWall ? 0.004 : 0.0;
@@ -1275,7 +1301,8 @@ function buildUpperFacade(
       continue;
     }
 
-    const bayCount = Math.max(1, Math.round(span / 2.25));
+    const rng=seeded((spec?.seed??0)+Math.round(frame.width*100)+Math.round(sy0*100));
+    const bayCount = Math.max(1, Math.round(span / (spec?1.95+rng()*.70:2.25)));
     const bayW = span / bayCount;
     const winW = Math.min(bayW * 0.58, style === 'style-b' ? 1.34 : 1.22);
     const winBot = sy0 + (style === 'style-a' ? 0.44 : 0.72);
@@ -2007,13 +2034,80 @@ function buildSoffitPatch(
 /**
  * Generates the complete, 100% dynamic Facade Crafter PBR scene from any MassingState.
  */
+function buildPlainGround(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,y0:number,y1:number,spec:BuildingSpec,style:StyleKey):void {
+  const w=f.width,office=spec.type==='Office',warehouse=spec.type==='Warehouse',street=f.dir==='+z';
+  for(let lo=y0;lo<y1-.12;){
+    const hi=Math.min(y1,lo+(lo<.15?3.8:3.4)),h=hi-lo;
+    const n=Math.max(1,Math.round(w/(warehouse?4.5:office?1.65:2.5)));
+    for(let i=0;i<n;i++){
+      const a=w*i/n,z=w*(i+1)/n,bw=z-a,entry=street&&lo<.15&&i===Math.floor(n/2)&&bw>=1.2;
+      const sill=entry?lo+.04:lo+(office?.22:.85),head=Math.min(hi-.24,sill+(entry?2.35:office?h-.45:1.45));
+      if(bw<.85||head<=sill+.15){f.addBox(b,'upperWall',a,lo,-.22,z,hi,0);continue;}
+      const gap=Math.min(office?.10:.38,bw*.2),l=a+gap,r=z-gap;
+      const wall:ShopMatKey=warehouse?'steel':'upperWall';
+      f.addBox(b,wall,a,lo,-.22,l,hi,0);f.addBox(b,wall,r,lo,-.22,z,hi,0);
+      f.addBox(b,wall,l,lo,-.22,r,sill,0);f.addBox(b,wall,l,head,-.22,r,hi,0);
+      if(warehouse&&entry){
+        f.addBox(b,'iron',l,sill,-.16,r,head,.02);
+        for(let yy=sill+.1;yy<head;yy+=.18)f.addBox(b,'steel',l,yy,.02,r,yy+.025,.045);
+      }else if(entry&&!office){
+        f.addBox(b,'accentWood',l,sill,-.16,r,head,-.015);
+        f.addBox(b,'brass',r-.12,sill+1,.0,r-.08,sill+1.16,.06);
+      }else{
+        f.addBox(b,office?'iron':'trim',l,sill,-.16,r,head,-.08);
+        f.addQuad(b,'upperGlass',l+.06,sill+.06,r-.06,head-.06,-.06);
+        f.addBox(b,'upperRoomDim',l+.06,sill+.06,-.21,r-.06,head-.06,-.18);
+        if(!office&&style==='style-a')f.addBox(b,'cornice',l-.06,sill-.065,-.02,r+.06,sill,.12);
+      }
+    }
+    f.addBox(b,office?'iron':'cornice',0,hi-.08,-.01,w,hi,.08);
+    lo=hi;
+  }
+}
+function buildBusinessInterior(b:MaterialGeometryBatcher<ShopMatKey>,box:MassingBox,spec:BuildingSpec,lights:DynamicShopLight[]):void {
+  if(box.min[1]>.1||box.max[1]<2.5)return;
+  const x0=box.min[0]+.32,x1=box.max[0]-.32,z0=box.min[2]+.32,z1=box.max[2]-.32,w=x1-x0,d=z1-z0,cy=Math.min(box.max[1],3.8)-.2;
+  if(w<2||d<2)return;
+  b.addBox('interiorFloor',x0,.01,z0,x1,.06,z1);b.addBox('interiorCeiling',x0,cy,z0,x1,cy+.1,z1);
+  const retail=isRetail(spec.business),r=seeded(spec.seed),shelfDepth=.36;
+  if(retail){
+    const rows=Math.min(5,Math.max(1,Math.floor((w-1)/1.8)));
+    for(let i=0;i<rows;i++){
+      const x=x0+.6+(w-1.2)*(i+.5)/rows;
+      const a=z0+.4,z=Math.min(z1-.8,z0+d*.65);
+      if(z<=a+.3)continue;
+      b.addBox('counterWood',x-.04,.1,a,x+.04,2,z);
+      for(let y=.25;y<1.95;y+=.42){
+        b.addBox('counterTop',x-shelfDepth,y,a,x+shelfDepth,y+.045,z);
+        for(let zz=a+.13;zz<z-.09;zz+=.25){
+          const mat:ShopMatKey=spec.business==='Bakery'||spec.business==='Patisserie'?'pastryGold':r()>.5?'bottleGreen':r()>.5?'porcelain':'bottleAmber';
+          b.addBox(mat,x-.25,y+.05,zz-.08,x-.08,y+.22+r()*.1,zz+.08);
+          b.addBox(mat,x+.08,y+.05,zz-.08,x+.25,y+.22+r()*.1,zz+.08);
+        }
+      }
+    }
+  } else {
+    const a=x0+.45,z=z0+Math.min(1.5,d*.3),end=x1-.45;
+    b.addBox('counterWood',a,.06,z-.35,end,.98,z+.35);
+    b.addBox('counterTop',a-.04,.98,z-.4,end+.04,1.06,z+.4);
+    for(let x=a+.3;x<end-.12;x+=.65){
+      b.addCylinder('porcelain',x,1.06,1.15,z,.105,.16,12);
+      if(spec.business==='Sushi bar')b.addBox('flowerRed',x-.06,1.15,z-.035,x+.06,1.20,z+.035);
+      b.addCylinder('iron',x,.06,.58,z+.84,.045,.045,10);
+      b.addCylinder('chairAccent',x,.58,.67,z+.84,.18,.18,12);
+    }
+  }
+  b.addBox('warmGlow',x0+.35,cy-.04,z0+d*.5-.06,x1-.35,cy-.01,z0+d*.5+.06);
+  if(lights.length<3){const l=new THREE.PointLight(retail?'#fff2d8':'#ffc476',.4,10,1.7);l.position.set((x0+x1)/2,cy-.4,(z0+z1)/2);lights.push({light:l,kind:'interior'});}
+}
 export function generateShopfrontScene(
   state: MassingState,
   style: StyleKey,
   lighting: LightingKey,
   showTerrace: boolean,
   showAwnings: boolean,
-  materials: ShopfrontMaterials
+  materials: ShopfrontMaterials,
+  spec?: BuildingSpec
 ): ShopfrontBuildResult {
   const batcher = new MaterialGeometryBatcher<ShopMatKey>();
   const foliage = new BotanicalFoliageBatcher();
@@ -2054,7 +2148,16 @@ export function generateShopfrontScene(
   });
   sortedRoofs.forEach((rp, idx) => {
     const isTopmost = Math.abs(rp.plane - maxRoofY) < 0.25;
-    buildRoofPatch(batcher, rp, state.boxes, style, idx === 0, isTopmost);
+    if(spec && spec.roof==='Gabled' && isTopmost && state.boxes.length===1){
+      const {u0:x0,u1:x1,v0:z0,v1:z1}=rp.rect,y=rp.plane,mid=(z0+z1)/2,peak=y+Math.min(3,(z1-z0)*.24);
+      const a:[number,number,number]=[x0,y,z0], c:[number,number,number]=[x1,y,z0], d:[number,number,number]=[x1,y,z1], e:[number,number,number]=[x0,y,z1], r0:[number,number,number]=[x0,peak,mid],r1:[number,number,number]=[x1,peak,mid];
+      batcher.addQuad('roof',a,r0,r1,c,2,2);batcher.addQuad('roof',r0,e,d,r1,2,2);
+      batcher.addQuad('upperWall',a,e,r0,r0);batcher.addQuad('upperWall',d,c,r1,r1);
+      batcher.addBox('cornice',x0-.10,y-.06,z0-.10,x1+.10,y+.06,z1+.10,1.5);
+    }else if(spec && spec.roof==='Flat'){
+      const {u0:x0,u1:x1,v0:z0,v1:z1}=rp.rect,y=rp.plane;
+      batcher.addBox('roof',x0,y-.05,z0,x1,y+.08,z1,2);
+    }else buildRoofPatch(batcher, rp, state.boxes, style, idx === 0 && (!spec || spec.business==='Coffee shop'), isTopmost);
   });
 
   // Pick prominent ground facades for fascia signage & projecting corner blade signs
@@ -2085,7 +2188,9 @@ export function generateShopfrontScene(
         vp === bestFrontPatch ||
         vp === bestSidePatch ||
         (vp.dir === '+z' && vp.u1 - vp.u0 >= 4.2);
-      vitrineCount += buildGroundStorefront(
+      if(spec?.business==='None') {
+        buildPlainGround(batcher,frame,vp.v0,shopTop,spec,style);
+      } else vitrineCount += buildGroundStorefront(
         batcher,
         frame,
         vp.v0,
@@ -2094,11 +2199,12 @@ export function generateShopfrontScene(
         showAwnings,
         state.boxes,
         entrances,
-        allowSign
+        allowSign,
+        spec
       );
 
       // Projecting backlit blade sign STRICTLY on a TRUE CONVEX outer corner pier clear of overhead cantilevers & awnings!
-      if (showAwnings && placedBladeSignCount < 2 && (vp === bestFrontPatch || vp === bestSidePatch) && frame.width >= 2.5) {
+      if (spec?.business!=='None' && showAwnings && placedBladeSignCount < 2 && (vp === bestFrontPatch || vp === bestSidePatch) && frame.width >= 2.5) {
         const ySign = shopTop - 0.54; // Centered cleanly in frieze pier clear of cornice above & awning below!
         const rEnd = classifyFacadeEnd(frame, 'right', shopTop * 0.5, state.boxes);
         const lEnd = classifyFacadeEnd(frame, 'left', shopTop * 0.5, state.boxes);
@@ -2118,17 +2224,20 @@ export function generateShopfrontScene(
       }
 
       if (vp.v1 > shopTop + 0.15) {
-        buildUpperFacade(batcher, foliage, frame, shopTop, vp.v1, style, state.boxes);
+        if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,shopTop,vp.v1,spec,style);
+        else buildUpperFacade(batcher, foliage, frame, shopTop, vp.v1, style, state.boxes, spec);
       }
     } else {
-      buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, state.boxes);
+      if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,vp.v0,vp.v1,spec,style);
+      else buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, state.boxes, spec);
     }
   }
 
   // Real 3D illuminated ground café interior inside EVERY ground-level massing box
   let tableCount = 0;
   for (const bx of state.boxes) {
-    tableCount += buildGroundInterior(batcher, bx, state.boxes, style, dynamicLights);
+    if(!spec || spec.business==='Coffee shop') tableCount += buildGroundInterior(batcher, bx, state.boxes, style, dynamicLights);
+    else if(spec.business!=='None') buildBusinessInterior(batcher,bx,spec,dynamicLights);
   }
 
   // === URBAN FRAMING: CRISP LIMESTONE SIDEWALK + PALE ARCHITECTURAL MODEL STREET + CROSSWALKS ===
@@ -2181,7 +2290,7 @@ export function generateShopfrontScene(
   }
 
   // === SIDEWALK TERRACE (TOGGLE A): BISTRO TABLES, CHALKBOARD MENU, POTTED LAURELS & STREETLAMPS ===
-  if (showTerrace) {
+  if (showTerrace && (!spec || ['Coffee shop','Restaurant','Pub','Izakaya'].includes(spec.business))) {
     const placed: PlacedCircle[] = [];
     const foliagePalette: FoliagePaletteKind =
       style === 'style-a' ? 'olive' : style === 'style-b' ? 'emerald' : 'fern';

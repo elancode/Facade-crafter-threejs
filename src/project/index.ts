@@ -8,6 +8,7 @@ import {
 } from '../core/types';
 import { TextureLoadProgress } from '../building/pbrHelpers';
 import { ProjectSceneDriver } from '../viewports/WebGPUStudioViewport';
+import type { BuildingSpec } from './procedural';
 import { ShopfrontMaterials } from './materials';
 import {
   computeShopfrontMetrics,
@@ -18,8 +19,8 @@ import {
 export const PROJECT_CONFIG: ProjectConfig = {
   id: '08-facade-craft',
   name: 'Facade Crafter',
-  subtitle: 'Boutique Storefront & Café Studio',
-  rightBadgeSub: 'Boutique Facade & Café PBR',
+  subtitle: 'Procedural Building Studio',
+  rightBadgeSub: 'Architecture & Business Grammar',
   repoSlug: 'Facade-crafter-threejs',
   scale: {
     verticalSnap: 3.4,
@@ -268,11 +269,13 @@ export function createProjectDriver(
       style: StyleKey,
       lighting: LightingKey,
       toggleA: boolean,
-      toggleB: boolean
+      toggleB: boolean,
+      spec?: BuildingSpec
     ): GeneratedSceneResult => {
       currentLighting = lighting;
       materials.applyMood(lighting);
-      const res = generateShopfrontScene(state, style, lighting, toggleA, toggleB, materials);
+      materials.applyIdentity(style, spec);
+      const res = generateShopfrontScene(state, style, lighting, toggleA, toggleB, materials, spec);
       activeLights = res.dynamicLights;
       syncLightIntensities(lighting);
       return {

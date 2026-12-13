@@ -33,6 +33,8 @@ import { RightControls } from './components/RightControls';
 import { LoadingOverlay } from './components/LoadingOverlay';
 import { ContactCard } from './components/ContactCard';
 import { PROJECT_CONFIG, createProjectDriver } from './project/index';
+import { GeneratorPanel } from './components/GeneratorPanel';
+import { massingForSpec, type BuildingSpec, hasSeating } from './project/procedural';
 
 interface HistoryState {
   past: MassingState[];
@@ -98,6 +100,7 @@ export const App: React.FC = () => {
   const [floorSnap, setFloorSnap] = useState<boolean>(true);
 
   const [style, setStyle] = useState<StyleKey>('style-a');
+  const [spec, setSpec] = useState<BuildingSpec | undefined>();
   const [lighting, setLighting] = useState<LightingKey>(config.defaultLighting);
   const [toggleA, setToggleA] = useState<boolean>(config.toggleA.defaultValue);
   const [toggleB, setToggleB] = useState<boolean>(config.toggleB.defaultValue);
@@ -220,8 +223,8 @@ export const App: React.FC = () => {
 
   const activeState = previewState ?? history.present;
   useEffect(() => {
-    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB);
-  }, [activeState, style, toggleA, toggleB]);
+    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec);
+  }, [activeState, style, toggleA, toggleB, spec]);
 
   useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
   useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
@@ -235,8 +238,9 @@ export const App: React.FC = () => {
 
   const metrics = useMemo(() => {
     const activeFaces = previewState ? computeExposedFaces(previewState) : exposedFaces;
-    return config.computeMetrics(activeState, activeFaces.filter((f) => !f.locked).length);
-  }, [activeState, exposedFaces, previewState, config]);
+    const m=config.computeMetrics(activeState, activeFaces.filter((f) => !f.locked).length);
+    return spec ? [m[0], {label:'Volumes',value:String(activeState.boxes.length)}, {label:'Seed',value:String(spec.seed)},m[3]] : m;
+  }, [activeState, exposedFaces, previewState, config, spec]);
 
   const frameStateCamera = useCallback(
     (state: MassingState) => {
@@ -271,6 +275,9 @@ export const App: React.FC = () => {
         future: [],
       }));
       setActivePreset(found.id);
+      setSpec(undefined);
+      setToggleA(true);
+      setToggleB(true);
       if (found.defaultStyle) setStyle(found.defaultStyle);
       setSelectedFaceId(findPrimaryFaceId(next));
       setToolMode('extrude');
@@ -278,6 +285,21 @@ export const App: React.FC = () => {
     },
     [config.presets, frameStateCamera]
   );
+
+  const handleGenerate = (nextSpec: BuildingSpec) => {
+    const next = createMassingFromBoxes(massingForSpec(nextSpec));
+    setSpec(nextSpec);
+    setPreviewState(null);
+    setToggleA(hasSeating(nextSpec.business) && nextSpec.business !== 'Sushi bar' && nextSpec.business !== 'Ramen shop');
+    setToggleB(nextSpec.business !== 'None' && nextSpec.business !== 'Convenience store');
+    commitState(next, findPrimaryFaceId(next));
+    setToolMode('extrude');
+    frameStateCamera(next);
+  };
+  const exportSpec = () => {
+    const blob = new Blob([JSON.stringify({version:1,style,spec:spec??null,massing:history.present,lighting,terrace:toggleA,awnings:toggleB},null,2)],{type:'application/json'});
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='facade-building.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
 
   const handleResetCamera = useCallback(() => {
     frameStateCamera(stateRef.current);
@@ -399,7 +421,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'z') {
         e.preventDefault();
@@ -439,6 +461,8 @@ export const App: React.FC = () => {
         onToggleCameraSync={() => setCameraSync((v) => !v)}
         onResetCamera={handleResetCamera}
       />
+
+      <GeneratorPanel style={style} onStyle={setStyle} onGenerate={handleGenerate} onExport={exportSpec} active={Boolean(spec)} />
 
       <SplitPane
         left={
