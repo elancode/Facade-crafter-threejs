@@ -89,30 +89,31 @@ export function generateParishMullerRoadGraph(
   size: SettlementSize,
   patternPref: RoadPattern,
   style: StyleKey,
-  riverDef: RiverDef
+  riverDef: RiverDef,
+  blockSize = 34
 ): RoadGraphResult {
   const rng = seeded(seed ^ 0x71c3a5);
   const isVillage = scale === 'Village';
   const pattern = resolvePattern(patternPref, style, scale);
+  const clampedBlock = Math.max(22, Math.min(48, blockSize));
 
-  const sizeMul = size === 'Compact' ? 0.78 : size === 'Sprawling' ? 1.24 : 1.0;
-  const maxRadius = (isVillage ? 62 : 98) * sizeMul;
+  const sizeMul = size === 'Compact' ? 0.80 : size === 'Sprawling' ? 1.24 : 1.0;
+  const maxRadius = (isVillage ? 78 : 118) * sizeMul * (clampedBlock / 34);
 
   // === 1. POPULATION DENSITY MAP (Multiple Gaussian Peaks — Fig. 2 & Fig. 4) ===
   const centerX = (rng() - 0.5) * 6;
-  const centerZ = riverDef.enabled ? riverDef.baseZ - riverDef.halfWidth - (isVillage ? 20 : 32) : -4;
+  const centerZ = riverDef.enabled ? riverDef.baseZ - riverDef.halfWidth - (isVillage ? 28 : 42) : -4;
   const peaks: PopPeak[] = [
-    { x: centerX, z: centerZ, radius: maxRadius * 0.56, weight: 1.0 },
-    { x: centerX - maxRadius * 0.42, z: centerZ + (rng() - 0.5) * 18, radius: maxRadius * 0.36, weight: 0.72 },
-    { x: centerX + maxRadius * 0.44, z: centerZ + (rng() - 0.5) * 18, radius: maxRadius * 0.36, weight: 0.72 },
+    { x: centerX, z: centerZ, radius: maxRadius * 0.58, weight: 1.0 },
+    { x: centerX - maxRadius * 0.44, z: centerZ + (rng() - 0.5) * 20, radius: maxRadius * 0.38, weight: 0.76 },
+    { x: centerX + maxRadius * 0.46, z: centerZ + (rng() - 0.5) * 20, radius: maxRadius * 0.38, weight: 0.76 },
   ];
   if (riverDef.enabled) {
-    // South bank population peak draws highways across bridges!
     peaks.push({
-      x: centerX + (rng() - 0.5) * 14,
-      z: riverDef.baseZ + riverDef.halfWidth + (isVillage ? 20 : 28),
-      radius: maxRadius * 0.44,
-      weight: 0.82,
+      x: centerX + (rng() - 0.5) * 16,
+      z: riverDef.baseZ + riverDef.halfWidth + (isVillage ? 24 : 36),
+      radius: maxRadius * 0.46,
+      weight: 0.85,
     });
   }
 
@@ -145,12 +146,12 @@ export function generateParishMullerRoadGraph(
   const edges: RoadEdge[] = [];
   const bridges: BridgeDef[] = [];
 
-  const hwWidth = isVillage ? 5.8 : 7.8;
-  const stWidth = isVillage ? 4.4 : 5.4;
-  const hwSegLen = isVillage ? 17 : 22;
-  const stSegLen = isVillage ? 15 : 19;
-  const snapDist = isVillage ? 8.5 : 10.5;
-  const minEdgeAngle = 0.44; // ~25° prevents ugly sliver wedges
+  const hwWidth = isVillage ? 5.2 : 6.6;
+  const stWidth = isVillage ? 3.8 : 4.6;
+  const hwSegLen = clampedBlock * (isVillage ? 0.92 : 1.08);
+  const stSegLen = clampedBlock * (isVillage ? 0.84 : 0.96);
+  const snapDist = clampedBlock * 0.42;
+  const minEdgeAngle = 0.52; // ~30° avoids narrow unbuildable wedges
 
   const addNode = (x: number, z: number, isHighway: boolean): number => {
     const id = nodes.length;
@@ -512,12 +513,26 @@ export function generateParishMullerRoadGraph(
     }
   }
 
-  // === 6. PLANAR HALF-EDGE MINIMAL CYCLE EXTRACTION -> ORGANIC CITY BLOCKS ===
-  const cycles = extractMinimalCycles(nodes, edges);
+  // === 6. PRUNE NAKED DEAD-END LEAF STUBS (leaves clean closed blocks + organic outer boulevards) ===
+  const degree = new Int32Array(nodes.length);
+  for (const e of edges) {
+    degree[e.a]++;
+    degree[e.b]++;
+  }
+  const prunedEdges = edges.filter((e) => {
+    if (e.isBridge) return true;
+    const isLeaf = degree[e.a] <= 1 || degree[e.b] <= 1;
+    if (!isLeaf) return true;
+    // Keep only main highway exits out of town; trim short naked street fingers
+    return e.tier === 'highway' && Math.hypot(nodes[e.b].x - nodes[e.a].x, nodes[e.b].z - nodes[e.a].z) > stSegLen * 0.75;
+  });
+
+  // === 7. PLANAR HALF-EDGE MINIMAL CYCLE EXTRACTION -> ORGANIC CITY BLOCKS ===
+  const cycles = extractMinimalCycles(nodes, prunedEdges);
 
   return {
     nodes,
-    edges,
+    edges: prunedEdges,
     bridges,
     cycles,
     peaks,
@@ -606,7 +621,7 @@ function extractMinimalCycles(nodes: RoadNode[], edges: RoadEdge[]): Pt2[][] {
       const poly: Pt2[] = nodeIds.map((id) => [nodes[id].x, nodes[id].z]);
       const area = signedArea2D(poly);
       // Positive signed area = interior face (negative = outer unbounded face!)
-      if (area > 160 && area < 4500) {
+      if (area > 180 && area < 9500) {
         cycles.push(poly);
       }
     }

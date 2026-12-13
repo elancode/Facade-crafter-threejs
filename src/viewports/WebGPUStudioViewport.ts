@@ -258,6 +258,7 @@ export class WebGPUStudioViewport {
   private studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS;
   private lastState: MassingState | null = null;
   private isSettlementActive = false;
+  private settlementFogEnabled = false;
   private lastToggleA = true;
   private lastToggleB = true;
 
@@ -651,7 +652,7 @@ export class WebGPUStudioViewport {
     if (this.isSettlementActive) {
       const skyHex = key === 'mood-c' ? '#17223d' : key === 'mood-b' ? '#d8b496' : '#cfe0f0';
       this.scene.background = new THREE.Color(skyHex);
-      this.scene.fog = new THREE.Fog(skyHex, 210, 480);
+      this.scene.fog = this.settlementFogEnabled ? new THREE.Fog(skyHex, 360, 820) : null;
     } else {
       this.scene.background = null;
       this.scene.fog = this.studioOptions.cityContext
@@ -846,6 +847,7 @@ export class WebGPUStudioViewport {
   ): void {
     this.lastState = state;
     this.isSettlementActive = Boolean(settlement);
+    this.settlementFogEnabled = Boolean(settlement?.fog);
     this.currentStyle = style;
     this.lastToggleA = toggleA;
     this.lastToggleB = toggleB;

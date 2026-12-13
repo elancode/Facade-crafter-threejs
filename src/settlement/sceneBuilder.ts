@@ -465,7 +465,7 @@ export function generateSettlementScene(
     if (len < 0.5) continue;
     const nx = -dz / len;
     const nz = dx / len;
-    const hw = e.width * 0.5 + 1.1; // Slight bleed under block curbs so zero cracks appear
+    const hw = e.width * 0.5 + 0.55;
 
     batcher.addQuad(
       roadMat,
@@ -488,7 +488,7 @@ export function generateSettlementScene(
   for (const n of nodes) {
     const w = nodeMaxWidth[n.id];
     if (w <= 0) continue;
-    const rad = w * 0.5 + 1.15;
+    const rad = w * 0.5 + 0.6;
     batcher.addCylinder(roadMat, n.x, roadY - 0.06, roadY + 0.002, n.z, rad, rad, 16);
   }
 

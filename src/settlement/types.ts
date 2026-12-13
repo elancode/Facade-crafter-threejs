@@ -17,7 +17,11 @@ export interface SettlementParams {
   scale: SettlementScale;
   size: SettlementSize;
   pattern: RoadPattern;
+  density: number;      // 20..100 (%)
+  blockSize: number;    // 24..46 (m)
+  heightScale: number;  // 60..160 (%)
   river: boolean;
+  fog: boolean;
   neon: StreetNeonMode;
   weathering: number;
 }
@@ -27,7 +31,11 @@ export const DEFAULT_SETTLEMENT_PARAMS: SettlementParams = {
   scale: 'Town',
   size: 'Standard',
   pattern: 'Auto',
+  density: 80,
+  blockSize: 34,
+  heightScale: 100,
   river: true,
+  fog: false,
   neon: 'Subtle',
   weathering: 25,
 };

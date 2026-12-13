@@ -109,7 +109,11 @@ export function GeneratorPanel({
         scale: settlement.scale,
         size: settlement.size,
         pattern: settlement.pattern,
+        density: settlement.density,
+        blockSize: settlement.blockSize,
+        heightScale: settlement.heightScale,
         river: settlement.river,
+        fog: settlement.fog,
         neon: settlement.neon,
         weathering: settlement.weathering,
       });
@@ -629,6 +633,51 @@ export function GeneratorPanel({
                 ))}
               </select>
             </label>
+            <label style={label}>
+              Density {settlementDraft.density}%
+              <input
+                aria-label="Building density"
+                type="range"
+                min={20}
+                max={100}
+                step={5}
+                value={settlementDraft.density}
+                onChange={(e) => changeSettlement('density', Number(e.target.value))}
+                onMouseUp={() => applySettlement(settlementDraft)}
+                onTouchEnd={() => applySettlement(settlementDraft)}
+                style={{ width: 78, marginTop: 4, cursor: 'pointer' }}
+              />
+            </label>
+            <label style={label}>
+              Blocks {settlementDraft.blockSize}m
+              <input
+                aria-label="Block size"
+                type="range"
+                min={24}
+                max={46}
+                step={2}
+                value={settlementDraft.blockSize}
+                onChange={(e) => changeSettlement('blockSize', Number(e.target.value))}
+                onMouseUp={() => applySettlement(settlementDraft)}
+                onTouchEnd={() => applySettlement(settlementDraft)}
+                style={{ width: 74, marginTop: 4, cursor: 'pointer' }}
+              />
+            </label>
+            <label style={label}>
+              Height {settlementDraft.heightScale}%
+              <input
+                aria-label="Height scale"
+                type="range"
+                min={60}
+                max={160}
+                step={10}
+                value={settlementDraft.heightScale}
+                onChange={(e) => changeSettlement('heightScale', Number(e.target.value))}
+                onMouseUp={() => applySettlement(settlementDraft)}
+                onTouchEnd={() => applySettlement(settlementDraft)}
+                style={{ width: 72, marginTop: 4, cursor: 'pointer' }}
+              />
+            </label>
             <label style={{ ...label, alignItems: 'center' }}>
               River
               <input
@@ -637,6 +686,19 @@ export function GeneratorPanel({
                 checked={settlementDraft.river}
                 onChange={(e) => {
                   const next = { ...settlementDraft, river: e.target.checked };
+                  applySettlement(next);
+                }}
+                style={{ width: 16, height: 16, marginTop: 4, cursor: 'pointer' }}
+              />
+            </label>
+            <label style={{ ...label, alignItems: 'center' }}>
+              Fog
+              <input
+                aria-label="Horizon fog"
+                type="checkbox"
+                checked={settlementDraft.fog}
+                onChange={(e) => {
+                  const next = { ...settlementDraft, fog: e.target.checked };
                   applySettlement(next);
                 }}
                 style={{ width: 16, height: 16, marginTop: 4, cursor: 'pointer' }}

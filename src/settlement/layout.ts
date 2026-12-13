@@ -244,7 +244,8 @@ function buildParcelSpec(
   targetW: number,
   targetD: number,
   forceHotel: boolean,
-  prevBusiness?: BusinessType
+  prevBusiness?: BusinessType,
+  heightScale = 100
 ): BuildingSpec {
   const isVillage = scale === 'Village';
 
@@ -322,7 +323,8 @@ function buildParcelSpec(
       maxF = style === 'style-e' ? 3 : 4;
     }
   }
-  const floors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
+  const rawFloors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
+  const floors = isSingleStory(type) ? 1 : clamp(Math.round(rawFloors * (heightScale / 100)), 1, 9);
 
   const minW = minFrontage(type, groundFloor);
   const width = snapHalf(clamp(targetW, minW, Math.max(minW, isVillage ? 10.0 : 12.5)));
@@ -398,6 +400,10 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     xMax: 320,
   };
 
+  const densityNorm = clamp(params.density ?? 80, 20, 100) / 100;
+  const blockSize = clamp(params.blockSize ?? 34, 22, 48);
+  const heightScale = clamp(params.heightScale ?? 100, 60, 160);
+
   // === 1. RUN PARISH & MÜLLER (2001) EXTENDED L-SYSTEM ROAD GRAPH ===
   const graph = generateParishMullerRoadGraph(
     seed,
@@ -405,7 +411,8 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     params.size,
     params.pattern,
     style,
-    riverDef
+    riverDef,
+    blockSize
   );
 
   const [centerX, centerZ] = graph.center;
@@ -424,13 +431,13 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   minX -= 14; maxX += 14; minZ -= 14; maxZ += 14;
 
   // === 2. INSET PLANAR CYCLES INTO ORGANIC URBAN BLOCKS ===
-  const blockInset = isVillage ? 3.2 : 3.9;
+  const blockInset = isVillage ? 2.4 : 2.9;
   const blocks: UrbanBlock[] = [];
   for (const cyc of graph.cycles) {
     const poly = insetPolygon(cyc, blockInset);
     if (poly.length < 3) continue;
     const area = Math.abs(polySignedArea(poly));
-    if (area < 120) continue;
+    if (area < 95) continue;
     if (riverDef.enabled && poly.some(([x, z]) => Math.abs(z - sampleRiverCenterZ(riverDef, x)) < riverDef.halfWidth + 1.5)) {
       continue;
     }
@@ -438,11 +445,11 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     const distCenter = Math.hypot(cx - centerX, cz - centerZ);
     const nearRiver = riverDef.enabled && Math.abs(cz - sampleRiverCenterZ(riverDef, cx)) < riverDef.halfWidth + 24;
     const zone: ParcelZone =
-      distCenter < (isVillage ? 26 : 38)
+      distCenter < (isVillage ? 28 : 44)
         ? 'core'
         : nearRiver
           ? 'riverside'
-          : distCenter < (isVillage ? 48 : 72)
+          : distCenter < (isVillage ? 52 : 78)
             ? 'commercial'
             : 'residential';
 
@@ -462,12 +469,12 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   const sortedByCenter = [...blocks].sort(
     (a, b) => Math.hypot(a.cx - centerX, a.cz - centerZ) - Math.hypot(b.cx - centerX, b.cz - centerZ)
   );
-  const squareBlock = sortedByCenter.find((b) => b.area >= 220) ?? sortedByCenter[0];
+  const squareBlock = sortedByCenter.find((b) => b.area >= 240) ?? sortedByCenter[0];
   if (squareBlock) {
     squareBlock.kind = 'square';
     squareBlock.hasFountain = true;
   }
-  const parkBlock = sortedByCenter.find((b) => b !== squareBlock && b.area >= 260 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 22);
+  const parkBlock = sortedByCenter.find((b) => b !== squareBlock && b.area >= 280 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 26);
   if (parkBlock) {
     parkBlock.kind = 'park';
   }
@@ -492,8 +499,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     occupiedOBBs.push(makeOBB(squareBlock.cx, squareBlock.cz - 2.5, lmW + 2.2, lmW + 2.2, 0));
   }
 
-  // Helper: check if an OBB is clear of all road edges, river, and existing buildings
-  const isClearOfRoadsAndRiver = (obb: OBB2, extraRoadPad = 0.2): boolean => {
+  const isClearOfRoadsAndRiver = (obb: OBB2, extraRoadPad = 0.15): boolean => {
     const corners = obbCorners(obb);
     const pts: Pt2[] = [
       ...corners,
@@ -505,7 +511,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     ];
     if (riverDef.enabled) {
       for (const [px, pz] of pts) {
-        if (Math.abs(pz - sampleRiverCenterZ(riverDef, px)) < riverDef.halfWidth + 2.4) return false;
+        if (Math.abs(pz - sampleRiverCenterZ(riverDef, px)) < riverDef.halfWidth + 2.2) return false;
       }
     }
     for (const e of graph.edges) {
@@ -523,12 +529,14 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   const parcels: SettlementParcel[] = [];
   let parcelCounter = 1;
   let placedHotel = false;
+  const dense = densityNorm >= 0.65;
+  const parcelGap = dense ? (1 - densityNorm) * 1.4 : 1.0 + (1 - densityNorm) * 4.5;
 
   for (const blk of blocks) {
     if (blk.kind !== 'urban') continue;
     const poly = blk.poly;
     const n = poly.length;
-    const sidewalkSetback = isVillage ? 1.1 : 1.5;
+    const sidewalkSetback = isVillage ? 0.8 : 0.95;
 
     for (let e = 0; e < n; e++) {
       const p0 = poly[e];
@@ -536,7 +544,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
       const ex = p1[0] - p0[0];
       const ez = p1[1] - p0[1];
       const edgeLen = Math.hypot(ex, ez);
-      if (edgeLen < 5.5) continue;
+      if (edgeLen < 5.0) continue;
 
       const tx = ex / edgeLen;
       const tz = ez / edgeLen;
@@ -546,70 +554,80 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
       const outz = -tx;
       const rotY = Math.atan2(outx, outz);
 
-      const dense = !isVillage;
-      let cursor = 0.8;
+      let cursor = 0.5;
       let prevBiz: BusinessType | undefined;
       const edgeParcels: SettlementParcel[] = [];
 
-      while (cursor < edgeLen - 4.6) {
-        const remaining = edgeLen - cursor - 0.6;
-        const targetW = snapHalf(Math.min(remaining, isVillage ? 5.8 + rng() * 3.0 : 6.2 + rng() * 3.6));
-        if (targetW < 4.5) break;
-        const targetD = snapHalf(isVillage ? 5.6 + rng() * 2.2 : 6.4 + rng() * 2.4);
-        const bSeed = Math.floor(rng() * 2147483646) + 1;
-        const wantsHotel = !placedHotel && blk.zone === 'core' && targetW >= 8.5;
-
-        const spec = buildParcelSpec(
-          rng,
-          bSeed,
-          params.scale,
-          blk.zone,
-          style,
-          params.neon,
-          weathering,
-          targetW,
-          targetD,
-          wantsHotel,
-          prevBiz
-        );
-
-        const midS = cursor + spec.width * 0.5;
-        if (midS + spec.width * 0.5 > edgeLen - 0.3) break;
-
-        const setback = sidewalkSetback + (dense ? rng() * 0.15 : rng() * 0.7);
-        const cx = p0[0] + tx * midS + inx * (setback + spec.depth * 0.5);
-        const cz = p0[1] + tz * midS + inz * (setback + spec.depth * 0.5);
-        const obb = makeOBB(cx, cz, spec.width, spec.depth, rotY);
-
-        const corners = obbCorners(obb);
-        const insideBlock = corners.every(([qx, qz]) => pointInPoly(poly, qx, qz));
-        const collides =
-          !insideBlock ||
-          !isClearOfRoadsAndRiver(obb, 0.3) ||
-          occupiedOBBs.some((other) => obbsOverlap(obb, other, dense ? -0.04 : 0.7));
-
-        if (!collides) {
-          if (wantsHotel) placedHotel = true;
-          const slot: SettlementParcel = {
-            id: `p_${parcelCounter++}`,
-            blockId: blk.id,
-            x: Math.round(cx * 100) / 100,
-            z: Math.round(cz * 100) / 100,
-            rotY,
-            width: spec.width,
-            depth: spec.depth,
-            zone: blk.zone,
-            attachLeft: false,
-            attachRight: false,
-            spec,
-          };
-          edgeParcels.push(slot);
-          occupiedOBBs.push(obb);
-          if (spec.business !== 'None') prevBiz = spec.business;
-          cursor += spec.width + (dense ? 0.05 : 1.4 + rng() * 1.6);
-        } else {
-          cursor += 2.0;
+      while (cursor < edgeLen - 4.4) {
+        if (densityNorm < 0.7 && rng() > densityNorm + 0.25) {
+          cursor += 5.5;
+          continue;
         }
+        const remaining = edgeLen - cursor - 0.4;
+        const targetW = snapHalf(Math.min(remaining, isVillage ? 5.6 + rng() * 3.0 : 6.0 + rng() * 3.6));
+        if (targetW < 4.4) break;
+
+        // Adaptive depth: try normal depth first, then shallower depth for narrow/radial wedges!
+        const depthCandidates = [snapHalf(isVillage ? 6.0 + rng() * 2.0 : 6.8 + rng() * 2.4), 5.0, 4.2];
+        let placed = false;
+
+        for (const tryD of depthCandidates) {
+          const bSeed = Math.floor(rng() * 2147483646) + 1;
+          const wantsHotel = !placedHotel && blk.zone === 'core' && targetW >= 8.5 && tryD >= 6.0;
+          const spec = buildParcelSpec(
+            rng,
+            bSeed,
+            params.scale,
+            blk.zone,
+            style,
+            params.neon,
+            weathering,
+            targetW,
+            tryD,
+            wantsHotel,
+            prevBiz,
+            heightScale
+          );
+
+          const midS = cursor + spec.width * 0.5;
+          if (midS + spec.width * 0.5 > edgeLen - 0.2) break;
+
+          const setback = sidewalkSetback + (dense ? rng() * 0.12 : rng() * 0.65);
+          const cx = p0[0] + tx * midS + inx * (setback + spec.depth * 0.5);
+          const cz = p0[1] + tz * midS + inz * (setback + spec.depth * 0.5);
+          const obb = makeOBB(cx, cz, spec.width, spec.depth, rotY);
+
+          const corners = obbCorners(obb);
+          const insideBlock = corners.every(([qx, qz]) => pointInPoly(poly, qx, qz));
+          const collides =
+            !insideBlock ||
+            !isClearOfRoadsAndRiver(obb, 0.2) ||
+            occupiedOBBs.some((other) => obbsOverlap(obb, other, dense ? -0.05 : 0.6));
+
+          if (!collides) {
+            if (wantsHotel) placedHotel = true;
+            const slot: SettlementParcel = {
+              id: `p_${parcelCounter++}`,
+              blockId: blk.id,
+              x: Math.round(cx * 100) / 100,
+              z: Math.round(cz * 100) / 100,
+              rotY,
+              width: spec.width,
+              depth: spec.depth,
+              zone: blk.zone,
+              attachLeft: false,
+              attachRight: false,
+              spec,
+            };
+            edgeParcels.push(slot);
+            occupiedOBBs.push(obb);
+            if (spec.business !== 'None') prevBiz = spec.business;
+            cursor += spec.width + parcelGap;
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) cursor += 1.8;
       }
 
       if (dense && edgeParcels.length > 1) {
@@ -635,7 +653,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     }
   }
 
-  // === 5. POPULATE OUTER STREET EDGES (ORGANIC RAGGED TOWN OUTSKIRTS — NO RECTANGULAR BOX!) ===
+  // === 5. POPULATE OUTER STREET EDGES (ORGANIC RAGGED TOWN OUTSKIRTS) ===
   for (const e of graph.edges) {
     if (e.isBridge) continue;
     const na = graph.nodes[e.a];
@@ -653,13 +671,16 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
       const rotY = Math.atan2(-nx, -nz);
       const midX = (na.x + nb.x) * 0.5 + nx * (e.width * 0.5 + 4.5);
       const midZ = (na.z + nb.z) * 0.5 + nz * (e.width * 0.5 + 4.5);
-      // Skip if this side is already inside an enclosed block (already populated above!)
       if (blocks.some((blk) => pointInPoly(blk.outerPoly, midX, midZ))) continue;
 
-      let cursor = 2.0;
-      while (cursor < edgeLen - 6.0) {
+      let cursor = 1.6;
+      while (cursor < edgeLen - 5.5) {
+        if (rng() > densityNorm + 0.15) {
+          cursor += 6.0;
+          continue;
+        }
         const targetW = snapHalf(5.5 + rng() * 3.2);
-        const targetD = snapHalf(5.8 + rng() * 2.2);
+        const targetD = snapHalf(5.6 + rng() * 2.2);
         const bSeed = Math.floor(rng() * 2147483646) + 1;
         const spec = buildParcelSpec(
           rng,
@@ -671,17 +692,19 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
           weathering,
           targetW,
           targetD,
-          false
+          false,
+          undefined,
+          heightScale
         );
         const s = cursor + spec.width * 0.5;
-        if (s + spec.width * 0.5 > edgeLen - 1.5) break;
-        const cx = na.x + tx * s + nx * (e.width * 0.5 + 1.8 + spec.depth * 0.5);
-        const cz = na.z + tz * s + nz * (e.width * 0.5 + 1.8 + spec.depth * 0.5);
+        if (s + spec.width * 0.5 > edgeLen - 1.2) break;
+        const cx = na.x + tx * s + nx * (e.width * 0.5 + 1.4 + spec.depth * 0.5);
+        const cz = na.z + tz * s + nz * (e.width * 0.5 + 1.4 + spec.depth * 0.5);
         const obb = makeOBB(cx, cz, spec.width, spec.depth, rotY);
 
         const collides =
-          !isClearOfRoadsAndRiver(obb, 0.9) ||
-          occupiedOBBs.some((other) => obbsOverlap(obb, other, 1.0));
+          !isClearOfRoadsAndRiver(obb, 0.7) ||
+          occupiedOBBs.some((other) => obbsOverlap(obb, other, 0.8));
 
         if (!collides) {
           parcels.push({
@@ -698,9 +721,9 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
             spec,
           });
           occupiedOBBs.push(obb);
-          cursor += spec.width + 1.8 + rng() * 2.4;
+          cursor += spec.width + 1.2 + (1 - densityNorm) * 3.5;
         } else {
-          cursor += 3.2;
+          cursor += 2.8;
         }
       }
     }
