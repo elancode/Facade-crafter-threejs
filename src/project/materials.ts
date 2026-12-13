@@ -1183,6 +1183,10 @@ export class ShopfrontMaterials {
   public readonly texMgr: ACGTextureManager;
   public readonly barkMat: THREE.MeshStandardMaterial;
   public readonly foliageMat: THREE.MeshStandardMaterial;
+  public readonly waterMat: THREE.MeshStandardMaterial;
+  public readonly grassMat: THREE.MeshStandardMaterial;
+  public readonly riverbedMat: THREE.MeshStandardMaterial;
+  public readonly quayStoneMat: THREE.MeshStandardMaterial;
 
   private sets: Record<StyleKey, Record<ShopMatKey, THREE.Material>>;
   private envTargets: THREE.MeshStandardMaterial[] = [];
@@ -1245,6 +1249,51 @@ export class ShopfrontMaterials {
         alphaTest: 0.42,
         side: THREE.DoubleSide,
         roughness: 0.68,
+        metalness: 0.02,
+      })
+    );
+
+    this.waterMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: '#2b5f70',
+        roughness: 0.14,
+        metalness: 0.18,
+        transparent: true,
+        opacity: 0.88,
+        envMapIntensity: 1.35,
+      })
+    );
+
+    this.grassMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: plaster.map,
+        normalMap: plaster.normalMap,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        color: '#6b8756',
+        roughness: 0.94,
+        metalness: 0.0,
+      })
+    );
+
+    this.riverbedMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: asphalt.map,
+        color: '#34474a',
+        roughness: 0.95,
+        metalness: 0.0,
+      })
+    );
+
+    this.quayStoneMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: paver.map,
+        normalMap: paver.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughnessMap: paver.roughnessMap,
+        aoMap: paver.aoMap,
+        aoMapIntensity: 0.75,
+        color: '#b8b0a2',
+        roughness: 0.86,
         metalness: 0.02,
       })
     );
@@ -3240,6 +3289,18 @@ export class ShopfrontMaterials {
 
   public getBuildingTenantSet(style: StyleKey, spec: BuildingSpec, slotKey: string): Record<ShopMatKey, THREE.Material> {
     return this.getBuildingSet(style, spec, `${slotKey}:second`);
+  }
+
+  /**
+   * Pooled material set for settlements (villages/towns/cities): reuses signage & neon canvases
+   * by (type, business, neon, variant) so 60–150+ buildings batch into a compact set of draw calls.
+   */
+  public getSettlementBuildingSet(style: StyleKey, spec: BuildingSpec): Record<ShopMatKey, THREE.Material> {
+    const variant = Math.abs(spec.seed) % 3;
+    const isHotel = spec.type === 'Hotel' ? 'H' : 'B';
+    const hasNeon = spec.neon && spec.neon !== 'Off' ? 'N' : '0';
+    const pooledKey = `settle:${isHotel}:${spec.business}:${hasNeon}:${variant}`;
+    return this.getBuildingSet(style, spec, pooledKey);
   }
 
   private identityKey = '';

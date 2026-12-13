@@ -12,6 +12,8 @@ import { TextureLoadProgress } from '../building/pbrHelpers';
 import { ProjectSceneDriver } from '../viewports/WebGPUStudioViewport';
 import type { BuildingSpec } from './procedural';
 import { generateStreetScene, type StreetSpec } from './street';
+import { generateSettlementScene } from '../settlement/sceneBuilder';
+import type { SettlementSpec } from '../settlement/types';
 import { ShopfrontMaterials } from './materials';
 import {
   computeShopfrontMetrics,
@@ -323,10 +325,21 @@ export function createProjectDriver(
       toggleB: boolean,
       spec?: BuildingSpec,
       street?: StreetSpec,
-      studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS
+      studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS,
+      settlement?: SettlementSpec
     ): GeneratedSceneResult => {
       currentLighting = lighting;
       materials.applyMood(lighting);
+      if (settlement) {
+        materials.applyIdentity(style, undefined, studioOptions.imperfection);
+        const res = generateSettlementScene(settlement, style, lighting, toggleA, toggleB, materials, studioOptions);
+        activeLights = res.dynamicLights;
+        syncLightIntensities(lighting);
+        return {
+          group: res.group,
+          bounds: res.bounds,
+        };
+      }
       if (street) {
         materials.applyIdentity(style, undefined, studioOptions.imperfection);
         const res = generateStreetScene(street, style, lighting, toggleA, toggleB, materials, studioOptions);

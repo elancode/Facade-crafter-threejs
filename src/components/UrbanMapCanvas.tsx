@@ -1,0 +1,291 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  SettlementParcel,
+  SettlementSpec,
+  sampleRiverCenterZ,
+} from '../settlement/types';
+
+interface Props {
+  settlement: SettlementSpec;
+  selectedParcelId: string | null;
+  onSelectParcel: (parcel: SettlementParcel) => void;
+}
+
+const ZONE_COLORS: Record<SettlementParcel['zone'], string> = {
+  core: '#c86d44',
+  commercial: '#d49448',
+  riverside: '#5d8aa8',
+  residential: '#98a6b3',
+  civic: '#b8860b',
+};
+
+export const UrbanMapCanvas: React.FC<Props> = ({
+  settlement,
+  selectedParcelId,
+  onSelectParcel,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [hovered, setHovered] = useState<SettlementParcel | null>(null);
+
+  const getTransform = (w: number, h: number) => {
+    const pad = 28;
+    const spanX = settlement.bounds.maxX - settlement.bounds.minX + 24;
+    const spanZ = settlement.bounds.maxZ - settlement.bounds.minZ + 24;
+    const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
+    const cx = (settlement.bounds.minX + settlement.bounds.maxX) * 0.5;
+    const cz = (settlement.bounds.minZ + settlement.bounds.maxZ) * 0.5;
+    const toScreen = (wx: number, wz: number): [number, number] => [
+      w * 0.5 + (wx - cx) * scale,
+      h * 0.5 + (wz - cz) * scale,
+    ];
+    const toWorld = (sx: number, sy: number): [number, number] => [
+      (sx - w * 0.5) / scale + cx,
+      (sy - h * 0.5) / scale + cz,
+    ];
+    return { scale, toScreen, toWorld };
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const host = hostRef.current;
+    if (!canvas || !host) return;
+
+    const draw = () => {
+      const rect = host.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(100, Math.floor(rect.width));
+      const h = Math.max(100, Math.floor(rect.height));
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // Architectural map paper background
+      ctx.fillStyle = '#f2efe9';
+      ctx.fillRect(0, 0, w, h);
+
+      const { scale, toScreen } = getTransform(w, h);
+
+      // Subtle coordinate grid
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.12)';
+      ctx.lineWidth = 1;
+      for (let gx = Math.floor(settlement.bounds.minX / 20) * 20; gx <= settlement.bounds.maxX + 20; gx += 20) {
+        const [sx] = toScreen(gx, 0);
+        ctx.beginPath();
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, h);
+        ctx.stroke();
+      }
+      for (let gz = Math.floor(settlement.bounds.minZ / 20) * 20; gz <= settlement.bounds.maxZ + 20; gz += 20) {
+        const [, sy] = toScreen(0, gz);
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(w, sy);
+        ctx.stroke();
+      }
+
+      // River
+      if (settlement.riverDef.enabled) {
+        const r = settlement.riverDef;
+        const steps = 64;
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const x = r.xMin + (i / steps) * (r.xMax - r.xMin);
+          const z = sampleRiverCenterZ(r, x) - r.halfWidth;
+          const [sx, sy] = toScreen(x, z);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        for (let i = steps; i >= 0; i--) {
+          const x = r.xMin + (i / steps) * (r.xMax - r.xMin);
+          const z = sampleRiverCenterZ(r, x) + r.halfWidth;
+          const [sx, sy] = toScreen(x, z);
+          ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#7bb4c8';
+        ctx.fill();
+        ctx.strokeStyle = '#5a8fa3';
+        ctx.lineWidth = Math.max(1.5, 1.8 * scale * 0.25);
+        ctx.stroke();
+      }
+
+      // Roads
+      for (const rd of settlement.roads) {
+        const [sx0, sy0] = toScreen(rd.x0, rd.z0);
+        const [sx1, sy1] = toScreen(rd.x1, rd.z1);
+        ctx.strokeStyle = '#d4d0c8';
+        ctx.lineWidth = (rd.roadWidth + rd.sidewalkWidth * 2) * scale;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1, sy1);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = rd.roadWidth * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1, sy1);
+        ctx.stroke();
+      }
+
+      // Bridges
+      for (const br of settlement.bridges) {
+        const [sx0, sy0] = toScreen(br.x - br.width * 0.5, br.zStart);
+        const [sx1, sy1] = toScreen(br.x + br.width * 0.5, br.zEnd);
+        ctx.fillStyle = br.isFootbridge ? '#c8a97e' : '#e6dfd3';
+        ctx.strokeStyle = '#5c5346';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+        ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+      }
+
+      // Plazas & Parks
+      for (const pl of settlement.plazas) {
+        const [sx0, sy0] = toScreen(pl.x0, pl.z0);
+        const [sx1, sy1] = toScreen(pl.x1, pl.z1);
+        ctx.fillStyle = pl.kind === 'square' ? '#e6dfd2' : '#b7cfa0';
+        ctx.strokeStyle = pl.kind === 'square' ? '#b0a594' : '#7b9963';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+        ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+
+        if (pl.hasFountain) {
+          const [fx, fy] = toScreen((pl.x0 + pl.x1) * 0.5, (pl.z0 + pl.z1) * 0.5);
+          ctx.beginPath();
+          ctx.arc(fx, fy, Math.max(3, 2.5 * scale), 0, Math.PI * 2);
+          ctx.fillStyle = '#6ba9bf';
+          ctx.fill();
+          ctx.strokeStyle = '#475569';
+          ctx.stroke();
+        }
+      }
+
+      // Landmarks
+      for (const lm of settlement.landmarks) {
+        const [cx, cy] = toScreen(lm.x, lm.z);
+        const rw = lm.width * scale;
+        const rd = lm.depth * scale;
+        ctx.fillStyle = '#c89b3c';
+        ctx.strokeStyle = '#5c420c';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(cx - rw * 0.5, cy - rd * 0.5, rw, rd);
+        ctx.strokeRect(cx - rw * 0.5, cy - rd * 0.5, rw, rd);
+      }
+
+      // Building Parcels
+      for (const p of settlement.parcels) {
+        const [cx, cy] = toScreen(p.x, p.z);
+        const isSelected = p.id === selectedParcelId;
+        const isHovered = hovered?.id === p.id;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-p.rotY);
+        const rw = p.width * scale;
+        const rd = p.depth * scale;
+        ctx.fillStyle = isSelected ? '#245e50' : ZONE_COLORS[p.zone];
+        ctx.strokeStyle = isSelected || isHovered ? '#111827' : 'rgba(15, 23, 42, 0.35)';
+        ctx.lineWidth = isSelected || isHovered ? 2 : 0.9;
+        ctx.fillRect(-rw * 0.5, -rd * 0.5, rw, rd);
+        ctx.strokeRect(-rw * 0.5, -rd * 0.5, rw, rd);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    };
+
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [settlement, selectedParcelId, hovered]);
+
+  const hitTest = (e: React.MouseEvent<HTMLCanvasElement>): SettlementParcel | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const { toWorld } = getTransform(rect.width, rect.height);
+    const [wx, wz] = toWorld(sx, sy);
+
+    for (const p of settlement.parcels) {
+      const dx = wx - p.x;
+      const dz = wz - p.z;
+      const c = Math.cos(p.rotY);
+      const s = Math.sin(p.rotY);
+      const lx = dx * c - dz * s;
+      const lz = dx * s + dz * c;
+      if (Math.abs(lx) <= p.width * 0.55 && Math.abs(lz) <= p.depth * 0.55) {
+        return p;
+      }
+    }
+    return null;
+  };
+
+  return (
+    <div ref={hostRef} className="canvas-host" style={{ position: 'relative', cursor: hovered ? 'pointer' : 'default' }}>
+      <canvas
+        ref={canvasRef}
+        style={{ width: '100%', height: '100%', display: 'block' }}
+        onMouseMove={(e) => setHovered(hitTest(e))}
+        onMouseLeave={() => setHovered(null)}
+        onClick={(e) => {
+          const hit = hitTest(e);
+          if (hit) onSelectParcel(hit);
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          left: 12,
+          bottom: 12,
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          padding: '6px 10px',
+          borderRadius: 8,
+          background: 'rgba(255,255,255,0.9)',
+          border: '1px solid #d5dce4',
+          fontSize: 10,
+          fontWeight: 600,
+          color: '#334155',
+          pointerEvents: 'none',
+        }}
+      >
+        <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#c86d44', borderRadius: 2, marginRight: 4 }} />Core</span>
+        <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#d49448', borderRadius: 2, marginRight: 4 }} />Commercial</span>
+        <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#98a6b3', borderRadius: 2, marginRight: 4 }} />Residential</span>
+        <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#c89b3c', borderRadius: 2, marginRight: 4 }} />Landmark</span>
+        {settlement.riverDef.enabled && (
+          <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#7bb4c8', borderRadius: 2, marginRight: 4 }} />River</span>
+        )}
+      </div>
+      {hovered && (
+        <div
+          style={{
+            position: 'absolute',
+            right: 12,
+            bottom: 12,
+            padding: '6px 10px',
+            borderRadius: 8,
+            background: 'rgba(23, 35, 49, 0.92)',
+            color: '#fff',
+            fontSize: 11,
+            fontWeight: 600,
+            pointerEvents: 'none',
+          }}
+        >
+          {hovered.spec.business !== 'None' ? hovered.spec.business : hovered.spec.type} · {hovered.spec.floors}F · Click to focus
+        </div>
+      )}
+    </div>
+  );
+};

@@ -4066,6 +4066,7 @@ export interface BuildingBuildOptions {
   allowNeonLight?: boolean;
   allowInteriorLights?: boolean;
   studioOptions?: StudioOptions;
+  detailLevel?: 'hero' | 'mid';
 }
 
 export interface BuildingArchitectureResult {
@@ -4108,7 +4109,11 @@ function populateBuildingArchitecture(
   spec?: BuildingSpec,
   options?: BuildingBuildOptions
 ): PopulatedBuildingData {
-  const studioOpts = options?.studioOptions ?? DEFAULT_STUDIO_OPTIONS;
+  const isMidDetail = options?.detailLevel === 'mid';
+  const rawStudioOpts = options?.studioOptions ?? DEFAULT_STUDIO_OPTIONS;
+  const studioOpts: StudioOptions = isMidDetail
+    ? { ...rawStudioOpts, residentsDensity: Math.min(rawStudioOpts.residentsDensity, 0.25) }
+    : rawStudioOpts;
   const groundH = Math.max(3.2, Math.min(5.6, studioOpts.groundFloorHeight));
   const tokyoRestaurant=isTokyoRestaurant(style,spec);
   const hotel=spec?.type==='Hotel';
@@ -4291,9 +4296,11 @@ function populateBuildingArchitecture(
                 vitrineCount += japanese
                   ? buildTokyoRestaurantFront(foliage, exBatcher, sub, 0, shopTop, exSpec, true, entrances)
                   : buildGroundStorefront(exBatcher, sub, 0, shopTop, style, showAwnings, contextBoxes, entrances, true, exSpec);
-                const unit: MassingBox = { id: 'extra_tenant', createdStep: 0, min: [at, 0, frame.plane - spec.depth], max: [end, shopTop, frame.plane] };
-                if (exSpec.business === 'Coffee shop') tableCount += buildGroundInterior(exBatcher, unit, [unit], style, interiorLightSink);
-                else buildBusinessInterior(japanese, exBatcher, unit, exSpec, interiorLightSink);
+                if (!isMidDetail) {
+                  const unit: MassingBox = { id: 'extra_tenant', createdStep: 0, min: [at, 0, frame.plane - spec.depth], max: [end, shopTop, frame.plane] };
+                  if (exSpec.business === 'Coffee shop') tableCount += buildGroundInterior(exBatcher, unit, [unit], style, interiorLightSink);
+                  else buildBusinessInterior(japanese, exBatcher, unit, exSpec, interiorLightSink);
+                }
               }
             }else{
               const tenant=bay.kind==='second'&&secondSpec?secondSpec:spec;
@@ -4301,9 +4308,11 @@ function populateBuildingArchitecture(
               const japanese=isTokyoRestaurant(style,tenant);
               vitrineCount+=japanese?buildTokyoRestaurantFront(foliage,target,sub,0,shopTop,tenant,true,entrances):
                 buildGroundStorefront(target,sub,0,shopTop,style,showAwnings,contextBoxes,entrances,true,tenant);
-              const unit:MassingBox={id:'tenant',createdStep:0,min:[at,0,frame.plane-spec.depth],max:[end,shopTop,frame.plane]};
-              if(tenant.business==='Coffee shop')tableCount+=buildGroundInterior(target,unit,[unit],style,interiorLightSink);
-              else buildBusinessInterior(japanese,target,unit,tenant,interiorLightSink);
+              if (!isMidDetail) {
+                const unit:MassingBox={id:'tenant',createdStep:0,min:[at,0,frame.plane-spec.depth],max:[end,shopTop,frame.plane]};
+                if(tenant.business==='Coffee shop')tableCount+=buildGroundInterior(target,unit,[unit],style,interiorLightSink);
+                else buildBusinessInterior(japanese,target,unit,tenant,interiorLightSink);
+              }
             }
             at=end;
           }
@@ -4360,9 +4369,30 @@ function populateBuildingArchitecture(
   }
 
   // Real 3D illuminated ground café interior inside EVERY ground-level massing box
-  if(!planned)for (const bx of state.boxes) {
-    if(!spec || spec.business==='Coffee shop') tableCount += buildGroundInterior(batcher, bx, state.boxes, style, interiorLightSink);
-    else if(spec.business!=='None') buildBusinessInterior(tokyoRestaurant,batcher,bx,spec,interiorLightSink);
+  if (!planned) {
+    if (isMidDetail) {
+      for (const bx of state.boxes) {
+        if (bx.min[1] > 0.2) continue;
+        const inset = 0.32;
+        if (bx.max[0] - bx.min[0] > inset * 2.5 && bx.max[2] - bx.min[2] > inset * 2.5) {
+          batcher.addBox(
+            'upperRoomWarm',
+            bx.min[0] + inset,
+            0.08,
+            bx.min[2] + inset,
+            bx.max[0] - inset,
+            Math.min(bx.max[1] - 0.2, groundH - 0.25),
+            bx.max[2] - inset,
+            2.0
+          );
+        }
+      }
+    } else {
+      for (const bx of state.boxes) {
+        if(!spec || spec.business==='Coffee shop') tableCount += buildGroundInterior(batcher, bx, state.boxes, style, interiorLightSink);
+        else if(spec.business!=='None') buildBusinessInterior(tokyoRestaurant,batcher,bx,spec,interiorLightSink);
+      }
+    }
   }
 
   return {

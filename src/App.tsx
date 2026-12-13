@@ -49,6 +49,16 @@ import {
   type StreetParams,
   type StreetSpec,
 } from './project/street';
+import { UrbanMapCanvas } from './components/UrbanMapCanvas';
+import {
+  computeSettlementMetrics,
+  DEFAULT_SETTLEMENT_PARAMS,
+  sampleRiverCenterZ,
+  type SettlementParams,
+  type SettlementParcel,
+  type SettlementSpec,
+} from './settlement/types';
+import { createSettlementSpec } from './settlement/layout';
 import { defaultSpecForArchetype, WEAPON_PRESETS } from './weapons/generator';
 import type {
   WeaponArchetype,
@@ -102,6 +112,8 @@ declare global {
       getBounds: () => { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
       generateStreet: (params: Partial<StreetParams>, styleOverride?: StyleKey) => StreetSpec;
       getStreet: () => StreetSpec | undefined;
+      generateSettlement: (params: Partial<SettlementParams>, styleOverride?: StyleKey) => SettlementSpec;
+      getSettlement: () => SettlementSpec | undefined;
       setAppMode: (mode: AppMode) => void;
     };
     __vcWeaponStudio?: {
@@ -162,7 +174,9 @@ export const App: React.FC = () => {
   const [style, setStyle] = useState<StyleKey>('style-a');
   const [spec, setSpec] = useState<BuildingSpec | undefined>();
   const [streetSpec, setStreetSpec] = useState<StreetSpec | undefined>();
+  const [settlementSpec, setSettlementSpec] = useState<SettlementSpec | undefined>();
   const [selectedStreetBuildingId, setSelectedStreetBuildingId] = useState<string | null>(null);
+  const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [lighting, setLighting] = useState<LightingKey>(config.defaultLighting);
   const [toggleA, setToggleA] = useState<boolean>(config.toggleA.defaultValue);
   const [toggleB, setToggleB] = useState<boolean>(config.toggleB.defaultValue);
@@ -199,6 +213,8 @@ export const App: React.FC = () => {
   styleRef.current = style;
   const streetSpecRef = useRef<StreetSpec | undefined>(streetSpec);
   streetSpecRef.current = streetSpec;
+  const settlementSpecRef = useRef<SettlementSpec | undefined>(settlementSpec);
+  settlementSpecRef.current = settlementSpec;
   const weaponSpecRef = useRef<WeaponSpec>(weaponSpec);
   weaponSpecRef.current = weaponSpec;
 
@@ -297,13 +313,14 @@ export const App: React.FC = () => {
   // Switch active workspace mode inside the shared engine instantly (0ms, no reload!)
   useEffect(() => {
     const isWeapons = appMode === 'weapons';
-    massingVpRef.current?.setPaused(isWeapons);
-    syncRef.current?.setEnabled(!isWeapons && cameraSync);
+    const pauseMassing = isWeapons || Boolean(settlementSpec);
+    massingVpRef.current?.setPaused(pauseMassing);
+    syncRef.current?.setEnabled(!pauseMassing && cameraSync);
     studioVpRef.current?.setStudioMode(appMode);
     if (isWeapons && studioVpRef.current && !studioVpRef.current.getCurrentWeaponBuild()) {
       studioVpRef.current.updateWeapon(weaponSpecRef.current, true);
     }
-  }, [appMode, cameraSync]);
+  }, [appMode, cameraSync, settlementSpec]);
 
   useEffect(() => {
     massingVpRef.current?.setMassingState(history.present, selectedFaceId);
@@ -315,8 +332,8 @@ export const App: React.FC = () => {
 
   const activeState = previewState ?? history.present;
   useEffect(() => {
-    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec, streetSpec, studioOptions);
-  }, [activeState, style, toggleA, toggleB, spec, streetSpec, studioOptions]);
+    studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec, streetSpec, studioOptions, settlementSpec);
+  }, [activeState, style, toggleA, toggleB, spec, streetSpec, studioOptions, settlementSpec]);
 
   useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
   useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
@@ -376,6 +393,15 @@ export const App: React.FC = () => {
         { label: 'LOD', value: `LOD${weaponSpec.lod}` },
       ];
     }
+    if (settlementSpec) {
+      const sm = computeSettlementMetrics(settlementSpec);
+      return [
+        { label: 'Buildings', value: String(sm.buildings) },
+        { label: 'Span', value: `${sm.spanMeters}m` },
+        { label: 'Bridges', value: String(sm.bridges) },
+        { label: 'Shops', value: String(sm.shops) },
+      ];
+    }
     if (streetSpec) {
       const sm = computeStreetSummaryMetrics(streetSpec);
       return [
@@ -388,7 +414,7 @@ export const App: React.FC = () => {
     const activeFaces = previewState ? computeExposedFaces(previewState) : exposedFaces;
     const m=config.computeMetrics(activeState, activeFaces.filter((f) => !f.locked).length);
     return spec ? [m[0], {label:'Volumes',value:String(activeState.boxes.length)}, {label:'Seed',value:String(spec.seed)},m[3]] : m;
-  }, [appMode, weaponBuild, weaponSpec.lod, activeState, exposedFaces, previewState, config, spec, streetSpec]);
+  }, [appMode, weaponBuild, weaponSpec.lod, activeState, exposedFaces, previewState, config, spec, streetSpec, settlementSpec]);
 
   const frameStateCamera = useCallback(
     (state: MassingState) => {
@@ -469,6 +495,50 @@ export const App: React.FC = () => {
     syncRef.current?.resetBoth(target, pos);
   }, []);
 
+  const frameSettlementAerial = useCallback((settlement: SettlementSpec) => {
+    const { minX, maxX, minZ, maxZ } = settlement.bounds;
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const span = Math.max(maxX - minX, maxZ - minZ);
+    const dist = span * 1.05;
+    const target = new THREE.Vector3(cx, 3.0, cz + 4);
+    const pos = new THREE.Vector3(cx + dist * 0.52, Math.max(46, dist * 0.52), cz + dist * 0.72);
+    syncRef.current?.resetBoth(target, pos);
+  }, []);
+
+  const frameSettlementSquare = useCallback((settlement: SettlementSpec) => {
+    const sq = settlement.plazas[0];
+    const cx = sq ? (sq.x0 + sq.x1) * 0.5 : 0;
+    const cz = sq ? (sq.z0 + sq.z1) * 0.5 : -4;
+    const target = new THREE.Vector3(cx, 3.5, cz - 4);
+    const pos = new THREE.Vector3(cx + 22, 14, cz + 26);
+    syncRef.current?.resetBoth(target, pos);
+  }, []);
+
+  const frameSettlementRiver = useCallback((settlement: SettlementSpec) => {
+    const br = settlement.bridges[0];
+    const bx = br ? br.x : 0;
+    const bz = sampleRiverCenterZ(settlement.riverDef, bx);
+    const target = new THREE.Vector3(bx, 1.5, bz);
+    const pos = new THREE.Vector3(bx + 36, 13, bz + 24);
+    syncRef.current?.resetBoth(target, pos);
+  }, []);
+
+  const frameSettlementParcel = useCallback((parcel: SettlementParcel) => {
+    setSelectedParcelId(parcel.id);
+    const dirX = Math.sin(parcel.rotY);
+    const dirZ = Math.cos(parcel.rotY);
+    const h = 3.8 + Math.max(0, parcel.spec.floors - 1) * 3.4;
+    const dist = Math.max(18, Math.hypot(parcel.width, h) * 1.85);
+    const target = new THREE.Vector3(parcel.x, Math.max(2.6, h * 0.44), parcel.z);
+    const pos = new THREE.Vector3(
+      parcel.x + dirX * dist * 0.85 + dirZ * dist * 0.38,
+      Math.max(7.5, h * 0.65 + dist * 0.22),
+      parcel.z + dirZ * dist * 0.85 - dirX * dist * 0.38
+    );
+    syncRef.current?.resetBoth(target, pos);
+  }, []);
+
   const handleSelectPreset = useCallback(
     (presetId: string) => {
       const found = config.presets.find((p) => p.id === presetId) ?? config.presets[0];
@@ -481,7 +551,9 @@ export const App: React.FC = () => {
       setActivePreset(found.id);
       setSpec(undefined);
       setStreetSpec(undefined);
+      setSettlementSpec(undefined);
       setSelectedStreetBuildingId(null);
+      setSelectedParcelId(null);
       setToggleA(true);
       setToggleB(true);
       if (found.defaultStyle) setStyle(found.defaultStyle);
@@ -496,7 +568,9 @@ export const App: React.FC = () => {
     const next = createMassingFromBoxes(massingForSpec(nextSpec));
     setSpec(nextSpec);
     setStreetSpec(undefined);
+    setSettlementSpec(undefined);
     setSelectedStreetBuildingId(null);
+    setSelectedParcelId(null);
     setPreviewState(null);
     setToggleA(hasSeating(nextSpec.business) && nextSpec.business !== 'Sushi bar' && nextSpec.business !== 'Ramen shop');
     setToggleB(!['None','Convenience store','Ramen shop','Sushi bar','Izakaya'].includes(nextSpec.business));
@@ -509,6 +583,8 @@ export const App: React.FC = () => {
     (nextStreet: StreetSpec, frameCamera = true) => {
       const next = createMassingFromBoxes(massingForStreet(nextStreet));
       setStreetSpec(nextStreet);
+      setSettlementSpec(undefined);
+      setSelectedParcelId(null);
       setSpec(undefined);
       setPreviewState(null);
       setToggleA(true);
@@ -523,26 +599,45 @@ export const App: React.FC = () => {
     [commitState, frameStreetCamera]
   );
 
+  const handleGenerateSettlement = useCallback(
+    (nextSettlement: SettlementSpec, frameCamera = true) => {
+      setSettlementSpec(nextSettlement);
+      setStreetSpec(undefined);
+      setSpec(undefined);
+      setSelectedStreetBuildingId(null);
+      setSelectedParcelId(null);
+      setPreviewState(null);
+      setToggleA(true);
+      setToggleB(true);
+      if (frameCamera) frameSettlementAerial(nextSettlement);
+    },
+    [frameSettlementAerial]
+  );
+
   const exportSpec = () => {
-    const payload = streetSpec
-      ? { version: 2, mode: 'street', style, street: streetSpec, lighting, terrace: toggleA, awnings: toggleB }
-      : { version: 1, style, spec: spec ?? null, massing: history.present, lighting, terrace: toggleA, awnings: toggleB };
+    const payload = settlementSpec
+      ? { version: 3, mode: 'settlement', style, settlement: settlementSpec, lighting, terrace: toggleA, awnings: toggleB }
+      : streetSpec
+        ? { version: 2, mode: 'street', style, street: streetSpec, lighting, terrace: toggleA, awnings: toggleB }
+        : { version: 1, style, spec: spec ?? null, massing: history.present, lighting, terrace: toggleA, awnings: toggleB };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = streetSpec ? 'facade-street.json' : 'facade-building.json';
+    a.download = settlementSpec ? `facade-${settlementSpec.scale.toLowerCase()}.json` : streetSpec ? 'facade-street.json' : 'facade-building.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleResetCamera = useCallback(() => {
-    if (streetSpecRef.current) {
+    if (settlementSpecRef.current) {
+      frameSettlementAerial(settlementSpecRef.current);
+    } else if (streetSpecRef.current) {
       frameStreetCamera(streetSpecRef.current, stateRef.current);
     } else {
       frameStateCamera(stateRef.current);
     }
-  }, [frameStateCamera, frameStreetCamera]);
+  }, [frameStateCamera, frameStreetCamera, frameSettlementAerial]);
 
   const handleUndo = useCallback(() => {
     setHistory((h) => {
@@ -666,6 +761,24 @@ export const App: React.FC = () => {
         return built;
       },
       getStreet: () => streetSpecRef.current,
+      generateSettlement: (params, styleOverride) => {
+        const nextStyle = styleOverride ?? styleRef.current;
+        if (styleOverride) setStyle(styleOverride);
+        const built = createSettlementSpec(
+          {
+            seed: params.seed ?? DEFAULT_SETTLEMENT_PARAMS.seed,
+            scale: params.scale ?? DEFAULT_SETTLEMENT_PARAMS.scale,
+            size: params.size ?? DEFAULT_SETTLEMENT_PARAMS.size,
+            river: params.river ?? DEFAULT_SETTLEMENT_PARAMS.river,
+            neon: params.neon ?? DEFAULT_SETTLEMENT_PARAMS.neon,
+            weathering: params.weathering ?? DEFAULT_SETTLEMENT_PARAMS.weathering,
+          },
+          nextStyle
+        );
+        handleGenerateSettlement(built, true);
+        return built;
+      },
+      getSettlement: () => settlementSpecRef.current,
       setAppMode: (mode) => setAppMode(mode),
     };
     window.__vcWeaponStudio = {
@@ -694,6 +807,7 @@ export const App: React.FC = () => {
     handleCommitInset,
     handleResetCamera,
     handleGenerateStreet,
+    handleGenerateSettlement,
     handleWeaponSpecChange,
     handleWeaponCameraPreset,
   ]);
@@ -767,14 +881,19 @@ export const App: React.FC = () => {
           onLighting={setLighting}
           onGenerate={handleGenerate}
           onGenerateStreet={handleGenerateStreet}
+          onGenerateSettlement={handleGenerateSettlement}
           onExport={exportSpec}
           active={Boolean(spec)}
           street={streetSpec}
+          settlement={settlementSpec}
           selectedBuildingId={selectedStreetBuildingId}
           onSelectBuilding={setSelectedStreetBuildingId}
           onFocusBuilding={frameStreetBuildingCamera}
           onFrameStreet={() => streetSpec && frameStreetCamera(streetSpec, stateRef.current)}
           onWalkStreet={() => streetSpec && frameStreetWalkCamera(streetSpec)}
+          onFrameSettlementAerial={() => settlementSpec && frameSettlementAerial(settlementSpec)}
+          onFrameSettlementSquare={() => settlementSpec && frameSettlementSquare(settlementSpec)}
+          onFrameSettlementRiver={() => settlementSpec && frameSettlementRiver(settlementSpec)}
         />
       </div>
 
@@ -786,12 +905,21 @@ export const App: React.FC = () => {
               className="viewport-pane"
               style={{ display: isWeapons ? 'none' : 'block' }}
             >
-              <div ref={leftHostRef} className="canvas-host" />
+              <div ref={leftHostRef} className="canvas-host" style={{ display: settlementSpec ? 'none' : 'block' }} />
+              {settlementSpec && (
+                <UrbanMapCanvas
+                  settlement={settlementSpec}
+                  selectedParcelId={selectedParcelId}
+                  onSelectParcel={frameSettlementParcel}
+                />
+              )}
               <div className="viewport-header">
                 <div className="view-badge">
                   <span className="view-dot cad" />
-                  <span className="view-badge-title">MASSING STUDIO</span>
-                  <span className="view-badge-sub">Programmatic Face Extrusion</span>
+                  <span className="view-badge-title">{settlementSpec ? 'URBAN PLAN MAP' : 'MASSING STUDIO'}</span>
+                  <span className="view-badge-sub">
+                    {settlementSpec ? `${settlementSpec.scale} · Click parcel to focus` : 'Programmatic Face Extrusion'}
+                  </span>
                 </div>
                 {hoveredFace && !dragInfo && (
                   <div className="hover-pill">

@@ -34,6 +34,16 @@ import {
   type StreetParams,
   type StreetSpec,
 } from '../project/street';
+import {
+  DEFAULT_SETTLEMENT_PARAMS,
+  SETTLEMENT_SCALES,
+  SETTLEMENT_SIZES,
+  type SettlementParams,
+  type SettlementScale,
+  type SettlementSize,
+  type SettlementSpec,
+} from '../settlement/types';
+import { createSettlementSpec } from '../settlement/layout';
 
 interface Props {
   style: StyleKey;
@@ -41,14 +51,19 @@ interface Props {
   onLighting: (l: LightingKey) => void;
   onGenerate: (s: BuildingSpec) => void;
   onGenerateStreet: (street: StreetSpec, frameCamera?: boolean) => void;
+  onGenerateSettlement: (settlement: SettlementSpec, frameCamera?: boolean) => void;
   onExport: () => void;
   active: boolean;
   street?: StreetSpec;
+  settlement?: SettlementSpec;
   selectedBuildingId: string | null;
   onSelectBuilding: (id: string | null) => void;
   onFocusBuilding: (slot: StreetBuildingSlot) => void;
   onFrameStreet: () => void;
   onWalkStreet: () => void;
+  onFrameSettlementAerial: () => void;
+  onFrameSettlementSquare: () => void;
+  onFrameSettlementRiver: () => void;
 }
 
 function shortLotLabel(slot: StreetBuildingSlot, bothSides: boolean): string {
@@ -63,21 +78,39 @@ export function GeneratorPanel({
   onLighting,
   onGenerate,
   onGenerateStreet,
+  onGenerateSettlement,
   onExport,
   active,
   street,
+  settlement,
   selectedBuildingId,
   onSelectBuilding,
   onFocusBuilding,
   onFrameStreet,
   onWalkStreet,
+  onFrameSettlementAerial,
+  onFrameSettlementSquare,
+  onFrameSettlementRiver,
 }: Props) {
-  const [panelMode, setPanelMode] = useState<'building' | 'street'>(street ? 'street' : 'building');
+  const [panelMode, setPanelMode] = useState<'building' | 'street' | 'settlement'>(
+    settlement ? 'settlement' : street ? 'street' : 'building'
+  );
   const [spec, setSpec] = useState<BuildingSpec>(DEFAULT_SPEC);
   const [streetDraft, setStreetDraft] = useState<StreetParams>(DEFAULT_STREET_PARAMS);
+  const [settlementDraft, setSettlementDraft] = useState<SettlementParams>(DEFAULT_SETTLEMENT_PARAMS);
 
   useEffect(() => {
-    if (street) {
+    if (settlement) {
+      setPanelMode('settlement');
+      setSettlementDraft({
+        seed: settlement.seed,
+        scale: settlement.scale,
+        size: settlement.size,
+        river: settlement.river,
+        neon: settlement.neon,
+        weathering: settlement.weathering,
+      });
+    } else if (street) {
       setPanelMode('street');
       setStreetDraft({
         seed: street.seed,
@@ -90,7 +123,7 @@ export function GeneratorPanel({
         weathering: street.weathering,
       });
     }
-  }, [street]);
+  }, [street, settlement]);
 
   const change = <K extends keyof BuildingSpec>(key: K, value: BuildingSpec[K]) =>
     setSpec((s) => ({ ...s, [key]: value }));
@@ -114,10 +147,23 @@ export function GeneratorPanel({
     onGenerateStreet(built, true);
   };
 
-  const switchMode = (nextMode: 'building' | 'street') => {
+  const changeSettlement = <K extends keyof SettlementParams>(key: K, value: SettlementParams[K]) =>
+    setSettlementDraft((s) => ({ ...s, [key]: value }));
+
+  const applySettlement = (params: SettlementParams, styleOverride?: StyleKey) => {
+    const targetStyle = styleOverride ?? style;
+    if (styleOverride) onStyle(styleOverride);
+    setSettlementDraft(params);
+    const built = createSettlementSpec(params, targetStyle);
+    onGenerateSettlement(built, true);
+  };
+
+  const switchMode = (nextMode: 'building' | 'street' | 'settlement') => {
     setPanelMode(nextMode);
     if (nextMode === 'street' && !street) {
       applyStreet(streetDraft);
+    } else if (nextMode === 'settlement' && !settlement) {
+      applySettlement(settlementDraft);
     }
   };
 
@@ -169,11 +215,13 @@ export function GeneratorPanel({
     cursor: 'pointer',
   });
 
-  const statusText = street
-    ? `Street · ${street.buildings.length} buildings`
-    : active
-      ? 'Procedural mode'
-      : 'Preset mode';
+  const statusText = settlement
+    ? `${settlement.scale} · ${settlement.parcels.length} buildings`
+    : street
+      ? `Street · ${street.buildings.length} buildings`
+      : active
+        ? 'Procedural mode'
+        : 'Preset mode';
 
   return (
     <section
@@ -209,6 +257,15 @@ export function GeneratorPanel({
               onClick={() => switchMode('street')}
             >
               Street
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panelMode === 'settlement'}
+              style={modeBtn(panelMode === 'settlement')}
+              onClick={() => switchMode('settlement')}
+            >
+              Village / Town
             </button>
           </div>
           <span style={{ fontSize: 10, fontWeight: 500, color: '#657080' }}>{statusText}</span>
@@ -490,6 +547,136 @@ export function GeneratorPanel({
                 </button>
               ))}
             </div>
+          </>
+        ) : panelMode === 'settlement' ? (
+          <>
+            <label style={label}>
+              Scale
+              <select
+                aria-label="Settlement scale"
+                style={input}
+                value={settlementDraft.scale}
+                onChange={(e) => {
+                  const next = { ...settlementDraft, scale: e.target.value as SettlementScale };
+                  applySettlement(next);
+                }}
+              >
+                {SETTLEMENT_SCALES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={label}>
+              Region
+              <select
+                aria-label="Settlement region"
+                style={input}
+                value={style}
+                onChange={(e) => {
+                  const nextStyle = e.target.value as StyleKey;
+                  onStyle(nextStyle);
+                  applySettlement(settlementDraft, nextStyle);
+                }}
+              >
+                <option value="style-a">French / Paris</option>
+                <option value="style-b">American / SoHo</option>
+                <option value="style-c">Japanese / Tokyo</option>
+                <option value="style-d">New York / Midtown</option>
+                <option value="style-e">California / Suburb</option>
+                <option value="style-f">Indian / Mumbai</option>
+                <option value="style-g">Chinese / Urban Block</option>
+                <option value="style-h">Italian / Rome</option>
+              </select>
+            </label>
+            <label style={label}>
+              Size
+              <select
+                aria-label="Settlement size"
+                style={input}
+                value={settlementDraft.size}
+                onChange={(e) => {
+                  const next = { ...settlementDraft, size: e.target.value as SettlementSize };
+                  applySettlement(next);
+                }}
+              >
+                {SETTLEMENT_SIZES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ ...label, alignItems: 'center' }}>
+              River
+              <input
+                aria-label="Include river"
+                type="checkbox"
+                checked={settlementDraft.river}
+                onChange={(e) => {
+                  const next = { ...settlementDraft, river: e.target.checked };
+                  applySettlement(next);
+                }}
+                style={{ width: 16, height: 16, marginTop: 4, cursor: 'pointer' }}
+              />
+            </label>
+            <label style={label}>
+              Neon
+              <select
+                aria-label="Settlement neon"
+                style={input}
+                value={settlementDraft.neon}
+                onChange={(e) => changeSettlement('neon', e.target.value as StreetNeonMode)}
+              >
+                {STREET_NEON_MODES.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={label}>
+              Seed
+              <input
+                aria-label="Settlement seed"
+                style={{ ...input, width: 88 }}
+                type="number"
+                min={0}
+                max={2147483647}
+                value={settlementDraft.seed}
+                onChange={(e) => changeSettlement('seed', Number(e.target.value))}
+              />
+            </label>
+            <button
+              type="button"
+              style={{ ...input, background: '#245e50', borderColor: '#245e50', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+              onClick={() => applySettlement(settlementDraft)}
+            >
+              Generate
+            </button>
+            <button
+              type="button"
+              style={{ ...input, cursor: 'pointer', fontWeight: 600 }}
+              onClick={() => applySettlement({ ...settlementDraft, seed: nextSeed() })}
+            >
+              Reroll
+            </button>
+            {settlement && (
+              <div style={{ display: 'flex', gap: 4 }}>
+                <button type="button" style={{ ...input, cursor: 'pointer' }} onClick={onFrameSettlementAerial}>
+                  Aerial
+                </button>
+                <button type="button" style={{ ...input, cursor: 'pointer' }} onClick={onFrameSettlementSquare}>
+                  Square
+                </button>
+                {settlement.riverDef.enabled && (
+                  <button type="button" style={{ ...input, cursor: 'pointer' }} onClick={onFrameSettlementRiver}>
+                    River
+                  </button>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <>

@@ -37,6 +37,7 @@ import {
 } from '../core/types';
 import type { BuildingSpec } from '../project/procedural';
 import type { StreetSpec } from '../project/street';
+import type { SettlementSpec } from '../settlement/types';
 import { TextureLoadProgress } from '../building/pbrHelpers';
 import { generateWeapon } from '../weapons/generator';
 import { WeaponMaterialLibrary } from '../weapons/materials';
@@ -84,7 +85,8 @@ export interface ProjectSceneDriver {
     toggleB: boolean,
     spec?: BuildingSpec,
     street?: StreetSpec,
-    studioOptions?: StudioOptions
+    studioOptions?: StudioOptions,
+    settlement?: SettlementSpec
   ) => GeneratedSceneResult;
   onLightingChange: (style: StyleKey, lighting: LightingKey) => void;
   setEnvironmentMap: (envMap: THREE.Texture | null) => void;
@@ -782,7 +784,7 @@ export class WebGPUStudioViewport {
     this.keyLight.shadow.radius = L.keySoftness;
     this.keyLight.shadow.normalBias = Math.max(0.005, this.config.scale.gridSize * 0.0003);
 
-    const reach = Math.max(r * 2.2, this.config.scale.gridSize * 0.22);
+    const reach = Math.min(135, Math.max(r * 2.2, this.config.scale.gridSize * 0.22));
     const cam = this.keyLight.shadow.camera;
     cam.left = -reach;
     cam.right = reach;
@@ -832,7 +834,8 @@ export class WebGPUStudioViewport {
     toggleB: boolean,
     spec?: BuildingSpec,
     street?: StreetSpec,
-    studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS
+    studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS,
+    settlement?: SettlementSpec
   ): void {
     this.lastState = state;
     this.currentStyle = style;
@@ -849,7 +852,7 @@ export class WebGPUStudioViewport {
     }
 
     this.driver.onLightingChange(style, this.currentLighting);
-    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB, spec, street, studioOptions);
+    const res = this.driver.generate(state, style, this.currentLighting, toggleA, toggleB, spec, street, studioOptions, settlement);
     this.contentRoot.add(res.group);
     this.currentBounds.copy(res.bounds);
     this.currentTick = res.onTick;
