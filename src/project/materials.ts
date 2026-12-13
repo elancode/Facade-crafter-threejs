@@ -1502,6 +1502,18 @@ export class ShopfrontMaterials {
       ctx.fillStyle=sushi?'#20272b':'#fff3d8';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.font='900 '+Math.round(fc.height*.49)+'px sans-serif';ctx.fillText(label,fc.width*.50,fc.height*.43,fc.width*.88);
       ctx.font='600 '+Math.round(fc.height*.16)+'px sans-serif';ctx.fillText(signIdentity(spec,style).name,fc.width*.5,fc.height*.83,fc.width*.9);
+      if(ramen){
+        ctx.fillStyle='#eed3a0';ctx.fillRect(0,0,fc.width,fc.height);
+        const grain=seeded(spec.seed);
+        for(let i=0;i<480;i++){
+          ctx.fillStyle='rgba(103,51,18,.09)';
+          ctx.fillRect(grain()*fc.width,grain()*fc.height,grain()*440,1+grain()*2);
+        }
+        ctx.fillStyle='#241915';ctx.font='900 216px "Noto Serif CJK JP",serif';
+        ctx.fillText('中華そば',535,126,715);
+        ctx.fillStyle='#ae2e18';ctx.fillRect(909,135,76,80);
+        ctx.fillStyle='#ffefd3';ctx.font='bold 56px serif';ctx.fillText('麺',947,172);
+      }
     }else drawNorenCanvas(nctx,nc.width,nc.height);
     noren.needsUpdate=true;menu.needsUpdate=true;
     fascia.needsUpdate=true;blade.needsUpdate=true;
