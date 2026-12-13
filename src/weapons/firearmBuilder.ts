@@ -210,11 +210,227 @@ function getArchetypeLayout(arch: FirearmArchetype, spec: WeaponSpec): Archetype
   }
 }
 
+function buildRPGLauncher(
+  spec: WeaponSpec,
+  materials: Record<WeaponMatKey, THREE.Material>
+): FirearmRawBuild {
+  const lod = spec.lod;
+  const rand = seededPrng(spec.seed + 7007);
+  const segs = lodSegs(lod, 24, 14, 8);
+
+  const tubeB = new WeaponPartBatcher(lod);
+  const venturiB = new WeaponPartBatcher(lod);
+  const heatshieldB = new WeaponPartBatcher(lod);
+  const warheadB = new WeaponPartBatcher(lod);
+  const gripB = new WeaponPartBatcher(lod);
+  const triggerB = new WeaponPartBatcher(lod);
+  const opticB = new WeaponPartBatcher(lod);
+
+  const tubeY = 0.088;
+  const tubeR = 0.0235;
+  const tubeFrontLen = Math.max(0.28, Math.min(0.68, (spec.barrelLengthCm / 100) * 0.72));
+  const tubeBackX = -0.46;
+  const tubeFrontX = 0.06 + tubeFrontLen;
+  const venturiBackX = tubeBackX - 0.14;
+  const isWoodShield = spec.handguard === 'wood' || spec.finish === 'chrome-walnut' || spec.finish === 'battle-worn';
+  const shieldMat: WeaponMatKey = isWoodShield ? 'wood' : 'polymer';
+  const isEnergyWarhead = spec.magazine === 'energy-cell' || spec.finish === 'cyber-neon';
+  const isTandem = spec.magazine === 'extended' || rand() > 0.65;
+
+  // 1. MAIN LAUNCH TUBE & COMBUSTION CHAMBER (SM_Barrel)
+  tubeB.addHollowTubeX('barrelSteel', tubeBackX, tubeFrontX, tubeY, 0, tubeR, tubeR * 0.78, segs);
+  // Central widened combustion chamber swell
+  tubeB.addCylinderX('receiver', -0.22, 0.06, tubeY, 0, tubeR * 1.24, tubeR * 1.24, segs);
+  // Front & rear tapered transitions into combustion chamber
+  tubeB.addCylinderX('receiver', -0.26, -0.22, tubeY, 0, tubeR * 1.02, tubeR * 1.24, segs);
+  tubeB.addCylinderX('receiver', 0.06, 0.10, tubeY, 0, tubeR * 1.24, tubeR * 1.02, segs);
+  // Reinforced muzzle collar & locking notch at front of launch tube
+  tubeB.addHollowTubeX('railDark', tubeFrontX - 0.028, tubeFrontX + 0.008, tubeY, 0, tubeR * 1.22, tubeR * 0.8, segs);
+  // Firing mechanism housing block directly under tube above pistol grip
+  tubeB.addMachinedBox('receiver', -0.045, 0.036, -0.017, 0.068, tubeY - tubeR * 0.65, 0.017, 0.0025);
+  // Sling swivel loops
+  tubeB.addCylinderZ('railDark', -0.36, tubeY - tubeR - 0.012, -0.01, 0.01, 0.005, 0.005, 8);
+  tubeB.addCylinderZ('railDark', tubeFrontX - 0.08, tubeY - tubeR - 0.012, -0.01, 0.01, 0.005, 0.005, 8);
+
+  // 2. FLARED REAR VENTURI EXHAUST NOZZLE (SM_Muzzle - explodes backward!)
+  venturiB.addCylinderX('railDark', venturiBackX + 0.025, tubeBackX + 0.01, tubeY, 0, tubeR * 1.78, tubeR * 1.06, segs);
+  venturiB.addHollowTubeX('barrelSteel', venturiBackX, venturiBackX + 0.032, tubeY, 0, tubeR * 1.88, tubeR * 1.52, segs);
+  venturiB.addCylinderX('accent', tubeBackX - 0.018, tubeBackX + 0.006, tubeY, 0, tubeR * 1.18, tubeR * 1.18, segs);
+
+  // 3. HEAT SHIELD SLEEVE (SM_Handguard)
+  const hsX0 = -0.255;
+  const hsX1 = 0.055;
+  heatshieldB.addCylinderX(shieldMat, hsX0, hsX1, tubeY, 0, tubeR * 1.38, tubeR * 1.38, segs);
+  // Steel clamping bands around heat shield
+  for (const bx of [hsX0 + 0.014, (hsX0 + hsX1) * 0.5, hsX1 - 0.014]) {
+    heatshieldB.addCylinderX('railDark', bx - 0.007, bx + 0.007, tubeY, 0, tubeR * 1.44, tubeR * 1.44, segs);
+  }
+  if (spec.handguard === 'quad-rail' || spec.handguard === 'mlok') {
+    heatshieldB.addPicatinnyRail('railDark', 0.11, tubeFrontX - 0.05, tubeY + tubeR + 0.002, 'top');
+  }
+
+  // 4. PG-7V / TANDEM ROCKET WARHEAD (SM_Magazine - animatable/reloadable, explodes forward!)
+  const wStart = tubeFrontX - 0.05;
+  const wBodyStart = tubeFrontX + 0.055;
+  const wMaxR = 0.044;
+  const wBodyLen = isTandem ? 0.24 : 0.19;
+  const wConeEnd = wBodyStart + wBodyLen;
+  const warheadTipX = wConeEnd + 0.075;
+
+  // Booster motor tail shaft seated in launch tube
+  warheadB.addCylinderX('barrelSteel', wStart, wBodyStart + 0.01, tubeY, 0, 0.0175, 0.0185, segs);
+  // Stabilizing collar & 4 folded/angled fins just ahead of muzzle
+  warheadB.addCylinderX('railDark', tubeFrontX + 0.01, tubeFrontX + 0.042, tubeY, 0, 0.022, 0.022, segs);
+  for (let f = 0; f < 4; f++) {
+    const ang = (f / 4) * Math.PI * 2 + Math.PI / 4;
+    const fy = tubeY + Math.sin(ang) * 0.026;
+    const fz = Math.cos(ang) * 0.026;
+    warheadB.addMachinedBox('railDark', tubeFrontX + 0.012, fy - 0.003, fz - 0.003, tubeFrontX + 0.048, fy + 0.003, fz + 0.003, 0.0008);
+  }
+
+  // Bulbous shaped-charge PG-7V warhead body
+  const warheadMat: WeaponMatKey = isEnergyWarhead ? 'receiver' : 'receiver';
+  warheadB.addCylinderX(warheadMat, wBodyStart, wBodyStart + 0.065, tubeY, 0, 0.021, wMaxR, segs);
+  warheadB.addCylinderX(warheadMat, wBodyStart + 0.065, wBodyStart + wBodyLen * 0.62, tubeY, 0, wMaxR, wMaxR * 0.96, segs);
+  warheadB.addCylinderX(warheadMat, wBodyStart + wBodyLen * 0.62, wConeEnd, tubeY, 0, wMaxR * 0.96, 0.014, segs);
+  // Stenciled explosive identification band (brass/accent or glowing plasma core)
+  warheadB.addCylinderX(
+    isEnergyWarhead ? 'emissive' : 'brass',
+    wBodyStart + 0.072,
+    wBodyStart + 0.092,
+    tubeY,
+    0,
+    wMaxR + 0.0012,
+    wMaxR + 0.0012,
+    segs
+  );
+  // Piezoelectric nose probe & impact fuse cap
+  warheadB.addCylinderX('chrome', wConeEnd, warheadTipX - 0.012, tubeY, 0, 0.012, 0.007, segs);
+  warheadB.addCylinderX(isEnergyWarhead ? 'emissive' : 'accent', warheadTipX - 0.014, warheadTipX, tubeY, 0, 0.0085, 0.004, segs);
+
+  // 5. PRIMARY PISTOL GRIP, REAR SUPPORT GRIP & TRIGGER (Origin (0,0,0) = primary palm!)
+  gripB.addExtrudedXY(
+    isWoodShield ? 'wood' : 'grip',
+    [
+      [-0.016, 0.044],
+      [0.02, 0.044],
+      [0.01, -0.056],
+      [-0.026, -0.06],
+      [-0.024, 0.005],
+    ],
+    0.03,
+    0,
+    0.0035
+  );
+  // Rear stabilizing left-hand grip at x = -0.20
+  const rearGripX = -0.20;
+  gripB.addMachinedBox('railDark', rearGripX - 0.022, 0.036, -0.015, rearGripX + 0.022, tubeY - tubeR * 0.7, 0.015, 0.002);
+  gripB.addExtrudedXY(
+    isWoodShield ? 'wood' : 'grip',
+    [
+      [rearGripX - 0.016, 0.042],
+      [rearGripX + 0.016, 0.042],
+      [rearGripX + 0.012, -0.048],
+      [rearGripX - 0.018, -0.052],
+    ],
+    0.028,
+    0,
+    0.003
+  );
+
+  // Trigger guard + curved trigger blade
+  tubeB.addBox('receiver', 0.01, 0.004, -0.006, 0.058, 0.01, 0.006, 0.15);
+  tubeB.addOrientedCylinder('receiver', [0.056, 0.007, 0], [0.064, 0.04, 0], 0.0035, 0.0035, 8);
+  triggerB.addExtrudedXY(
+    'accent',
+    [
+      [0.032, 0.04],
+      [0.04, 0.04],
+      [0.034, 0.016],
+      [0.038, 0.01],
+      [0.03, 0.01],
+      [0.026, 0.024],
+    ],
+    0.007,
+    0,
+    0.001
+  );
+
+  // 6. SIGHTS / SIDE-MOUNTED PGO-7 ROCKET OPTIC (SM_Optic)
+  const opticX = 0.015;
+  const frontSightX = tubeFrontX - 0.045;
+  let adsPos: [number, number, number] = [opticX - 0.08, tubeY + tubeR + 0.052, 0];
+
+  // Folding ladder iron sights (always mounted on top of tube)
+  opticB.addMachinedBox('railDark', opticX - 0.014, tubeY + tubeR - 0.002, -0.012, opticX + 0.014, tubeY + tubeR + 0.058, -0.006, 0.001);
+  opticB.addMachinedBox('railDark', opticX - 0.014, tubeY + tubeR - 0.002, 0.006, opticX + 0.014, tubeY + tubeR + 0.058, 0.012, 0.001);
+  opticB.addBox('railDark', opticX - 0.008, tubeY + tubeR + 0.052, -0.011, opticX + 0.008, tubeY + tubeR + 0.058, 0.011, 0.1);
+  opticB.addMachinedBox('railDark', frontSightX - 0.01, tubeY + tubeR - 0.002, -0.008, frontSightX + 0.01, tubeY + tubeR + 0.052, 0.008, 0.001);
+  opticB.addBox('emissive', frontSightX - 0.002, tubeY + tubeR + 0.04, -0.002, frontSightX + 0.002, tubeY + tubeR + 0.05, 0.002, 0.1);
+
+  if (spec.optic !== 'iron') {
+    // Iconic side-mounted PGO-7 optical rocket sight on -Z (left) side
+    const scopeZ = -0.052;
+    const scopeY = tubeY + 0.048;
+    opticB.addMachinedBox('railDark', opticX - 0.025, tubeY - 0.004, scopeZ + 0.004, opticX + 0.025, scopeY, -tubeR + 0.004, 0.002);
+    opticB.addCylinderX('receiver', opticX - 0.075, opticX + 0.085, scopeY, scopeZ, 0.017, 0.021, segs);
+    opticB.addHollowTubeX('grip', opticX - 0.115, opticX - 0.072, scopeY, scopeZ, 0.022, 0.016, segs);
+    opticB.addCylinderX('opticLens', opticX + 0.078, opticX + 0.086, scopeY, scopeZ, 0.019, 0.019, segs);
+    opticB.addCylinder('accent', opticX + 0.01, scopeY + 0.017, scopeY + 0.03, scopeZ, 0.007, 0.007, 10);
+    adsPos = [opticX - 0.13, scopeY, scopeZ];
+  }
+
+  const partSpecs: ModularPartSpec[] = [
+    { name: 'SM_Barrel', role: 'Launch Tube & Firing Housing', animatable: false, explodeOffset: [0, 0, 0], batcher: tubeB },
+    { name: 'SM_Muzzle', role: 'Rear Venturi Exhaust Cone', animatable: false, explodeOffset: [-0.14, 0, 0], batcher: venturiB },
+    { name: 'SM_Handguard', role: 'Thermal Heat Shield', animatable: false, explodeOffset: [0, 0.06, 0], batcher: heatshieldB },
+    { name: 'SM_Magazine', role: 'PG-7V Rocket Warhead', animatable: true, explodeOffset: [0.22, 0, 0], batcher: warheadB },
+    { name: 'SM_Grip', role: 'Primary & Support Grips', animatable: false, explodeOffset: [0, -0.08, 0], batcher: gripB },
+    { name: 'SM_Trigger', role: 'Trigger Assembly', animatable: true, explodeOffset: [0.01, -0.05, 0], batcher: triggerB },
+    { name: 'SM_Optic', role: 'PGO-7 Sight & Iron Ladder', animatable: false, explodeOffset: [0, 0.09, -0.04], batcher: opticB },
+  ];
+
+  const { root, parts, partInfos, usedSlots } = buildModularPartsGroup(partSpecs, materials);
+
+  const sockets: WeaponSocket[] = [
+    { name: 'SOCKET_Grip', role: 'grip', position: [0, 0, 0], rotation: [0, 0, 0], color: '#10b981' },
+    { name: 'SOCKET_LeftHand', role: 'offhand', position: [rearGripX, -0.01, 0], rotation: [0, 0, 0], color: '#14b8a6' },
+    { name: 'SOCKET_Muzzle', role: 'muzzle', position: [warheadTipX, tubeY, 0], rotation: [0, 0, 0], color: '#ef4444' },
+    { name: 'SOCKET_EjectionPort', role: 'ejection', position: [venturiBackX, tubeY, 0], rotation: [0, Math.PI, 0], color: '#f59e0b' },
+    { name: 'SOCKET_Magazine', role: 'magazine', position: [tubeFrontX, tubeY, 0], rotation: [0, 0, 0], color: '#06b6d4' },
+    { name: 'SOCKET_Optic', role: 'optic', position: [opticX, tubeY + tubeR, 0], rotation: [0, 0, 0], color: '#3b82f6' },
+    { name: 'SOCKET_ADS', role: 'ads', position: adsPos, rotation: [0, 0, 0], color: '#8b5cf6' },
+  ];
+
+  const collisions: WeaponCollisionBox[] = [
+    {
+      name: 'UBX_LaunchTube_01',
+      center: [(venturiBackX + tubeFrontX) * 0.5, tubeY, 0],
+      size: [tubeFrontX - venturiBackX, tubeR * 3.2, tubeR * 3.2],
+    },
+    {
+      name: 'UBX_Warhead_02',
+      center: [(tubeFrontX + warheadTipX) * 0.5, tubeY, 0],
+      size: [warheadTipX - tubeFrontX, wMaxR * 2.1, wMaxR * 2.1],
+    },
+    {
+      name: 'UBX_Grips_03',
+      center: [rearGripX * 0.5, -0.005, 0],
+      size: [Math.abs(rearGripX) + 0.09, 0.11, 0.055],
+    },
+  ];
+
+  return { root, parts, partInfos, sockets, collisions, usedSlots };
+}
+
 export function buildFirearm(
   spec: WeaponSpec,
   materials: Record<WeaponMatKey, THREE.Material>
 ): FirearmRawBuild {
   const arch = spec.archetype as FirearmArchetype;
+  if (arch === 'rpg') {
+    return buildRPGLauncher(spec, materials);
+  }
   const rand = seededPrng(spec.seed + 1337);
   const L = getArchetypeLayout(arch, spec);
   const lod = spec.lod;

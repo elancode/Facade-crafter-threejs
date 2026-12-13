@@ -78,6 +78,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             [
               ['tactical-carbine', 'Rifle'],
               ['scifi-railgun', 'Railgun'],
+              ['rpg-7-launcher', 'RPG'],
               ['precision-sniper', 'Sniper'],
               ['cyber-katana', 'Katana'],
               ['nordic-battle-axe', 'Axe'],

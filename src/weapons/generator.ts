@@ -337,6 +337,43 @@ export const WEAPON_PRESETS: WeaponPreset[] = [
       pivotMode: 'grip-origin',
     },
   },
+  {
+    id: 'rpg-7-launcher',
+    label: 'RPG-7V Rocket Launcher',
+    shortLabel: 'RPG-7',
+    category: 'firearm',
+    spec: {
+      name: 'RPG7_Launcher',
+      seed: 70719,
+      category: 'firearm',
+      archetype: 'rpg',
+      barrelLengthCm: 56,
+      barrelProfile: 'heavy',
+      muzzle: 'none',
+      receiverStyle: 'stamped',
+      handguard: 'wood',
+      stock: 'none',
+      magazine: 'standard',
+      optic: 'acog',
+      underbarrel: 'none',
+      bladeLengthCm: 78,
+      bladeWidthCm: 5.5,
+      bladeThicknessCm: 0.9,
+      bladeProfile: 'straight',
+      fuller: true,
+      guardStyle: 'cross',
+      gripStyle: 'wood',
+      gripLengthCm: 24,
+      pommelStyle: 'wheel',
+      finish: 'olive-drab',
+      wear: 38,
+      accentColor: '#d97706',
+      emissiveColor: '#ef4444',
+      emissiveStrength: 1.2,
+      lod: 0,
+      pivotMode: 'grip-origin',
+    },
+  },
 ];
 
 export function defaultSpecForArchetype(archetype: WeaponArchetype, base?: WeaponSpec): WeaponSpec {
@@ -380,6 +417,8 @@ export function defaultSpecForArchetype(archetype: WeaponArchetype, base?: Weapo
       return { ...baseSpec, name: 'Pulse_Railgun', barrelLengthCm: 52, barrelProfile: 'rail', muzzle: 'brake', receiverStyle: 'futuristic', handguard: 'ventilated', stock: 'skeleton', magazine: 'energy-cell', optic: 'acog', underbarrel: 'laser', finish: 'cyber-neon', emissiveColor: '#22d3ee', emissiveStrength: 1.8 };
     case 'lmg':
       return { ...baseSpec, name: 'Heavy_LMG', barrelLengthCm: 54, barrelProfile: 'shrouded', muzzle: 'brake', receiverStyle: 'stamped', handguard: 'quad-rail', stock: 'fixed', magazine: 'drum', optic: 'acog', underbarrel: 'bipod' };
+    case 'rpg':
+      return { ...baseSpec, name: 'RPG7_Launcher', barrelLengthCm: 56, barrelProfile: 'heavy', muzzle: 'none', receiverStyle: 'stamped', handguard: 'wood', stock: 'none', magazine: 'standard', optic: 'acog', underbarrel: 'none', finish: 'olive-drab' };
     case 'sword':
       return { ...baseSpec, name: 'Forged_Longsword', bladeLengthCm: 84, bladeWidthCm: 5.4, bladeThicknessCm: 0.9, bladeProfile: 'straight', fuller: true, guardStyle: 'cross', gripStyle: 'leather', gripLengthCm: 25, pommelStyle: 'wheel' };
     case 'battle-axe':
@@ -395,7 +434,7 @@ export function randomizeWeaponSpec(current: WeaponSpec, newSeed: number, lockAr
   const rand = seededPrng(newSeed);
   const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)];
 
-  const allFirearms: FirearmArchetype[] = ['assault-rifle', 'smg', 'sniper-rifle', 'shotgun', 'pistol', 'revolver', 'scifi-railgun', 'lmg'];
+  const allFirearms: FirearmArchetype[] = ['assault-rifle', 'smg', 'sniper-rifle', 'shotgun', 'pistol', 'revolver', 'scifi-railgun', 'lmg', 'rpg'];
   const allMelees: MeleeArchetype[] = ['sword', 'battle-axe', 'combat-knife', 'war-hammer'];
   const archetype: WeaponArchetype = lockArchetype
     ? current.archetype

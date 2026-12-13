@@ -10,7 +10,8 @@ export type FirearmArchetype =
   | 'pistol'
   | 'revolver'
   | 'scifi-railgun'
-  | 'lmg';
+  | 'lmg'
+  | 'rpg';
 
 export type MeleeArchetype =
   | 'sword'
@@ -176,6 +177,7 @@ export const FIREARM_ARCHETYPES: { id: FirearmArchetype; label: string }[] = [
   { id: 'revolver', label: 'Magnum Revolver' },
   { id: 'scifi-railgun', label: 'Sci-Fi Railgun' },
   { id: 'lmg', label: 'Heavy LMG' },
+  { id: 'rpg', label: 'RPG Launcher' },
 ];
 
 export const MELEE_ARCHETYPES: { id: MeleeArchetype; label: string }[] = [
