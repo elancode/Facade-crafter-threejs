@@ -257,6 +257,7 @@ export class WebGPUStudioViewport {
   private currentLighting: LightingKey;
   private studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS;
   private lastState: MassingState | null = null;
+  private isSettlementActive = false;
   private lastToggleA = true;
   private lastToggleB = true;
 
@@ -647,10 +648,16 @@ export class WebGPUStudioViewport {
     this.renderer.toneMapping = L.tone;
     this.renderer.toneMappingExposure = this.studioOptions.exposure ?? L.exposure;
     this.scene.environmentIntensity = L.envIntensity;
-    this.scene.background = null;
-    this.scene.fog = this.studioOptions.cityContext
-      ? new THREE.FogExp2(key === 'mood-c' ? '#202838' : key === 'mood-b' ? '#f5efe6' : '#f2f4f7', 0.0042)
-      : null;
+    if (this.isSettlementActive) {
+      const skyHex = key === 'mood-c' ? '#17223d' : key === 'mood-b' ? '#d8b496' : '#c9d9ea';
+      this.scene.background = new THREE.Color(skyHex);
+      this.scene.fog = new THREE.FogExp2(skyHex, key === 'mood-c' ? 0.0046 : 0.0036);
+    } else {
+      this.scene.background = null;
+      this.scene.fog = this.studioOptions.cityContext
+        ? new THREE.FogExp2(key === 'mood-c' ? '#202838' : key === 'mood-b' ? '#f5efe6' : '#f2f4f7', 0.0042)
+        : null;
+    }
 
     // Adapt matte city context blocks to lighting mood
     if (key === 'mood-c') {
@@ -838,6 +845,7 @@ export class WebGPUStudioViewport {
     settlement?: SettlementSpec
   ): void {
     this.lastState = state;
+    this.isSettlementActive = Boolean(settlement);
     this.currentStyle = style;
     this.lastToggleA = toggleA;
     this.lastToggleB = toggleB;

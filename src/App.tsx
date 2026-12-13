@@ -500,18 +500,18 @@ export const App: React.FC = () => {
     const cx = (minX + maxX) * 0.5;
     const cz = (minZ + maxZ) * 0.5;
     const span = Math.max(maxX - minX, maxZ - minZ);
-    const dist = span * 1.05;
-    const target = new THREE.Vector3(cx, 3.0, cz + 4);
-    const pos = new THREE.Vector3(cx + dist * 0.52, Math.max(46, dist * 0.52), cz + dist * 0.72);
+    const dist = span * 0.72;
+    const target = new THREE.Vector3(cx, 4.2, cz - 4);
+    const pos = new THREE.Vector3(cx + dist * 0.54, Math.max(24, dist * 0.30), cz + dist * 0.74);
     syncRef.current?.resetBoth(target, pos);
   }, []);
 
   const frameSettlementSquare = useCallback((settlement: SettlementSpec) => {
     const sq = settlement.plazas[0];
-    const cx = sq ? (sq.x0 + sq.x1) * 0.5 : 0;
-    const cz = sq ? (sq.z0 + sq.z1) * 0.5 : -4;
-    const target = new THREE.Vector3(cx, 3.5, cz - 4);
-    const pos = new THREE.Vector3(cx + 22, 14, cz + 26);
+    const cx = sq ? sq.cx : 0;
+    const cz = sq ? sq.cz : -4;
+    const target = new THREE.Vector3(cx, 3.8, cz - 4);
+    const pos = new THREE.Vector3(cx + 22, 11.5, cz + 25);
     syncRef.current?.resetBoth(target, pos);
   }, []);
 
@@ -921,31 +921,33 @@ export const App: React.FC = () => {
                     {settlementSpec ? `${settlementSpec.scale} · Click parcel to focus` : 'Programmatic Face Extrusion'}
                   </span>
                 </div>
-                {hoveredFace && !dragInfo && (
+                {!settlementSpec && hoveredFace && !dragInfo && (
                   <div className="hover-pill">
                     {dirLabel(hoveredFace.dir)} · {hoveredFace.width.toFixed(2)}×{hoveredFace.height.toFixed(2)}m
                   </div>
                 )}
               </div>
 
-              <MassingToolbar
-                scale={config.scale}
-                toolMode={toolMode}
-                splitAxis={splitAxis}
-                floorSnap={floorSnap}
-                canUndo={history.past.length > 0}
-                canRedo={history.future.length > 0}
-                selectedFace={selectedFace}
-                onToolChange={setToolMode}
-                onSplitAxisChange={setSplitAxis}
-                onToggleFloorSnap={() => setFloorSnap((v) => !v)}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
-                onResetBox={() => handleSelectPreset(config.presets[0].id)}
-                onQuickExtrude={(dist, inset = 0) => selectedFace && handleCommitExtrude(selectedFace, dist, inset)}
-                onQuickSplit={() => selectedFace && handleCommitSplit(selectedFace, splitAxis, 0.5)}
-                onQuickInset={() => selectedFace && handleCommitInset(selectedFace, config.scale.defaultInset)}
-              />
+              {!settlementSpec && (
+                <MassingToolbar
+                  scale={config.scale}
+                  toolMode={toolMode}
+                  splitAxis={splitAxis}
+                  floorSnap={floorSnap}
+                  canUndo={history.past.length > 0}
+                  canRedo={history.future.length > 0}
+                  selectedFace={selectedFace}
+                  onToolChange={setToolMode}
+                  onSplitAxisChange={setSplitAxis}
+                  onToggleFloorSnap={() => setFloorSnap((v) => !v)}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  onResetBox={() => handleSelectPreset(config.presets[0].id)}
+                  onQuickExtrude={(dist, inset = 0) => selectedFace && handleCommitExtrude(selectedFace, dist, inset)}
+                  onQuickSplit={() => selectedFace && handleCommitSplit(selectedFace, splitAxis, 0.5)}
+                  onQuickInset={() => selectedFace && handleCommitInset(selectedFace, config.scale.defaultInset)}
+                />
+              )}
             </div>
 
             {isWeapons && (

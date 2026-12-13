@@ -27,23 +27,32 @@ export const DEFAULT_SETTLEMENT_PARAMS: SettlementParams = {
   weathering: 25,
 };
 
-export interface RoadSegment {
+export type RoadKind = 'boulevard' | 'street' | 'alley' | 'riverside';
+
+export interface RoadPolyline {
   id: string;
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
+  pts: [number, number][];
   roadWidth: number;
   sidewalkWidth: number;
-  kind: 'boulevard' | 'street' | 'lane';
+  kind: RoadKind;
+  cobblestone?: boolean;
+}
+
+export interface RoadJunction {
+  id: string;
+  x: number;
+  z: number;
+  radius: number;
+  cobblestone?: boolean;
 }
 
 export interface PlazaDef {
   id: string;
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
+  cx: number;
+  cz: number;
+  width: number;
+  depth: number;
+  rotY: number;
   kind: 'square' | 'green' | 'park';
   hasFountain?: boolean;
 }
@@ -65,6 +74,7 @@ export interface BridgeDef {
   zStart: number;
   zEnd: number;
   width: number;
+  rotY: number;
   isFootbridge?: boolean;
 }
 
@@ -101,14 +111,24 @@ export interface SettlementSpec extends SettlementParams {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   riverDef: RiverDef;
   bridges: BridgeDef[];
-  roads: RoadSegment[];
+  roads: RoadPolyline[];
+  junctions: RoadJunction[];
   plazas: PlazaDef[];
   landmarks: LandmarkDef[];
   parcels: SettlementParcel[];
 }
 
 export function sampleRiverCenterZ(river: RiverDef, x: number): number {
-  return river.baseZ + river.amplitude * Math.sin(x * river.frequency + river.phase);
+  return (
+    river.baseZ +
+    river.amplitude * Math.sin(x * river.frequency + river.phase) +
+    river.amplitude * 0.28 * Math.cos(x * river.frequency * 2.1 - river.phase * 0.6)
+  );
+}
+
+export function sampleRiverSlope(river: RiverDef, x: number): number {
+  const eps = 0.5;
+  return (sampleRiverCenterZ(river, x + eps) - sampleRiverCenterZ(river, x - eps)) / (2 * eps);
 }
 
 export function computeSettlementMetrics(settlement: SettlementSpec): {

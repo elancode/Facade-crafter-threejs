@@ -1253,24 +1253,72 @@ export class ShopfrontMaterials {
       })
     );
 
-    this.waterMat = this.track(
+    // Procedural rippled river water normal map
+    const waterNormalTex = createCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = 'rgb(128,128,255)';
+      ctx.fillRect(0, 0, w, h);
+      const rng = seeded(88421);
+      for (let i = 0; i < 420; i++) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const rx = 8 + rng() * 22;
+        const ry = 2 + rng() * 5;
+        const r = Math.round(114 + rng() * 28);
+        const g = Math.round(112 + rng() * 32);
+        ctx.fillStyle = `rgba(${r},${g},255,0.22)`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    waterNormalTex.colorSpace = THREE.NoColorSpace;
+    waterNormalTex.wrapS = THREE.RepeatWrapping;
+    waterNormalTex.wrapT = THREE.RepeatWrapping;
+    waterNormalTex.repeat.set(3, 3);
+    this.canvasTextures.push(waterNormalTex);
+
+    this.waterMat = this.trackEnv(
       new THREE.MeshStandardMaterial({
-        color: '#2b5f70',
-        roughness: 0.14,
-        metalness: 0.18,
+        color: '#255568',
+        normalMap: waterNormalTex,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.12,
+        metalness: 0.24,
         transparent: true,
-        opacity: 0.88,
-        envMapIntensity: 1.35,
+        opacity: 0.90,
+        envMapIntensity: 1.55,
       })
     );
 
+    // Procedural mottled countryside meadow texture (earthy greens, dry grass & moss variation)
+    const grassTex = createCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#687d52';
+      ctx.fillRect(0, 0, w, h);
+      const rng = seeded(51937);
+      const tones = ['#5a7046', '#72875a', '#7c8c5e', '#52663f', '#838b5c', '#607549'];
+      for (let i = 0; i < 1600; i++) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const rad = 8 + rng() * 34;
+        ctx.fillStyle = tones[Math.floor(rng() * tones.length)];
+        ctx.globalAlpha = 0.16 + rng() * 0.18;
+        ctx.beginPath();
+        ctx.arc(x, y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    });
+    grassTex.wrapS = THREE.RepeatWrapping;
+    grassTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(grassTex);
+
     this.grassMat = this.track(
       new THREE.MeshStandardMaterial({
-        map: plaster.map,
+        map: grassTex,
         normalMap: plaster.normalMap,
-        normalScale: new THREE.Vector2(0.35, 0.35),
-        color: '#6b8756',
-        roughness: 0.94,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        color: '#c8d0be',
+        roughness: 0.95,
         metalness: 0.0,
       })
     );
@@ -1278,7 +1326,7 @@ export class ShopfrontMaterials {
     this.riverbedMat = this.track(
       new THREE.MeshStandardMaterial({
         map: asphalt.map,
-        color: '#34474a',
+        color: '#26383b',
         roughness: 0.95,
         metalness: 0.0,
       })
@@ -1288,12 +1336,12 @@ export class ShopfrontMaterials {
       new THREE.MeshStandardMaterial({
         map: paver.map,
         normalMap: paver.normalMap,
-        normalScale: new THREE.Vector2(0.95, 0.95),
+        normalScale: new THREE.Vector2(1.05, 1.05),
         roughnessMap: paver.roughnessMap,
         aoMap: paver.aoMap,
-        aoMapIntensity: 0.75,
-        color: '#b8b0a2',
-        roughness: 0.86,
+        aoMapIntensity: 0.8,
+        color: '#b4ab9c',
+        roughness: 0.88,
         metalness: 0.02,
       })
     );

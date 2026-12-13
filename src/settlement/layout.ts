@@ -12,14 +12,15 @@ import {
   seeded,
   usesTenant,
 } from '../project/procedural';
-import { GROUND_STORY_H, UPPER_STORY_H } from '../project/generator';
 import {
   BridgeDef,
   LandmarkDef,
   ParcelZone,
   PlazaDef,
   RiverDef,
-  RoadSegment,
+  RoadJunction,
+  RoadKind,
+  RoadPolyline,
   SettlementParams,
   SettlementParcel,
   SettlementSpec,
@@ -45,28 +46,174 @@ function pickWeighted<T>(rng: () => number, entries: [T, number][]): T {
   return entries[entries.length - 1][0];
 }
 
-interface Rect2 {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
+// === 2D ORIENTED BOUNDING BOX (OBB) SAT COLLISION ===
+interface OBB2 {
+  cx: number;
+  cz: number;
+  hw: number;
+  hd: number;
+  ux: number; // local +X axis (right)
+  uz: number;
+  vx: number; // local +Z axis (front)
+  vz: number;
 }
 
-function rectsOverlap(a: Rect2, b: Rect2, pad = 0): boolean {
-  return (
-    a.minX < b.maxX + pad &&
-    a.maxX > b.minX - pad &&
-    a.minZ < b.maxZ + pad &&
-    a.maxZ > b.minZ - pad
-  );
+function makeOBB(cx: number, cz: number, width: number, depth: number, rotY: number): OBB2 {
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  // Three.js rotation.y: local (1,0,0) -> (c, 0, -s), local (0,0,1) -> (s, 0, c)
+  return {
+    cx,
+    cz,
+    hw: width * 0.5,
+    hd: depth * 0.5,
+    ux: c,
+    uz: -s,
+    vx: s,
+    vz: c,
+  };
 }
 
-function parcelWorldRect(x: number, z: number, width: number, depth: number, rotY: number): Rect2 {
-  const c = Math.abs(Math.cos(rotY));
-  const s = Math.abs(Math.sin(rotY));
-  const hx = (width * c + depth * s) * 0.5;
-  const hz = (width * s + depth * c) * 0.5;
-  return { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz };
+function obbCorners(o: OBB2, pad = 0): [number, number][] {
+  const hw = o.hw + pad;
+  const hd = o.hd + pad;
+  return [
+    [o.cx - o.ux * hw - o.vx * hd, o.cz - o.uz * hw - o.vz * hd],
+    [o.cx + o.ux * hw - o.vx * hd, o.cz + o.uz * hw - o.vz * hd],
+    [o.cx + o.ux * hw + o.vx * hd, o.cz + o.uz * hw + o.vz * hd],
+    [o.cx - o.ux * hw + o.vx * hd, o.cz - o.uz * hw + o.vz * hd],
+  ];
+}
+
+function obbsOverlap(a: OBB2, b: OBB2, pad = 0): boolean {
+  const dx = b.cx - a.cx;
+  const dz = b.cz - a.cz;
+  const axes: [number, number][] = [
+    [a.ux, a.uz],
+    [a.vx, a.vz],
+    [b.ux, b.uz],
+    [b.vx, b.vz],
+  ];
+  for (const [ax, az] of axes) {
+    const dist = Math.abs(dx * ax + dz * az);
+    const ra = (a.hw + pad) * Math.abs(a.ux * ax + a.uz * az) + (a.hd + pad) * Math.abs(a.vx * ax + a.vz * az);
+    const rb = b.hw * Math.abs(b.ux * ax + b.uz * az) + b.hd * Math.abs(b.vx * ax + b.vz * az);
+    if (dist >= ra + rb) return false;
+  }
+  return true;
+}
+
+function distPtToSegSq(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
+  const vx = x1 - x0;
+  const vz = z1 - z0;
+  const lenSq = vx * vx + vz * vz;
+  if (lenSq < 1e-6) return (px - x0) ** 2 + (pz - z0) ** 2;
+  const t = clamp(((px - x0) * vx + (pz - z0) * vz) / lenSq, 0, 1);
+  const cx = x0 + vx * t;
+  const cz = z0 + vz * t;
+  return (px - cx) ** 2 + (pz - cz) ** 2;
+}
+
+function sampleQuadBezier(
+  p0: [number, number],
+  p1: [number, number],
+  p2: [number, number],
+  segs: number
+): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const it = 1 - t;
+    pts.push([
+      it * it * p0[0] + 2 * it * t * p1[0] + t * t * p2[0],
+      it * it * p0[1] + 2 * it * t * p1[1] + t * t * p2[1],
+    ]);
+  }
+  return pts;
+}
+
+function sampleCubicBezier(
+  p0: [number, number],
+  p1: [number, number],
+  p2: [number, number],
+  p3: [number, number],
+  segs: number
+): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const it = 1 - t;
+    pts.push([
+      it ** 3 * p0[0] + 3 * it * it * t * p1[0] + 3 * it * t * t * p2[0] + t ** 3 * p3[0],
+      it ** 3 * p0[1] + 3 * it * it * t * p1[1] + 3 * it * t * t * p2[1] + t ** 3 * p3[1],
+    ]);
+  }
+  return pts;
+}
+
+function segIntersect2D(
+  a0: [number, number],
+  a1: [number, number],
+  b0: [number, number],
+  b1: [number, number]
+): [number, number] | null {
+  const rX = a1[0] - a0[0];
+  const rZ = a1[1] - a0[1];
+  const sX = b1[0] - b0[0];
+  const sZ = b1[1] - b0[1];
+  const denom = rX * sZ - rZ * sX;
+  if (Math.abs(denom) < 1e-5) return null;
+  const qpX = b0[0] - a0[0];
+  const qpZ = b0[1] - a0[1];
+  const t = (qpX * sZ - qpZ * sX) / denom;
+  const u = (qpX * rZ - qpZ * rX) / denom;
+  if (t >= -0.02 && t <= 1.02 && u >= -0.02 && u <= 1.02) {
+    return [a0[0] + t * rX, a0[1] + t * rZ];
+  }
+  return null;
+}
+
+function detectJunctions(roads: RoadPolyline[]): RoadJunction[] {
+  const raw: { x: number; z: number; r: number; cobble: boolean }[] = [];
+  for (let i = 0; i < roads.length; i++) {
+    const ra = roads[i];
+    for (let j = i + 1; j < roads.length; j++) {
+      const rb = roads[j];
+      for (let sa = 0; sa < ra.pts.length - 1; sa++) {
+        for (let sb = 0; sb < rb.pts.length - 1; sb++) {
+          const hit = segIntersect2D(ra.pts[sa], ra.pts[sa + 1], rb.pts[sb], rb.pts[sb + 1]);
+          if (hit) {
+            const r = Math.max(ra.roadWidth, rb.roadWidth) * 0.56 + 1.0;
+            raw.push({
+              x: hit[0],
+              z: hit[1],
+              r,
+              cobble: Boolean(ra.cobblestone && rb.cobblestone),
+            });
+          }
+        }
+      }
+    }
+  }
+  // Cluster nearby hits into single clean junctions
+  const junctions: RoadJunction[] = [];
+  for (const cand of raw) {
+    const existing = junctions.find((j) => Math.hypot(j.x - cand.x, j.z - cand.z) < Math.max(j.radius, cand.r) * 1.15);
+    if (existing) {
+      existing.x = (existing.x + cand.x) * 0.5;
+      existing.z = (existing.z + cand.z) * 0.5;
+      existing.radius = Math.max(existing.radius, cand.r);
+    } else {
+      junctions.push({
+        id: `j_${junctions.length + 1}`,
+        x: cand.x,
+        z: cand.z,
+        radius: cand.r,
+        cobblestone: cand.cobble,
+      });
+    }
+  }
+  return junctions;
 }
 
 function pickSettlementBusiness(
@@ -128,8 +275,8 @@ function buildParcelSpec(
   style: StyleKey,
   neonMode: SettlementParams['neon'],
   baseWeathering: number,
-  maxWidth: number,
-  maxDepth: number,
+  targetW: number,
+  targetD: number,
   isCorner: boolean,
   forceHotel: boolean,
   prevBusiness?: BusinessType
@@ -144,40 +291,38 @@ function buildParcelSpec(
       type = pickWeighted(rng, [
         ['Mixed-use', 2.8],
         ['Single-story shop', 2.2],
-        ['Townhouse', 2.0],
+        ['Townhouse', 2.2],
         ['Detached house', 1.8],
-        ['Market hall', 0.65],
+        ['Market hall', 0.55],
       ]);
     } else {
       type = pickWeighted(rng, [
-        ['Detached house', 4.2],
-        ['Townhouse', 2.4],
-        ['Single-story shop', 1.0],
+        ['Detached house', 4.0],
+        ['Townhouse', 2.6],
+        ['Single-story shop', 0.9],
         ['Mixed-use', 0.8],
       ]);
     }
   } else {
-    // Town
     if (zone === 'core') {
       type = pickWeighted(rng, [
         ['Mixed-use', 4.0],
-        ['Townhouse', 1.8],
+        ['Townhouse', 2.0],
         ['Apartment', 1.8],
         ['Hotel', 0.45],
-        ...(isCorner ? ([['Corner building', 2.2]] as [BuildingType, number][]) : []),
+        ...(isCorner ? ([['Corner building', 1.8]] as [BuildingType, number][]) : []),
       ]);
     } else if (zone === 'commercial' || zone === 'riverside') {
       type = pickWeighted(rng, [
         ['Mixed-use', 3.4],
-        ['Townhouse', 2.2],
+        ['Townhouse', 2.4],
         ['Apartment', 1.8],
-        ['Single-story shop', 1.2],
-        ...(isCorner ? ([['Corner building', 1.8]] as [BuildingType, number][]) : []),
+        ['Single-story shop', 1.1],
       ]);
     } else {
       type = pickWeighted(rng, [
-        ['Townhouse', 3.4],
-        ['Detached house', 2.8],
+        ['Townhouse', 3.6],
+        ['Detached house', 2.6],
         ['Apartment', 2.2],
         ['Mixed-use', 1.0],
       ]);
@@ -189,14 +334,14 @@ function buildParcelSpec(
     groundFloor = rng() < 0.55 ? 'Lobby and storefront' : 'Default';
   } else if (zone === 'core' || zone === 'commercial') {
     if (type === 'Mixed-use' || type === 'Corner building') {
-      groundFloor = rng() < 0.22 && maxWidth >= 10 ? 'Multiple storefronts' : 'Commercial storefront';
+      groundFloor = rng() < 0.2 && targetW >= 10 ? 'Multiple storefronts' : 'Commercial storefront';
     } else if (type === 'Townhouse' || type === 'Apartment') {
-      groundFloor = rng() < 0.68 ? 'Commercial storefront' : 'Default';
+      groundFloor = rng() < 0.65 ? 'Commercial storefront' : 'Default';
     }
   } else if (zone === 'riverside') {
-    groundFloor = rng() < 0.5 ? 'Commercial storefront' : 'Default';
+    groundFloor = rng() < 0.52 ? 'Commercial storefront' : 'Default';
   } else {
-    groundFloor = rng() < 0.14 ? 'Commercial storefront' : 'Default';
+    groundFloor = rng() < 0.16 ? 'Commercial storefront' : 'Default';
   }
 
   const needsTenant = usesTenant(type, groundFloor);
@@ -214,10 +359,9 @@ function buildParcelSpec(
   let maxF = 2;
   if (isVillage) {
     minF = 1;
-    maxF = zone === 'core' || type === 'Hotel' ? 2 : 2;
+    maxF = 2;
     if (type === 'Hotel') minF = 2;
   } else {
-    // Town skyline: taller in core, stepping down toward residential edges
     if (zone === 'core') {
       minF = style === 'style-e' ? 2 : 3;
       maxF = style === 'style-e' ? 3 : style === 'style-d' || style === 'style-g' ? 5 : 4;
@@ -232,8 +376,8 @@ function buildParcelSpec(
   const floors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
 
   const minW = minFrontage(type, groundFloor);
-  const width = snapHalf(clamp(maxWidth, minW, Math.max(minW, isVillage ? 11.5 : 14.5)));
-  const depth = snapHalf(clamp(maxDepth, 5.5, isVillage ? 10 : 12.5));
+  const width = snapHalf(clamp(targetW, minW, Math.max(minW, isVillage ? 10.5 : 13.5)));
+  const depth = snapHalf(clamp(targetD, 5.5, isVillage ? 9.5 : 11.5));
 
   let roof: RoofType = 'Regional';
   if (isVillage && (type === 'Detached house' || type === 'Townhouse') && style !== 'style-e' && rng() < 0.72) {
@@ -251,13 +395,13 @@ function buildParcelSpec(
       ? 0
       : isVillage
         ? neonMode === 'Vibrant'
-          ? 0.25
-          : 0.08
+          ? 0.22
+          : 0.06
         : zone === 'core' || zone === 'commercial'
           ? neonMode === 'Vibrant'
-            ? 0.65
-            : 0.28
-          : 0.06;
+            ? 0.62
+            : 0.26
+          : 0.05;
   if (neonChance > 0 && (business !== 'None' || type === 'Hotel') && rng() < neonChance) {
     neon = 'Regional';
     randomNeon = neonMode === 'Vibrant' ? rng() < 0.65 : rng() < 0.3;
@@ -300,207 +444,410 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   const weathering = Math.round(clamp(params.weathering, 0, 100));
   const rng = seeded(seed ^ 0x4b91d7);
   const isVillage = params.scale === 'Village';
+  const isHistoricCobble = isVillage || style === 'style-a' || style === 'style-h';
 
-  const sizeMul = params.size === 'Compact' ? 0.78 : params.size === 'Sprawling' ? 1.24 : 1.0;
-  const halfX = Math.round((isVillage ? 58 : 96) * sizeMul);
-  const halfZ = Math.round((isVillage ? 48 : 80) * sizeMul);
+  const sizeMul = params.size === 'Compact' ? 0.8 : params.size === 'Sprawling' ? 1.2 : 1.0;
+  const halfX = Math.round((isVillage ? 58 : 88) * sizeMul);
+  const halfZ = Math.round((isVillage ? 48 : 74) * sizeMul);
 
   const riverDef: RiverDef = {
     enabled: params.river,
-    baseZ: isVillage ? 14 : 24,
-    amplitude: isVillage ? 4.5 : 6.0,
-    frequency: isVillage ? 0.036 : 0.025,
+    baseZ: isVillage ? 16 : 24,
+    amplitude: isVillage ? 5.5 : 7.5,
+    frequency: isVillage ? 0.032 : 0.022,
     phase: rng() * Math.PI * 2,
-    halfWidth: isVillage ? 5.5 : 8.5,
-    xMin: -halfX - 24,
-    xMax: halfX + 24,
+    halfWidth: isVillage ? 5.5 : 8.0,
+    xMin: -320,
+    xMax: 320,
   };
 
-  const roads: RoadSegment[] = [];
+  const roads: RoadPolyline[] = [];
   const plazas: PlazaDef[] = [];
   const bridges: BridgeDef[] = [];
   const landmarks: LandmarkDef[] = [];
   const parcels: SettlementParcel[] = [];
-  const occupiedRects: Rect2[] = [];
+  const occupiedOBBs: OBB2[] = [];
 
-  const isNearRiver = (r: Rect2, margin = 3.2): boolean => {
-    if (!riverDef.enabled) return false;
-    for (const sx of [r.minX, (r.minX + r.maxX) * 0.5, r.maxX]) {
-      const rz = sampleRiverCenterZ(riverDef, sx);
-      if (r.maxZ > rz - riverDef.halfWidth - margin && r.minZ < rz + riverDef.halfWidth + margin) {
-        return true;
+  const pushRoad = (
+    id: string,
+    pts: [number, number][],
+    roadWidth: number,
+    sidewalkWidth: number,
+    kind: RoadKind,
+    cobblestone?: boolean
+  ) => {
+    roads.push({ id, pts, roadWidth, sidewalkWidth, kind, cobblestone });
+  };
+
+  // === 1. ORGANIC CURVED ROAD GRAPH ===
+  const bendA = (rng() - 0.5) * 14;
+  const bendB = (rng() - 0.5) * 14;
+
+  if (isVillage) {
+    // Meandering Village High Lane (curves gently through the village)
+    const highPts = sampleCubicBezier(
+      [-halfX - 18, -14 + bendA * 0.6],
+      [-halfX * 0.35, -20 - bendA * 0.4],
+      [halfX * 0.35, -10 + bendB * 0.5],
+      [halfX + 18, -18 - bendB * 0.4],
+      16
+    );
+    pushRoad('r_high', highPts, 5.4, 1.8, 'street', true);
+
+    // Curved River-Crossing Bridge Lane (angled slightly, not 90°!)
+    const bx = (rng() - 0.5) * 8;
+    const rzB = sampleRiverCenterZ(riverDef, bx);
+    const bridgeRoadPts = sampleCubicBezier(
+      [bx - 8 + bendB * 0.3, -halfZ - 14],
+      [bx - 2, -16],
+      [bx + 1, rzB],
+      [bx + 7 - bendA * 0.3, halfZ + 14],
+      14
+    );
+    pushRoad('r_bridge', bridgeRoadPts, 5.2, 1.7, 'street', true);
+
+    // Riverside Footpath / Quai curving parallel to the north river bank
+    if (riverDef.enabled) {
+      const quayPts: [number, number][] = [];
+      for (let i = 0; i <= 14; i++) {
+        const x = -halfX * 0.92 + (i / 14) * (halfX * 1.84);
+        quayPts.push([x, sampleRiverCenterZ(riverDef, x) - riverDef.halfWidth - 4.4]);
+      }
+      pushRoad('r_quai', quayPts, 3.8, 1.1, 'riverside', true);
+    }
+
+    // Winding North-West Back Alley
+    const alleyPts = sampleQuadBezier(
+      [-halfX * 0.62, -16 + bendA * 0.25],
+      [-halfX * 0.38, -32],
+      [bx - 3, -34],
+      10
+    );
+    pushRoad('r_alley_nw', alleyPts, 3.6, 0.9, 'alley', true);
+
+    // South Bank Hamlet Lane curving along the south bank
+    const southPts: [number, number][] = [];
+    for (let i = 0; i <= 12; i++) {
+      const x = -halfX * 0.85 + (i / 12) * (halfX * 1.7);
+      const rz = riverDef.enabled ? sampleRiverCenterZ(riverDef, x) + riverDef.halfWidth + 11.5 : 32;
+      southPts.push([x, rz + Math.sin(i * 0.5) * 2.2]);
+    }
+    pushRoad('r_south', southPts, 4.6, 1.4, 'alley', true);
+
+    // Village Green near the curve
+    plazas.push({
+      id: 'plaza_green',
+      cx: bx - 15,
+      cz: -4,
+      width: 15,
+      depth: 12,
+      rotY: (rng() - 0.5) * 0.16,
+      kind: 'green',
+      hasFountain: true,
+    });
+
+    // Civic Landmark overlooking the Village Green
+    const lm = landmarkKindForStyle(style, true);
+    const lmX = bx - 16;
+    const lmZ = -26;
+    landmarks.push({
+      id: 'lm_village',
+      x: lmX,
+      z: lmZ,
+      rotY: 0.08,
+      width: 7.5,
+      depth: 7.5,
+      height: style === 'style-c' ? 11.5 : 15.5,
+      kind: lm.kind,
+      label: lm.label,
+    });
+    occupiedOBBs.push(makeOBB(lmX, lmZ, 9.5, 9.5, 0.08));
+
+    if (riverDef.enabled) {
+      bridges.push({
+        id: 'br_main',
+        x: bx,
+        zStart: rzB - riverDef.halfWidth - 2.4,
+        zEnd: rzB + riverDef.halfWidth + 2.4,
+        width: 7.4,
+        rotY: 0,
+      });
+    }
+  } else {
+    // === TOWN: Meandering High Street + River-Following Quai + 2 Angled Bridge Avenues + Winding Side Lanes & Alleys ===
+    const highPts = sampleCubicBezier(
+      [-halfX - 20, -14 + bendA * 0.7],
+      [-halfX * 0.35, -20 - bendA * 0.35],
+      [halfX * 0.35, -13 + bendB * 0.4],
+      [halfX + 20, -18 - bendB * 0.5],
+      18
+    );
+    pushRoad('r_high', highPts, 7.2, 2.6, 'boulevard', isHistoricCobble);
+
+    // River-following North Embankment Boulevard (Quai)
+    if (riverDef.enabled) {
+      const quaiPts: [number, number][] = [];
+      for (let i = 0; i <= 18; i++) {
+        const x = -halfX - 18 + (i / 18) * (halfX * 2 + 36);
+        quaiPts.push([x, sampleRiverCenterZ(riverDef, x) - riverDef.halfWidth - 5.2]);
+      }
+      pushRoad('r_quai_n', quaiPts, 5.8, 2.0, 'riverside', true);
+    }
+
+    // Winding North Ring / Old Quarter Street
+    const northPts = sampleCubicBezier(
+      [-halfX - 14, -44 - bendB * 0.5],
+      [-halfX * 0.3, -49 + bendA * 0.4],
+      [halfX * 0.3, -42 - bendA * 0.35],
+      [halfX + 14, -47 + bendB * 0.4],
+      16
+    );
+    pushRoad('r_north', northPts, 5.8, 2.1, 'street', isHistoricCobble);
+
+    // West & East Bridge Avenues — gently curved & angled (not 90° ruler lines!)
+    const wBridgeX = -28 + (rng() - 0.5) * 4;
+    const eBridgeX = 29 + (rng() - 0.5) * 4;
+    const rzW = sampleRiverCenterZ(riverDef, wBridgeX);
+    const rzE = sampleRiverCenterZ(riverDef, eBridgeX);
+
+    const westAvePts = sampleCubicBezier(
+      [wBridgeX - 10, -halfZ - 16],
+      [wBridgeX - 4, -22],
+      [wBridgeX, rzW],
+      [wBridgeX + 7, halfZ + 16],
+      16
+    );
+    pushRoad('r_west', westAvePts, 6.8, 2.4, 'boulevard', isHistoricCobble);
+
+    const eastAvePts = sampleCubicBezier(
+      [eBridgeX + 9, -halfZ - 16],
+      [eBridgeX + 3, -20],
+      [eBridgeX, rzE],
+      [eBridgeX - 6, halfZ + 16],
+      16
+    );
+    pushRoad('r_east', eastAvePts, 6.8, 2.4, 'boulevard', isHistoricCobble);
+
+    // Diagonal / Curved Old-Town Alleys cutting through blocks!
+    const alleyW = sampleQuadBezier(
+      [-halfX * 0.72, -16 + bendA * 0.3],
+      [-halfX * 0.58, -32],
+      [wBridgeX - 7, -46],
+      10
+    );
+    pushRoad('r_alley_w', alleyW, 3.8, 0.9, 'alley', true);
+
+    const alleyE = sampleQuadBezier(
+      [eBridgeX + 4, -15 + bendB * 0.25],
+      [halfX * 0.56, -28],
+      [halfX * 0.68, -46],
+      10
+    );
+    pushRoad('r_alley_e', alleyE, 3.8, 0.9, 'alley', true);
+
+    const alleyCore = sampleQuadBezier(
+      [wBridgeX - 2, -32],
+      [0, -34 + bendA * 0.25],
+      [eBridgeX + 2, -31],
+      10
+    );
+    pushRoad('r_alley_core', alleyCore, 3.8, 0.9, 'alley', true);
+
+    // South Bank Street curving along the south side of the river
+    const southPts: [number, number][] = [];
+    for (let i = 0; i <= 16; i++) {
+      const x = -halfX - 12 + (i / 16) * (halfX * 2 + 24);
+      const rz = riverDef.enabled ? sampleRiverCenterZ(riverDef, x) + riverDef.halfWidth + 14.5 : 42;
+      southPts.push([x, rz + Math.sin(i * 0.45) * 2.5]);
+    }
+    pushRoad('r_south', southPts, 5.8, 2.1, 'street', isHistoricCobble);
+
+    // Central Town Square (slightly angled to match High Street)
+    plazas.push({
+      id: 'plaza_square',
+      cx: 0,
+      cz: -2,
+      width: 30,
+      depth: 16,
+      rotY: (rng() - 0.5) * 0.1,
+      kind: 'square',
+      hasFountain: true,
+    });
+
+    // Riverside Park on the west bank
+    plazas.push({
+      id: 'plaza_park',
+      cx: -54,
+      cz: 2,
+      width: 22,
+      depth: 15,
+      rotY: (rng() - 0.5) * 0.12,
+      kind: 'park',
+      hasFountain: false,
+    });
+
+    // Civic Landmark overlooking the Town Square
+    const lm = landmarkKindForStyle(style, false);
+    const lmX = 0;
+    const lmZ = -26.5;
+    landmarks.push({
+      id: 'lm_town',
+      x: lmX,
+      z: lmZ,
+      rotY: 0,
+      width: 9.5,
+      depth: 9.5,
+      height: style === 'style-c' ? 15.0 : 21.0,
+      kind: lm.kind,
+      label: lm.label,
+    });
+    occupiedOBBs.push(makeOBB(lmX, lmZ, 11.2, 11.2, 0));
+
+    if (riverDef.enabled) {
+      bridges.push(
+        {
+          id: 'br_west',
+          x: wBridgeX,
+          zStart: rzW - riverDef.halfWidth - 2.6,
+          zEnd: rzW + riverDef.halfWidth + 2.6,
+          width: 9.2,
+          rotY: 0,
+        },
+        {
+          id: 'br_east',
+          x: eBridgeX,
+          zStart: rzE - riverDef.halfWidth - 2.6,
+          zEnd: rzE + riverDef.halfWidth + 2.6,
+          width: 9.2,
+          rotY: 0,
+        }
+      );
+    }
+  }
+
+  // Detect all organic road junctions so sidewalks trim cleanly & intersections pave smoothly
+  const junctions = detectJunctions(roads);
+
+  // Precompute plaza OBBs
+  const plazaOBBs = plazas.map((pl) => makeOBB(pl.cx, pl.cz, pl.width + 1.2, pl.depth + 1.2, pl.rotY));
+
+  // === 2. COLLISION PREDICATES (OBB vs RIVER, ROADS, PLAZAS, EXISTING BUILDINGS) ===
+  const obbClear = (obb: OBB2, pad = 0.25): boolean => {
+    const corners = obbCorners(obb, 0.0);
+    const samplePts: [number, number][] = [...corners, [obb.cx, obb.cz]];
+
+    // Keep inside settlement bounds
+    for (const [px, pz] of corners) {
+      if (px < -halfX - 2 || px > halfX + 2 || pz < -halfZ - 2 || pz > halfZ + 2) return false;
+    }
+
+    // River clearance
+    if (riverDef.enabled) {
+      for (const [px, pz] of samplePts) {
+        const rz = sampleRiverCenterZ(riverDef, px);
+        if (Math.abs(pz - rz) < riverDef.halfWidth + 2.8) return false;
       }
     }
-    return false;
-  };
 
-  const isNearAnyRoad = (r: Rect2, pad = 0.4): boolean => {
+    // Plaza clearance
+    for (const po of plazaOBBs) {
+      if (obbsOverlap(obb, po, 0.2)) return false;
+    }
+
+    // Road ribbon clearance (test every corner & midpoint against every road polyline segment)
+    const testPts: [number, number][] = [
+      ...corners,
+      [(corners[0][0] + corners[1][0]) * 0.5, (corners[0][1] + corners[1][1]) * 0.5],
+      [(corners[1][0] + corners[2][0]) * 0.5, (corners[1][1] + corners[2][1]) * 0.5],
+      [(corners[2][0] + corners[3][0]) * 0.5, (corners[2][1] + corners[3][1]) * 0.5],
+      [(corners[3][0] + corners[0][0]) * 0.5, (corners[3][1] + corners[0][1]) * 0.5],
+      [obb.cx, obb.cz],
+    ];
     for (const rd of roads) {
-      const hw = rd.roadWidth * 0.5 + rd.sidewalkWidth + pad;
-      const rdRect: Rect2 = {
-        minX: Math.min(rd.x0, rd.x1) - (Math.abs(rd.x1 - rd.x0) < 0.1 ? hw : 0),
-        maxX: Math.max(rd.x0, rd.x1) + (Math.abs(rd.x1 - rd.x0) < 0.1 ? hw : 0),
-        minZ: Math.min(rd.z0, rd.z1) - (Math.abs(rd.z1 - rd.z0) < 0.1 ? hw : 0),
-        maxZ: Math.max(rd.z0, rd.z1) + (Math.abs(rd.z1 - rd.z0) < 0.1 ? hw : 0),
-      };
-      if (rectsOverlap(r, rdRect, -0.35)) return true;
+      const clearDist = rd.roadWidth * 0.5 + rd.sidewalkWidth - 0.15;
+      const clearSq = clearDist * clearDist;
+      for (let s = 0; s < rd.pts.length - 1; s++) {
+        const [x0, z0] = rd.pts[s];
+        const [x1, z1] = rd.pts[s + 1];
+        for (const [px, pz] of testPts) {
+          if (distPtToSegSq(px, pz, x0, z0, x1, z1) < clearSq) return false;
+        }
+      }
     }
-    return false;
-  };
 
-  const isInPlaza = (r: Rect2): boolean => {
-    for (const pl of plazas) {
-      if (rectsOverlap(r, { minX: pl.x0, maxX: pl.x1, minZ: pl.z0, maxZ: pl.z1 }, 0.4)) return true;
-    }
-    return false;
-  };
-
-  const canPlaceRect = (r: Rect2, minPad = 0.0): boolean => {
-    if (isNearRiver(r, 2.8)) return false;
-    if (isInPlaza(r)) return false;
-    if (isNearAnyRoad(r, -0.15)) return false;
-    for (const ex of occupiedRects) {
-      if (rectsOverlap(r, ex, minPad)) return false;
+    // Existing building OBB clearance
+    for (const ex of occupiedOBBs) {
+      if (obbsOverlap(obb, ex, pad)) return false;
     }
     return true;
   };
 
-  // Helper: place a row of parcels along a horizontal frontage (facing +z when rotY=0, facing -z when rotY=PI)
+  // === 3. WALK EVERY CURVED ROAD & ALLEY, PACKING ORIENTED BUILDINGS ON BOTH SIDES ===
   let parcelCounter = 1;
-  const placeHorizontalRow = (
-    xStart: number,
-    xEnd: number,
-    frontZ: number,
-    facingDir: 1 | -1, // 1 => building sits at z < frontZ, faces +Z; -1 => sits at z > frontZ, faces -Z
-    zone: ParcelZone,
-    attached: boolean,
-    forceHotelAtMid = false
-  ) => {
-    const rotY = facingDir === 1 ? 0 : Math.PI;
-    const rowSlots: SettlementParcel[] = [];
-    let cursor = xStart;
-    let prevBiz: BusinessType | undefined;
-    const midX = (xStart + xEnd) * 0.5;
-    let placedHotel = false;
+  let placedHotel = false;
 
-    while (cursor < xEnd - 5.5) {
-      const remaining = xEnd - cursor;
-      const baseW = isVillage
-        ? 6.5 + rng() * 3.5
-        : zone === 'core'
-          ? 7.5 + rng() * 4.0
-          : 6.5 + rng() * 4.0;
-      const w = snapHalf(Math.min(remaining, baseW));
-      if (w < 5.0) break;
-
-      const d = snapHalf(isVillage ? 6.5 + rng() * 2.5 : 7.5 + rng() * 3.0);
-      const cx = cursor + w * 0.5;
-      const cz = facingDir === 1 ? frontZ - d * 0.5 : frontZ + d * 0.5;
-      const rect = parcelWorldRect(cx, cz, w, d, rotY);
-
-      const gap = attached ? 0 : snapHalf(isVillage ? 2.2 + rng() * 2.5 : 1.5 + rng() * 1.8);
-      if (canPlaceRect(rect, attached ? -0.05 : 0.6)) {
-        const isHotel = forceHotelAtMid && !placedHotel && Math.abs(cx - midX) < 10 && w >= 9.5;
-        if (isHotel) placedHotel = true;
-        const bSeed = Math.floor(rng() * 2147483646) + 1;
-        const spec = buildParcelSpec(
-          rng,
-          bSeed,
-          params.scale,
-          zone,
-          style,
-          params.neon,
-          weathering,
-          w,
-          d,
-          rowSlots.length === 0,
-          isHotel,
-          prevBiz
-        );
-        // Re-check with normalized spec dimensions
-        const finalCz = facingDir === 1 ? frontZ - spec.depth * 0.5 : frontZ + spec.depth * 0.5;
-        const finalCx = cursor + spec.width * 0.5;
-        const finalRect = parcelWorldRect(finalCx, finalCz, spec.width, spec.depth, rotY);
-        if (finalCx + spec.width * 0.5 <= xEnd + 0.5 && canPlaceRect(finalRect, attached ? -0.05 : 0.4)) {
-          const slot: SettlementParcel = {
-            id: `p_${parcelCounter++}`,
-            x: Math.round(finalCx * 100) / 100,
-            z: Math.round(finalCz * 100) / 100,
-            rotY,
-            width: spec.width,
-            depth: spec.depth,
-            zone,
-            attachLeft: false,
-            attachRight: false,
-            spec,
-          };
-          rowSlots.push(slot);
-          occupiedRects.push(finalRect);
-          if (spec.business !== 'None') prevBiz = spec.business;
-          cursor += spec.width + gap;
-          continue;
-        }
-      }
-      cursor += 3.5;
-    }
-
-    // Wire party-wall attachment between adjacent attached slots in this row
-    if (attached && rowSlots.length > 1) {
-      for (let i = 0; i < rowSlots.length; i++) {
-        const cur = rowSlots[i];
-        const prev = i > 0 ? rowSlots[i - 1] : undefined;
-        const next = i < rowSlots.length - 1 ? rowSlots[i + 1] : undefined;
-        const touchesPrev = prev && Math.abs((cur.x - cur.width * 0.5) - (prev.x + prev.width * 0.5)) < 0.25;
-        const touchesNext = next && Math.abs((next.x - next.width * 0.5) - (cur.x + cur.width * 0.5)) < 0.25;
-        const hOf = (s: SettlementParcel) => GROUND_STORY_H + Math.max(0, s.spec.floors - 1) * UPPER_STORY_H;
-        if (facingDir === 1) {
-          if (touchesPrev && prev) {
-            cur.attachLeft = true;
-            cur.neighborLeftHeight = hOf(prev);
-            cur.neighborLeftDepth = prev.depth;
-          }
-          if (touchesNext && next) {
-            cur.attachRight = true;
-            cur.neighborRightHeight = hOf(next);
-            cur.neighborRightDepth = next.depth;
-          }
-        } else {
-          // 180° rotated: local left is +X (next), local right is -X (prev)
-          if (touchesNext && next) {
-            cur.attachLeft = true;
-            cur.neighborLeftHeight = hOf(next);
-            cur.neighborLeftDepth = next.depth;
-          }
-          if (touchesPrev && prev) {
-            cur.attachRight = true;
-            cur.neighborRightHeight = hOf(prev);
-            cur.neighborRightDepth = prev.depth;
-          }
-        }
-      }
-    }
-
-    parcels.push(...rowSlots);
+  const zoneForPoint = (x: number, z: number, rd: RoadPolyline): ParcelZone => {
+    const distCenter = Math.hypot(x, z + 10);
+    if (rd.kind === 'riverside') return 'riverside';
+    if (distCenter < (isVillage ? 28 : 42)) return 'core';
+    if (rd.kind === 'boulevard') return 'commercial';
+    if (rd.kind === 'alley' && distCenter < 50) return 'commercial';
+    return 'residential';
   };
 
-  // Helper: place a column of parcels along a vertical frontage (facing +x when rotY=PI/2, -x when rotY=-PI/2)
-  const placeVerticalCol = (
-    zStart: number,
-    zEnd: number,
-    frontX: number,
-    facingDir: 1 | -1, // 1 => sits at x < frontX, faces +X; -1 => sits at x > frontX, faces -X
-    zone: ParcelZone,
-    attached: boolean
-  ) => {
-    const rotY = facingDir === 1 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    let cursor = zStart;
+  const populateRoadSide = (rd: RoadPolyline, side: 1 | -1) => {
+    const frontOffset = rd.roadWidth * 0.5 + rd.sidewalkWidth + 0.15;
+    // Compute cumulative arc length along polyline
+    const cumLen: number[] = [0];
+    for (let i = 1; i < rd.pts.length; i++) {
+      const dl = Math.hypot(rd.pts[i][0] - rd.pts[i - 1][0], rd.pts[i][1] - rd.pts[i - 1][1]);
+      cumLen.push(cumLen[i - 1] + dl);
+    }
+    const totalLen = cumLen[cumLen.length - 1];
+    if (totalLen < 10) return;
+
+    const sampleAt = (dist: number): { x: number; z: number; tx: number; tz: number } => {
+      const d = clamp(dist, 0, totalLen);
+      let idx = 0;
+      while (idx < cumLen.length - 2 && cumLen[idx + 1] < d) idx++;
+      const segL = Math.max(1e-4, cumLen[idx + 1] - cumLen[idx]);
+      const t = (d - cumLen[idx]) / segL;
+      const [x0, z0] = rd.pts[idx];
+      const [x1, z1] = rd.pts[idx + 1];
+      return {
+        x: x0 + (x1 - x0) * t,
+        z: z0 + (z1 - z0) * t,
+        tx: (x1 - x0) / segL,
+        tz: (z1 - z0) / segL,
+      };
+    };
+
+    let s = 4.0;
     let prevBiz: BusinessType | undefined;
-    while (cursor < zEnd - 5.5) {
-      const remaining = zEnd - cursor;
-      const w = snapHalf(Math.min(remaining, isVillage ? 6.5 + rng() * 3.0 : 7.0 + rng() * 3.5));
-      if (w < 5.0) break;
-      const d = snapHalf(isVillage ? 6.5 + rng() * 2.0 : 7.0 + rng() * 2.5);
+
+    while (s < totalLen - 4.0) {
+      const probe = sampleAt(s);
+      // Normal pointing from road centerline toward building site
+      const nx = -probe.tz * side;
+      const nz = probe.tx * side;
+      // Building faces TOWARD the road: facing direction = (-nx, -nz)
+      const rotY = Math.atan2(-nx, -nz);
+
+      const zone = zoneForPoint(probe.x, probe.z, rd);
+      const dense = !isVillage && (zone === 'core' || zone === 'commercial' || rd.kind === 'boulevard');
+
+      const targetW = snapHalf(
+        isVillage
+          ? 6.0 + rng() * 3.5
+          : rd.kind === 'alley'
+            ? 5.5 + rng() * 2.5
+            : 6.5 + rng() * 4.0
+      );
+      const targetD = snapHalf(isVillage ? 6.0 + rng() * 2.5 : 6.8 + rng() * 2.8);
+      const setbackJitter = dense ? rng() * 0.35 : 0.4 + rng() * 1.4;
+
       const bSeed = Math.floor(rng() * 2147483646) + 1;
+      const wantsHotel = !placedHotel && zone === 'core' && targetW >= 9.0 && Math.abs(probe.x) < 24;
       const spec = buildParcelSpec(
         rng,
         bSeed,
@@ -509,17 +856,20 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
         style,
         params.neon,
         weathering,
-        w,
-        d,
+        targetW,
+        targetD,
         false,
-        false,
+        wantsHotel,
         prevBiz
       );
-      const cx = facingDir === 1 ? frontX - spec.depth * 0.5 : frontX + spec.depth * 0.5;
-      const cz = cursor + spec.width * 0.5;
-      const rect = parcelWorldRect(cx, cz, spec.width, spec.depth, rotY);
-      const gap = attached ? 0 : snapHalf(isVillage ? 2.2 + rng() * 2.2 : 1.5 + rng() * 1.5);
-      if (cz + spec.width * 0.5 <= zEnd + 0.5 && canPlaceRect(rect, attached ? -0.05 : 0.5)) {
+
+      const centerDist = frontOffset + setbackJitter + spec.depth * 0.5;
+      const cx = probe.x + nx * centerDist;
+      const cz = probe.z + nz * centerDist;
+      const obb = makeOBB(cx, cz, spec.width, spec.depth, rotY);
+
+      if (obbClear(obb, dense ? 0.12 : 0.9)) {
+        if (wantsHotel) placedHotel = true;
         parcels.push({
           id: `p_${parcelCounter++}`,
           x: Math.round(cx * 100) / 100,
@@ -532,209 +882,24 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
           attachRight: false,
           spec,
         });
-        occupiedRects.push(rect);
+        occupiedOBBs.push(obb);
         if (spec.business !== 'None') prevBiz = spec.business;
-        cursor += spec.width + gap;
+        const gap = dense ? 0.35 + rng() * 0.45 : isVillage ? 1.8 + rng() * 2.2 : 1.0 + rng() * 1.4;
+        s += spec.width + gap;
       } else {
-        cursor += 3.5;
+        s += 2.6;
       }
     }
   };
 
-  if (isVillage) {
-    // === VILLAGE TOPOLOGY: Main High Lane + Bridge Road + Village Green + River + South Hamlet ===
-    const highLaneZ = -18;
-    const northLaneZ = -42;
-    const southLaneZ = 34;
-    const laneW = 6.0;
-    const swW = 2.6;
-
-    roads.push(
-      { id: 'r_high', x0: -halfX, z0: highLaneZ, x1: halfX, z1: highLaneZ, roadWidth: laneW, sidewalkWidth: swW, kind: 'street' },
-      { id: 'r_bridge', x0: 0, z0: -halfZ, x1: 0, z1: halfZ, roadWidth: laneW, sidewalkWidth: swW, kind: 'street' },
-      { id: 'r_south', x0: -halfX * 0.85, z0: southLaneZ, x1: halfX * 0.85, z1: southLaneZ, roadWidth: 5.2, sidewalkWidth: 2.2, kind: 'lane' }
-    );
-    if (params.size !== 'Compact') {
-      roads.push({ id: 'r_north', x0: -halfX * 0.8, z0: northLaneZ, x1: halfX * 0.8, z1: northLaneZ, roadWidth: 5.0, sidewalkWidth: 2.2, kind: 'lane' });
-    }
-
-    // Village Green right beside the bridge road
-    plazas.push({
-      id: 'plaza_green',
-      x0: -22,
-      z0: -12,
-      x1: -6,
-      z1: 2,
-      kind: 'green',
-      hasFountain: true,
-    });
-
-    // Regional Civic Landmark overlooking the Village Green
-    const lm = landmarkKindForStyle(style, true);
-    const lmRect = parcelWorldRect(-14, -27, 7.5, 7.5, 0);
-    landmarks.push({
-      id: 'lm_village',
-      x: -14,
-      z: -27,
-      rotY: 0,
-      width: 7.5,
-      depth: 7.5,
-      height: style === 'style-c' ? 11.5 : 15.5,
-      kind: lm.kind,
-      label: lm.label,
-    });
-    occupiedRects.push(lmRect);
-
-    // River bridge(s)
-    if (riverDef.enabled) {
-      const rz0 = sampleRiverCenterZ(riverDef, 0);
-      bridges.push({
-        id: 'br_main',
-        x: 0,
-        zStart: rz0 - riverDef.halfWidth - 2.2,
-        zEnd: rz0 + riverDef.halfWidth + 2.2,
-        width: laneW + 2.4,
-      });
-      if (params.size === 'Sprawling') {
-        const fx = 34;
-        const rzf = sampleRiverCenterZ(riverDef, fx);
-        bridges.push({
-          id: 'br_foot',
-          x: fx,
-          zStart: rzf - riverDef.halfWidth - 1.8,
-          zEnd: rzf + riverDef.halfWidth + 1.8,
-          width: 3.4,
-          isFootbridge: true,
-        });
-      }
-    }
-
-    // Place Village parcels along lanes
-    const off = laneW * 0.5 + swW;
-    // North of High Lane (west & east of bridge road)
-    placeHorizontalRow(-halfX + 6, -off - 1, highLaneZ - off, 1, 'core', false);
-    placeHorizontalRow(off + 1, halfX - 6, highLaneZ - off, 1, 'core', false, true);
-    // South of High Lane (east of bridge road, facing north)
-    placeHorizontalRow(off + 1, halfX - 8, highLaneZ + off, -1, 'riverside', false);
-    // West of Village Green
-    placeVerticalCol(-12, 2, -23.5, 1, 'core', false);
-    // North outer lane
-    if (params.size !== 'Compact') {
-      placeHorizontalRow(-halfX * 0.78, -off - 2, northLaneZ - 4.7, 1, 'residential', false);
-      placeHorizontalRow(off + 2, halfX * 0.78, northLaneZ - 4.7, 1, 'residential', false);
-    }
-    // South bank hamlet (across the river!)
-    const sOff = 5.2 * 0.5 + 2.2;
-    placeHorizontalRow(-halfX * 0.82, -off - 2, southLaneZ + sOff, -1, 'residential', false);
-    placeHorizontalRow(off + 2, halfX * 0.82, southLaneZ + sOff, -1, 'residential', false);
-  } else {
-    // === TOWN TOPOLOGY: Central Town Square + High Street + 2 Bridges + Riverside Park + Multi-Block Grid ===
-    const highStZ = -16;
-    const northStZ = -48;
-    const southStZ = 44;
-    const westAveX = -32;
-    const eastAveX = 32;
-    const mainW = 8.5;
-    const mainSw = 3.4;
-    const sideW = 6.8;
-    const sideSw = 2.8;
-
-    roads.push(
-      { id: 'r_high', x0: -halfX, z0: highStZ, x1: halfX, z1: highStZ, roadWidth: mainW, sidewalkWidth: mainSw, kind: 'boulevard' },
-      { id: 'r_north', x0: -halfX, z0: northStZ, x1: halfX, z1: northStZ, roadWidth: sideW, sidewalkWidth: sideSw, kind: 'street' },
-      { id: 'r_south', x0: -halfX * 0.92, z0: southStZ, x1: halfX * 0.92, z1: southStZ, roadWidth: sideW, sidewalkWidth: sideSw, kind: 'street' },
-      { id: 'r_west', x0: westAveX, z0: -halfZ, x1: westAveX, z1: halfZ, roadWidth: mainW, sidewalkWidth: mainSw, kind: 'boulevard' },
-      { id: 'r_east', x0: eastAveX, z0: -halfZ, x1: eastAveX, z1: halfZ, roadWidth: mainW, sidewalkWidth: mainSw, kind: 'boulevard' }
-    );
-
-    if (params.size === 'Sprawling') {
-      roads.push(
-        { id: 'r_far_west', x0: -78, z0: -halfZ * 0.9, x1: -78, z1: halfZ * 0.9, roadWidth: sideW, sidewalkWidth: sideSw, kind: 'street' },
-        { id: 'r_far_east', x0: 78, z0: -halfZ * 0.9, x1: 78, z1: halfZ * 0.9, roadWidth: sideW, sidewalkWidth: sideSw, kind: 'street' }
-      );
-    }
-
-    // Central Town Square (between westAve and eastAve, just south of High Street)
-    plazas.push({
-      id: 'plaza_square',
-      x0: -22,
-      z0: -8,
-      x1: 22,
-      z1: 10,
-      kind: 'square',
-      hasFountain: true,
-    });
-
-    // Riverside Park on the west bank
-    plazas.push({
-      id: 'plaza_park',
-      x0: -68,
-      z0: -6,
-      x1: -42,
-      z1: 10,
-      kind: 'park',
-      hasFountain: false,
-    });
-
-    // Town Civic Landmark (Clock Tower / Belfry / Shrine / Pagoda) at the north center of the Square
-    const lm = landmarkKindForStyle(style, false);
-    const lmRect = parcelWorldRect(0, -28.5, 9.5, 9.5, 0);
-    landmarks.push({
-      id: 'lm_town',
-      x: 0,
-      z: -28.5,
-      rotY: 0,
-      width: 9.5,
-      depth: 9.5,
-      height: style === 'style-c' ? 15.0 : 21.0,
-      kind: lm.kind,
-      label: lm.label,
-    });
-    occupiedRects.push(lmRect);
-
-    // Two arched stone bridges across the river
-    if (riverDef.enabled) {
-      for (const [idx, bx] of [westAveX, eastAveX].entries()) {
-        const rz = sampleRiverCenterZ(riverDef, bx);
-        bridges.push({
-          id: `br_${idx}`,
-          x: bx,
-          zStart: rz - riverDef.halfWidth - 2.6,
-          zEnd: rz + riverDef.halfWidth + 2.6,
-          width: mainW + 3.2,
-        });
-      }
-    }
-
-    const mOff = mainW * 0.5 + mainSw;
-    const sOff = sideW * 0.5 + sideSw;
-
-    // 1. High Street North Frontage (attached core retail + hotel)
-    placeHorizontalRow(-halfX + 6, westAveX - mOff - 1, highStZ - mOff, 1, 'commercial', true);
-    placeHorizontalRow(westAveX + mOff + 1, -6.5, highStZ - mOff, 1, 'core', true);
-    placeHorizontalRow(6.5, eastAveX - mOff - 1, highStZ - mOff, 1, 'core', true, true);
-    placeHorizontalRow(eastAveX + mOff + 1, halfX - 6, highStZ - mOff, 1, 'commercial', true);
-
-    // 2. High Street South Frontage (East of East Ave — riverside commercial)
-    placeHorizontalRow(eastAveX + mOff + 1, halfX - 6, highStZ + mOff, -1, 'riverside', true);
-
-    // 3. North Avenue (both sides — residential & mixed)
-    placeHorizontalRow(-halfX + 8, westAveX - mOff - 1, northStZ - sOff, 1, 'residential', false);
-    placeHorizontalRow(westAveX + mOff + 1, eastAveX - mOff - 1, northStZ - sOff, 1, 'residential', true);
-    placeHorizontalRow(eastAveX + mOff + 1, halfX - 8, northStZ - sOff, 1, 'residential', false);
-
-    placeHorizontalRow(-halfX + 8, westAveX - mOff - 1, northStZ + sOff, -1, 'residential', false);
-    placeHorizontalRow(westAveX + mOff + 1, eastAveX - mOff - 1, northStZ + sOff, -1, 'commercial', true);
-    placeHorizontalRow(eastAveX + mOff + 1, halfX - 8, northStZ + sOff, -1, 'residential', false);
-
-    // 4. South Bank (across the river! Both sides of South Street)
-    placeHorizontalRow(-halfX * 0.88, westAveX - mOff - 1, southStZ - sOff, 1, 'riverside', false);
-    placeHorizontalRow(westAveX + mOff + 1, eastAveX - mOff - 1, southStZ - sOff, 1, 'commercial', true);
-    placeHorizontalRow(eastAveX + mOff + 1, halfX * 0.88, southStZ - sOff, 1, 'riverside', false);
-
-    placeHorizontalRow(-halfX * 0.88, westAveX - mOff - 1, southStZ + sOff, -1, 'residential', false);
-    placeHorizontalRow(westAveX + mOff + 1, eastAveX - mOff - 1, southStZ + sOff, -1, 'residential', false);
-    placeHorizontalRow(eastAveX + mOff + 1, halfX * 0.88, southStZ + sOff, -1, 'residential', false);
+  // Populate primary roads first so High Street & Quai get the best frontages, then side streets & alleys
+  const sortedRoads = [...roads].sort((a, b) => {
+    const rank = (k: RoadKind) => (k === 'boulevard' ? 0 : k === 'riverside' ? 1 : k === 'street' ? 2 : 3);
+    return rank(a.kind) - rank(b.kind);
+  });
+  for (const rd of sortedRoads) {
+    populateRoadSide(rd, 1);
+    populateRoadSide(rd, -1);
   }
 
   return {
@@ -745,6 +910,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     riverDef,
     bridges,
     roads,
+    junctions,
     plazas,
     landmarks,
     parcels,
