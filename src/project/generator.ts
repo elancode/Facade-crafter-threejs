@@ -2062,6 +2062,29 @@ function tokyoAC(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,s:number,y:
   f.addBox(b,'steel',s-.31,y-.05,.02,s+.31,y,depth+.03);
   f.addBox(b,'iron',s+.24,y+.48,.045,s+.28,y+.80,.09);
 }
+function tokyoBalcony(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,lo:number,solid:boolean){
+  const l=.1,r=f.width-.1,d=.95;
+  f.addBox(b,'upperWall',l,lo+.01,0,r,lo+.15,d);
+  f.addBox(b,'iron',l,lo+.15,d-.055,r,lo+.21,d);
+  const count=Math.ceil((r-l)/1.25);
+  for(let i=0;i<=count;i++){
+    const x=l+.025+(r-l-.05)*i/count;
+    f.addBox(b,'iron',x-.022,lo+.21,d-.05,x+.022,lo+1.23,d);
+    if(i<count){
+      const next=x+(r-l-.05)/count;
+      if(solid)f.addBox(b,'upperWall',x+.022,lo+.21,d-.095,next-.022,lo+1.02,d-.012);
+      else for(let j=1;j<10;j++){
+        const s=x+(next-x)*j/10;
+        f.addBox(b,'iron',s-.012,lo+.21,d-.04,s+.012,lo+1.23,d-.014);
+      }
+    }
+  }
+  for(const x of [l,r-.05]){
+    f.addBox(b,'upperWall',x,lo+.15,0,x+.05,lo+1.23,d-.055);
+    f.addBox(b,'iron',x,lo+1.23,0,x+.05,lo+1.28,d-.055);
+  }
+  f.addBox(b,'iron',l,lo+1.23,d-.055,r,lo+1.28,d+.01);
+}
 function buildTokyoUpper(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,y0:number,y1:number,spec:BuildingSpec):void {
   const w=f.width,front=f.dir==='+z',side=f.dir==='+x'||f.dir==='-x';
   const r=seeded(spec.seed+Math.round(w*73)+Math.round(y0*191)+(front?1:side?2:3));
@@ -2069,6 +2092,8 @@ function buildTokyoUpper(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,y0:
   for(let lo=y0;lo<y1-.12;){
     const k=Math.floor((lo-3.8+.05)/3.4),grid=3.8+(k+1)*3.4;
     const hi=Math.min(y1,grid>lo+.5?grid:lo+3.4),h=hi-lo;
+    const balcony=front && w>=3 && h>=2.65 && (spec.type==='Mixed-use'||spec.type==='Apartment');
+    if(balcony)tokyoBalcony(b,f,lo,seeded(spec.seed+79)()>.5);
     const n=Math.max(1,Math.round(w/(front?3.0:4.0)));
     for(let i=0;i<n;i++){
       const a=w*i/n,z=w*(i+1)/n,bw=z-a;
@@ -2079,13 +2104,13 @@ function buildTokyoUpper(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,y0:
         if(serviceBlank&&bw>1.1&&h>2.25&&i===0)tokyoAC(b,f,(a+z)/2,lo+.32);
         continue;
       }
-      const l=(a+z-ww)/2,rr=l+ww,sill=lo+.88,head=Math.min(hi-.42,sill+(front?1.22:.92));
+      const l=(a+z-ww)/2,rr=l+ww,sill=lo+(balcony?.18:.88),head=Math.min(hi-.42,sill+(balcony?2.03:front?1.22:.92));
       f.addBox(b,wall,a,lo,-.23,l,hi,0,1.65);f.addBox(b,wall,rr,lo,-.23,z,hi,0,1.65);
       f.addBox(b,wall,l,lo,-.23,rr,sill,0,1.65);f.addBox(b,wall,l,head,-.23,rr,hi,0,1.65);
       tokyoOpening(b,f,l,rr,sill,head,'upperGlass');
       f.addBox(b,'upperRoomDim',l+.04,sill+.04,-.24,rr-.04,head-.04,-.21);
       f.addBox(b,'steel',l-.06,sill-.035,-.03,rr+.06,sill,.095);
-      if(front&&bw>=2.35&&r()>.36)tokyoAC(b,f,(a+z)/2,sill-.72);
+      if(front&&!balcony&&bw>=2.35&&r()>.36)tokyoAC(b,f,(a+z)/2,sill-.72);
     }
     // Thin concrete floor joint, not an ornamental European cornice.
     f.addBox(b,'cornice',0,hi-.055,-.02,w,hi,.045);
@@ -2387,6 +2412,7 @@ export function generateShopfrontScene(
   spec?: BuildingSpec
 ): ShopfrontBuildResult {
   const tokyoRestaurant=isTokyoRestaurant(style,spec);
+  const tokyoHousing=tokyoRestaurant || (style==='style-c' && spec?.type==='Apartment');
   const batcher = new MaterialGeometryBatcher<ShopMatKey>();
   const foliage = new BotanicalFoliageBatcher();
   const dynamicLights: DynamicShopLight[] = [];
@@ -2435,7 +2461,7 @@ export function generateShopfrontScene(
     }else if(spec && spec.roof==='Flat'){
       const {u0:x0,u1:x1,v0:z0,v1:z1}=rp.rect,y=rp.plane;
       batcher.addBox('roof',x0,y-.05,z0,x1,y+.08,z1,2);
-    }else if(tokyoRestaurant && spec?.roof==='Regional'){
+    }else if(tokyoHousing && spec?.roof==='Regional'){
       const {u0:x0,u1:x1,v0:z0,v1:z1}=rp.rect,y=rp.plane,w=x1-x0,d=z1-z0;
       batcher.addBox('roof',x0,y-.05,z0,x1,y+.08,z1,2);
       if(w>1.1&&d>1.1){
@@ -2520,12 +2546,12 @@ export function generateShopfrontScene(
       }
 
       if (vp.v1 > shopTop + 0.15) {
-        if(tokyoRestaurant && spec) buildTokyoUpper(batcher,frame,shopTop,vp.v1,spec);
+        if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,shopTop,vp.v1,spec);
         else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,shopTop,vp.v1,spec,style);
         else buildUpperFacade(batcher, foliage, frame, shopTop, vp.v1, style, state.boxes, spec);
       }
     } else {
-      if(tokyoRestaurant && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec);
+      if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec);
       else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,vp.v0,vp.v1,spec,style);
       else buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, state.boxes, spec);
     }

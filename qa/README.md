@@ -1,0 +1,34 @@
+# Tokyo visual checks
+
+Run `npm ci` and `npm run dev -- --host 127.0.0.1` in the project root. In a second terminal with Python Playwright installed, run
+
+```sh
+python qa/views.py /tmp/tokyo-day
+python qa/views.py /tmp/tokyo-dusk --unsigned
+```
+
+Set CHROMIUM to a Chromium executable if it is outside PATH. The script uses the app's quick starts, seed field, sign checkbox and camera API. It hides overlay controls and disables postprocessing for reproducible views. It reports failed requests and raises on uncaught page exceptions. Review the images manually before accepting changes.
+
+| Set | Image index | Business or building | Seed | Views |
+| --- | --- | --- | --- | --- |
+| Morning | 0 | Ramen | 48291 | Street, right |
+| Morning | 1 | Sushi | 91 | Street, right |
+| Morning | 2 | Izakaya | 831 | Street, right |
+| Morning | 3 | Ramen without signs | 721 | Street, right |
+| Dusk without signs | 0 | Sushi | 715 | Left, whole building |
+| Dusk without signs | 1 | Izakaya | 89 | Left, whole building |
+| Dusk without signs | 2 | Ramen | 582 | Left, whole building |
+| Dusk | apartment | Apartment, 9 m wide, 4 floors, no business | 582 | Whole building |
+
+Check whether the business is still apparent in the unsigned set. Look for clipped text, objects blocking the entry, gaps under posts, balconies across windows without access and repeated service equipment. Compare both entrance orientations and inspect the roofline at the setback. These renders do not validate collision, GPU performance or arbitrary edited massing.
+
+## Reference locations
+
+- [Itabashi ramen counter and red entrance curtain](https://ameblo.jp/reirulina/entry-12796791305.html)
+- [Sushi Yuu Haruka in Okachimachi](https://prtimes.jp/main/html/rd/p/000000014.000022658.html)
+- [Toro Kichi in Yushima](https://tabelog.com/tokyo/A1311/A131101/13273467/dtlphotolst/smp2/)
+- [Residential balconies over shops in Ota](https://www.hoku-tan.jp/shakuchi/)
+
+## Geometry checks
+
+Run `node qa/geometry.mjs` to build 32 configurations twice with stand-in materials. The test checks for finite attributes, repeatable geometry, nonempty meshes and correct inclusion of fascia and curtain meshes. Counts include the ground plane and street. They exclude shadow passes and do not measure frame time.
