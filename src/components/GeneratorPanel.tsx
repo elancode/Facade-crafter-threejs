@@ -809,7 +809,7 @@ export function GeneratorPanel({
                       layout: 'Both sides',
                       density: 'Attached',
                       district: 'Dining & nightlife',
-                      roadWidth: 8.0,
+                      roadWidth: 6.5,
                       neon: 'Off',
                       weathering: 30,
                     },

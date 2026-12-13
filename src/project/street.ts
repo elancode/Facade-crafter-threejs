@@ -976,6 +976,11 @@ export function generateStreetScene(
   // White stop bars on right-hand approach lanes before each crosswalk
   streetBatcher.addBox('crosswalk', swMinX - 0.25, cwY0, roadMidZ + 0.25, swMinX + 0.15, cwY1, roadMaxZ - 0.35, 1.0);
   streetBatcher.addBox('crosswalk', swMaxX - 0.15, cwY0, roadMinZ + 0.35, swMaxX + 0.25, cwY1, roadMidZ - 0.25, 1.0);
+  // Crisp Tokyo curb-side pedestrian-zone lane stripes (路側帯) along both edges of the roadway
+  if (style === 'style-c') {
+    streetBatcher.addBox('crosswalk', swMinX + 0.2, cwY0, roadMinZ + 0.62, swMaxX - 0.2, cwY1, roadMinZ + 0.74, 1.0);
+    streetBatcher.addBox('crosswalk', swMinX + 0.2, cwY0, roadMaxZ - 0.74, swMaxX - 0.2, cwY1, roadMaxZ - 0.62, 1.0);
+  }
 
   // Cast-iron roadway manhole covers & slotted gutter storm drain grates along both curbs
   for (let mx = swMinX + 5.5; mx <= swMaxX - 5.5; mx += 13.5) {

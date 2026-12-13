@@ -1999,9 +1999,10 @@ function buildUpperFacade(
       // Realistic 3D interior window treatments softly visible behind glass (curtains / wood blinds!)
       const curtFront = sashBack - 0.015;
       const curtBack = sashBack - 0.055;
-      if (style === 'style-c' || style === 'style-d') {
-        const blindDrop = (winTop - winBot) * (style === 'style-d' ? 0.32 : 0.42);
-        const slatN = style === 'style-d' ? 5 : 7;
+      if (style === 'style-c' || style === 'style-d' || (style === 'style-b' && hash2(baySeed, 67) < 0.55)) {
+        const dropFrac = 0.14 + hash2(baySeed, 61) * 0.64;
+        const blindDrop = (winTop - winBot) * dropFrac;
+        const slatN = Math.max(3, Math.round(dropFrac * 12));
         const blindMat: ShopMatKey = style === 'style-d' ? 'curtain' : 'accentWood';
         for (let sl = 0; sl < slatN; sl++) {
           const sy = winTop - 0.08 - (blindDrop * sl) / slatN;
@@ -2164,6 +2165,19 @@ function buildUpperFacade(
             b.addSphere('flowerRed', gp[0], gp[1], gp[2], 0.036, 7, 6);
           }
         }
+        // Classic Parisian pale stone-grey folding persiennes shutters (mix of open & half-closed!)
+        if (style === 'style-a') {
+          const pShutW = Math.min(0.24, (bayW - winW) * 0.34);
+          if (pShutW >= 0.12) {
+            const halfClosed = hash2(baySeed, 53) < 0.22;
+            frame.addBox(b, 'trim', w0 - pShutW - 0.04, winBot + 0.02, 0.01, w0 - 0.04, winTop - 0.02, 0.048, 0.7);
+            if (halfClosed) {
+              frame.addBox(b, 'trim', wm + 0.02, winBot + 0.02, -0.05, w1 - 0.02, winTop - 0.02, 0.015, 0.7);
+            } else {
+              frame.addBox(b, 'trim', w1 + 0.04, winBot + 0.02, 0.01, w1 + pShutW + 0.04, winTop - 0.02, 0.048, 0.7);
+            }
+          }
+        }
       } else if (style === 'style-c') {
         const louverW = Math.min(0.32, winW * 0.28);
         for (let lv = 0; lv < 4; lv++) {
@@ -2181,17 +2195,28 @@ function buildUpperFacade(
         frame.addBox(b, 'cornice', w1 + 0.08, sy0, 0.005, w1 + 0.15, sy1, 0.095, 1.0);
       } else if (style === 'style-e') {
         frame.addBeveledBox(b, 'accentWood', w0 - 0.22, winTop + 0.01, -0.02, w1 + 0.22, winTop + 0.17, 0.12, 0.012, 0.8);
-        const shutW = Math.min(0.28, (bayW - winW) * 0.36);
-        if (shutW >= 0.14) {
-          frame.addBox(b, 'shopfront', w0 - shutW - 0.05, winBot + 0.02, 0.01, w0 - 0.05, winTop - 0.02, 0.055, 0.7);
-          frame.addBox(b, 'shopfront', w1 + 0.05, winBot + 0.02, 0.01, w1 + shutW + 0.05, winTop - 0.02, 0.055, 0.7);
+        const closedMission = hash2(baySeed, 43) < 0.28;
+        const slatCnt = Math.max(5, Math.round((winTop - winBot) / 0.22));
+        if (closedMission) {
+          frame.addBox(b, 'shopfront', w0 + 0.02, winBot + 0.02, -0.05, wm - 0.015, winTop - 0.02, 0.025, 0.7);
+          frame.addBox(b, 'shopfront', wm + 0.015, winBot + 0.02, -0.05, w1 - 0.02, winTop - 0.02, 0.025, 0.7);
+          for (let sl = 1; sl < slatCnt; sl++) {
+            const ly = winBot + 0.05 + ((winTop - winBot - 0.10) * sl) / slatCnt;
+            frame.addBox(b, 'iron', w0 + 0.05, ly - 0.007, 0.022, w1 - 0.05, ly + 0.007, 0.035, 0.3);
+          }
+        } else {
+          const shutW = Math.min(0.28, (bayW - winW) * 0.36);
+          if (shutW >= 0.14) {
+            frame.addBox(b, 'shopfront', w0 - shutW - 0.05, winBot + 0.02, 0.01, w0 - 0.05, winTop - 0.02, 0.055, 0.7);
+            frame.addBox(b, 'shopfront', w1 + 0.05, winBot + 0.02, 0.01, w1 + shutW + 0.05, winTop - 0.02, 0.055, 0.7);
+          }
         }
         frame.addBox(b, 'iron', w0 - 0.04, winBot + 0.04, 0.08, w1 + 0.04, winBot + 0.07, 0.11, 0.4);
         frame.addBox(b, 'iron', w0 - 0.04, winBot + 0.28, 0.08, w1 + 0.04, winBot + 0.31, 0.11, 0.4);
         for (const sx of [w0 + 0.06, wm, w1 - 0.06]) {
           frame.addBox(b, 'iron', sx - 0.01, winBot + 0.06, 0.085, sx + 0.01, winBot + 0.30, 0.105, 0.4);
         }
-        if (frame.dir === '+z') {
+        if (frame.dir === '+z' && !closedMission) {
           frame.addBox(b, 'planterPot', wm - 0.24, winBot + 0.02, 0.015, wm + 0.24, winBot + 0.16, 0.12, 0.6);
           for (const dx of [-0.14, 0, 0.14]) {
             const gp = frame.pt(wm + dx, winBot + 0.21, 0.075);
@@ -2202,20 +2227,53 @@ function buildUpperFacade(
         frame.addBeveledBox(b, 'cornice', w0 - 0.18, winTop + 0.02, 0.0, w1 + 0.18, winTop + 0.13, 0.38, 0.015, 1.0);
         frame.addBox(b, 'cornice', w0 - 0.18, winTop - 0.14, 0.0, w0 - 0.10, winTop + 0.04, 0.26, 0.7);
         frame.addBox(b, 'cornice', w1 + 0.10, winTop - 0.14, 0.0, w1 + 0.18, winTop + 0.04, 0.26, 0.7);
-        const louvW = Math.min(0.24, winW * 0.22);
-        frame.addBox(b, 'shopfront', w0 + 0.02, winBot + 0.04, 0.01, w0 + 0.02 + louvW, winTop - 0.04, 0.055, 0.7);
-        frame.addBox(b, 'shopfront', w1 - 0.02 - louvW, winBot + 0.04, 0.01, w1 - 0.02, winTop - 0.04, 0.055, 0.7);
-      } else if (style === 'style-h') {
-        // Italian / Rome Trastevere: travertine classical architrave lintel, Roman green louvered shutters & terracotta window boxes!
-        frame.addBeveledBox(b, 'cornice', w0 - 0.20, winTop + 0.01, -0.02, w1 + 0.20, winTop + 0.16, 0.14, 0.014, 0.9);
-        frame.addBeveledBox(b, 'cornice', w0 - 0.12, winBot - 0.12, -0.02, w1 + 0.12, winBot, 0.12, 0.012, 0.8);
-        const shutW = Math.min(0.30, (bayW - winW) * 0.38);
-        if (shutW >= 0.14) {
-          frame.addBox(b, 'shopfront', w0 - shutW - 0.05, winBot + 0.02, 0.01, w0 - 0.05, winTop - 0.02, 0.058, 0.7);
-          frame.addBox(b, 'shopfront', w1 + 0.05, winBot + 0.02, 0.01, w1 + shutW + 0.05, winTop - 0.02, 0.058, 0.7);
+        const closedMonsoon = hash2(baySeed, 47) < 0.32;
+        if (closedMonsoon) {
+          frame.addBox(b, 'shopfront', w0 + 0.02, winBot + 0.04, -0.04, wm - 0.015, winTop - 0.04, 0.03, 0.7);
+          frame.addBox(b, 'shopfront', wm + 0.015, winBot + 0.04, -0.04, w1 - 0.02, winTop - 0.04, 0.03, 0.7);
+        } else {
+          const louvW = Math.min(0.24, winW * 0.22);
+          frame.addBox(b, 'shopfront', w0 + 0.02, winBot + 0.04, 0.01, w0 + 0.02 + louvW, winTop - 0.04, 0.055, 0.7);
+          frame.addBox(b, 'shopfront', w1 - 0.02 - louvW, winBot + 0.04, 0.01, w1 - 0.02, winTop - 0.04, 0.055, 0.7);
         }
-        if (lvlIdx === 0 && balcMode !== 'none') {
-          const railH = winBot + 0.72;
+      } else if (style === 'style-h') {
+        // Italian / Rome Trastevere: carved travertine window surround & hood, mix of open & closed louvered shutters, flowerboxes!
+        // Moulded travertine side jambs + projecting classical cornice hood with console brackets
+        frame.addBox(b, 'cornice', w0 - 0.10, winBot - 0.04, 0.0, w0 - 0.02, winTop + 0.04, 0.055, 0.8);
+        frame.addBox(b, 'cornice', w1 + 0.02, winBot - 0.04, 0.0, w1 + 0.10, winTop + 0.04, 0.055, 0.8);
+        frame.addBeveledBox(b, 'cornice', w0 - 0.14, winBot - 0.13, -0.02, w1 + 0.14, winBot, 0.14, 0.014, 0.8);
+        frame.addBeveledBox(b, 'cornice', w0 - 0.18, winTop + 0.02, -0.02, w1 + 0.18, winTop + 0.14, 0.11, 0.012, 0.8);
+        frame.addBeveledBox(b, 'cornice', w0 - 0.24, winTop + 0.14, -0.02, w1 + 0.24, winTop + 0.24, 0.22, 0.015, 0.9);
+        frame.addBox(b, 'cornice', w0 - 0.15, winTop - 0.08, 0.01, w0 - 0.06, winTop + 0.14, 0.14, 0.6);
+        frame.addBox(b, 'cornice', w1 + 0.06, winTop - 0.08, 0.01, w1 + 0.15, winTop + 0.14, 0.14, 0.6);
+
+        const isClosedShutter = hash2(baySeed, 47) < 0.36;
+        const slatCount = Math.max(6, Math.round((winTop - winBot) / 0.18));
+        if (isClosedShutter) {
+          // Closed double louvered Roman shutters covering the window opening (iconic Trastevere afternoon look!)
+          frame.addBox(b, 'shopfront', w0 + 0.02, winBot + 0.02, -0.06, wm - 0.015, winTop - 0.02, 0.025, 0.7);
+          frame.addBox(b, 'shopfront', wm + 0.015, winBot + 0.02, -0.06, w1 - 0.02, winTop - 0.02, 0.025, 0.7);
+          for (let sl = 1; sl < slatCount; sl++) {
+            const ly = winBot + 0.04 + ((winTop - winBot - 0.08) * sl) / slatCount;
+            frame.addBox(b, 'iron', w0 + 0.05, ly - 0.008, 0.022, wm - 0.04, ly + 0.008, 0.036, 0.3);
+            frame.addBox(b, 'iron', wm + 0.04, ly - 0.008, 0.022, w1 - 0.05, ly + 0.008, 0.036, 0.3);
+          }
+        } else {
+          // Folded-open louvered shutters flanking the window
+          const shutW = Math.min(0.34, (bayW - winW) * 0.40);
+          if (shutW >= 0.14) {
+            frame.addBox(b, 'shopfront', w0 - shutW - 0.08, winBot + 0.02, 0.015, w0 - 0.08, winTop - 0.02, 0.068, 0.7);
+            frame.addBox(b, 'shopfront', w1 + 0.08, winBot + 0.02, 0.015, w1 + shutW + 0.08, winTop - 0.02, 0.068, 0.7);
+            for (let sl = 1; sl < slatCount; sl += 2) {
+              const ly = winBot + 0.05 + ((winTop - winBot - 0.10) * sl) / slatCount;
+              frame.addBox(b, 'iron', w0 - shutW - 0.05, ly - 0.007, 0.065, w0 - 0.11, ly + 0.007, 0.078, 0.3);
+              frame.addBox(b, 'iron', w1 + 0.11, ly - 0.007, 0.065, w1 + shutW + 0.05, ly + 0.007, 0.078, 0.3);
+            }
+          }
+        }
+
+        if (lvlIdx === 0 && balcMode !== 'none' && !isClosedShutter) {
+          const railH = winBot + 0.68;
           const railD = 0.18;
           frame.addBox(b, 'iron', w0 - 0.05, railH - 0.02, railD - 0.018, w1 + 0.05, railH + 0.018, railD + 0.018, 0.5);
           frame.addBox(b, 'iron', w0 - 0.05, winBot + 0.04, railD - 0.014, w1 + 0.05, winBot + 0.07, railD + 0.014, 0.5);
@@ -2225,13 +2283,13 @@ function buildUpperFacade(
             frame.addBox(b, 'iron', sx - 0.008, winBot + 0.06, railD - 0.008, sx + 0.008, railH - 0.02, railD + 0.008, 0.4);
           }
         }
-        if (frame.dir === '+z' && hash2(baySeed, 59) < 0.72) {
-          frame.addBox(b, 'planterPot', wm - 0.28, winBot + 0.02, 0.015, wm + 0.28, winBot + 0.17, 0.13, 0.6);
-          const fPt = frame.pt(wm, winBot + 0.16, 0.085);
-          foliage.addPottedPlant(fPt[0], fPt[1], fPt[2], 0.24, baySeed + 71, 'olive');
-          for (const dx of [-0.16, 0, 0.16]) {
-            const gp = frame.pt(wm + dx, winBot + 0.23, 0.095);
-            b.addSphere('flowerRed', gp[0], gp[1], gp[2], 0.038, 7, 6);
+        if (frame.dir === '+z' && !isClosedShutter && hash2(baySeed, 59) < 0.78) {
+          frame.addBox(b, 'planterPot', wm - 0.30, winBot + 0.02, 0.015, wm + 0.30, winBot + 0.17, 0.14, 0.6);
+          const fPt = frame.pt(wm, winBot + 0.16, 0.09);
+          foliage.addPottedPlant(fPt[0], fPt[1], fPt[2], 0.28, baySeed + 71, 'olive');
+          for (const dx of [-0.18, 0, 0.18]) {
+            const gp = frame.pt(wm + dx, winBot + 0.24, 0.105);
+            b.addSphere(hash2(baySeed, 91) > 0.45 ? 'rose' : 'flowerRed', gp[0], gp[1], gp[2], 0.042, 7, 6);
           }
         }
       } else if (style === 'style-b') {
@@ -2428,6 +2486,60 @@ function buildUpperFacade(
           addCornerStreetSign(b, frame, sy0 + 0.14, 'left', style);
         } else if (rightEnd === 'convex') {
           addCornerStreetSign(b, frame, sy0 + 0.14, 'right', style);
+        }
+      }
+
+      // Regional signature wall-mounted corner street lanterns & climbing flora (Paris, Rome, CA, Mumbai, Tokyo, SoHo)
+      if (lvlIdx === 0 && (leftEnd === 'convex' || rightEnd === 'convex')) {
+        const lS = leftEnd === 'convex' ? pierL : pierR;
+        const lY = sy0 + sh * 0.72;
+        if (style === 'style-h' || style === 'style-a' || style === 'style-e') {
+          // Scrolled wrought-iron corner wall lantern (Roman Trastevere, Parisian lanterne murale, California Mission)
+          frame.addBox(b, 'iron', lS - 0.04, lY - 0.24, 0.0, lS + 0.04, lY + 0.14, 0.04, 0.4);
+          frame.addBox(b, 'iron', lS - 0.022, lY + 0.04, 0.02, lS + 0.022, lY + 0.085, 0.82, 0.4);
+          b.addOrientedCylinder('iron', frame.pt(lS, lY - 0.20, 0.04), frame.pt(lS, lY + 0.06, 0.58), 0.018, 0.018, 6);
+          const lp = frame.pt(lS, lY + 0.12, 0.78);
+          b.addCylinder('iron', lp[0], lp[1] - 0.04, lp[1] + 0.02, lp[2], 0.09, 0.12, 6);
+          b.addCylinder('lampGlobe', lp[0], lp[1] + 0.02, lp[1] + 0.34, lp[2], 0.11, 0.17, 6);
+          b.addCylinder('iron', lp[0], lp[1] + 0.34, lp[1] + 0.48, lp[2], 0.21, 0.04, 6);
+        } else if (style === 'style-c') {
+          // Tokyo vertical cedar-and-washi architectural wall sconce
+          frame.addBeveledBox(b, 'accentWood', lS - 0.09, lY - 0.24, 0.0, lS + 0.09, lY + 0.24, 0.14, 0.012, 0.6);
+          frame.addBox(b, 'lampGlobe', lS - 0.06, lY - 0.18, 0.08, lS + 0.06, lY + 0.18, 0.155, 0.4);
+        } else if (style === 'style-b' || style === 'style-f') {
+          // Vintage NYC SoHo / Mumbai brass & iron gooseneck corner wall lamp
+          frame.addBox(b, 'iron', lS - 0.05, lY - 0.05, 0.0, lS + 0.05, lY + 0.05, 0.04, 0.4);
+          const gPts: [number, number, number][] = [
+            frame.pt(lS, lY, 0.03),
+            frame.pt(lS, lY + 0.16, 0.26),
+            frame.pt(lS, lY + 0.10, 0.52),
+          ];
+          b.addTube('iron', gPts, 0.018, 8, 5);
+          const gp = frame.pt(lS, lY + 0.04, 0.52);
+          b.addCylinder('brass', gp[0], gp[1] + 0.02, gp[1] + 0.10, gp[2], 0.16, 0.05, 10);
+          b.addSphere('lampGlobe', gp[0], gp[1] - 0.02, gp[2], 0.075, 8, 6);
+        }
+      }
+
+      // Climbing regional ivy & bougainvillea vines on lower piers (Rome, California, Mumbai, Paris)
+      if (
+        lvlIdx <= 1 &&
+        (style === 'style-h' || style === 'style-e' || style === 'style-f' || (style === 'style-a' && signRoll < 0.42)) &&
+        signRoll < 0.72
+      ) {
+        const vS = signRoll < 0.36 ? pierL : pierR;
+        const leafPal = style === 'style-f' ? 'emerald' : 'olive';
+        const bloomMat: ShopMatKey = style === 'style-e' ? 'flowerRed' : 'rose';
+        for (let step = 0; step < 3; step++) {
+          const vy = sy0 + 0.35 + step * 0.95;
+          const vp = frame.pt(vS + (step % 2 === 0 ? 0.08 : -0.06), vy, 0.09);
+          foliage.addPottedPlant(vp[0], vp[1], vp[2], 0.32, signSeed + step * 19, leafPal);
+          if (step >= 1 && style !== 'style-a') {
+            for (const bo of [-0.14, 0.12]) {
+              const bp = frame.pt(vS + bo, vy + 0.14, 0.16);
+              b.addSphere(bloomMat, bp[0], bp[1], bp[2], 0.052, 7, 6);
+            }
+          }
         }
       }
     }
@@ -2732,7 +2844,8 @@ function buildRoofPatch(
   style: StyleKey,
   isPrimaryRoof: boolean,
   isTopmostRoof: boolean,
-  studioOpts: StudioOptions = DEFAULT_STUDIO_OPTIONS
+  studioOpts: StudioOptions = DEFAULT_STUDIO_OPTIONS,
+  foliage?: BotanicalFoliageBatcher
 ): void {
   const { u0: x0, u1: x1, v0: z0, v1: z1 } = patch.rect;
   const y = patch.plane;
@@ -2888,6 +3001,83 @@ function buildRoofPatch(
         b.addCylinder('iron', chX + dx, yTop + 1.38, yTop + 1.43, chZ, 0.10, 0.085, 10);
       }
     }
+    return;
+  }
+
+  // === ITALY / ROME TRASTEVERE LUSH ROOFTOP GARDEN TERRACE (alternating with terracotta hipped roofs!) ===
+  const romanGardenRoll = hash2(Math.round(x0 * 11 + z0 * 7), Math.round(w * 13 + y * 5));
+  if (style === 'style-h' && isTopmostRoof && w >= 2.8 && d >= 2.6 && romanGardenRoll < 0.56) {
+    // Terracotta-tiled terrace floor deck
+    b.addBox('roof', x0 + 0.04, y - 0.04, z0 + 0.04, x1 - 0.04, y + 0.04, z1 - 0.04, 1.8);
+    const pierH = 1.18;
+    const wallH = 0.52;
+    const railH = 1.06;
+    const pSz = 0.24;
+
+    // Corner stucco piers with travertine caps & terracotta urn pots on top (just like Trastevere palazzi!)
+    for (const px of [x0 + pSz, x1 - pSz]) {
+      for (const pz of [z0 + pSz, z1 - pSz]) {
+        b.addBox('upperWall', px - pSz, y, pz - pSz, px + pSz, y + pierH, pz + pSz, 1.0);
+        b.addBeveledBox('cornice', px - pSz - 0.03, y + pierH, pz - pSz - 0.03, px + pSz + 0.03, y + pierH + 0.08, pz + pSz + 0.03, 0.015, 0.8);
+        b.addCylinder('planterPot', px, y + pierH + 0.08, y + pierH + 0.36, pz, 0.14, 0.19, 10);
+        if (foliage) {
+          foliage.addPottedPlant(px, y + pierH + 0.34, pz, 0.36, Math.round(px * 31 + pz * 17), 'olive');
+        }
+        b.addSphere('rose', px + 0.08, y + pierH + 0.48, pz + 0.06, 0.065, 7, 6);
+      }
+    }
+
+    // Low stucco parapet base + wrought-iron terrace balustrades + dense terracotta planters along front & sides!
+    const addTerraceEdge = (ax0: number, az0: number, ax1: number, az1: number, alongX: boolean) => {
+      const len = alongX ? ax1 - ax0 : az1 - az0;
+      if (len < 0.8) return;
+      if (alongX) {
+        b.addBox('upperWall', ax0, y, az0 - 0.12, ax1, y + wallH, az0 + 0.12, 1.2);
+        b.addBox('cornice', ax0, y + wallH, az0 - 0.14, ax1, y + wallH + 0.06, az0 + 0.14, 1.0);
+        b.addBox('iron', ax0, y + railH, az0 - 0.025, ax1, y + railH + 0.035, az0 + 0.025, 0.5);
+        const cnt = Math.max(4, Math.round(len / 0.18));
+        for (let i = 0; i <= cnt; i++) {
+          const sx = ax0 + (len * i) / cnt;
+          b.addBox('iron', sx - 0.01, y + wallH + 0.05, az0 - 0.01, sx + 0.01, y + railH, az0 + 0.01, 0.4);
+        }
+        // Lush overflowing greenery, terracotta pots & pink bougainvillea along the terrace parapet!
+        const pots = Math.max(2, Math.floor(len / 1.15));
+        for (let p = 0; p < pots; p++) {
+          const px = ax0 + 0.45 + ((len - 0.9) * (p + 0.5)) / pots;
+          const pz = az0 + (az0 > midZ ? -0.34 : 0.34);
+          b.addCylinder('planterPot', px, y + 0.04, y + 0.48, pz, 0.18, 0.24, 10);
+          if (foliage) {
+            foliage.addPottedPlant(px, y + 0.46, pz, 0.58 + (p % 2) * 0.14, Math.round(px * 19 + p * 41), p % 2 === 0 ? 'olive' : 'emerald');
+          }
+          if (p % 2 === 0) {
+            for (const bo of [-0.22, 0, 0.24]) {
+              b.addSphere('rose', px + bo, y + 1.05 + (p % 3) * 0.12, pz + (az0 > midZ ? 0.18 : -0.18), 0.085, 7, 6);
+            }
+          }
+        }
+      } else {
+        b.addBox('upperWall', ax0 - 0.12, y, az0, ax0 + 0.12, y + wallH, az1, 1.2);
+        b.addBox('cornice', ax0 - 0.14, y + wallH, az0, ax0 + 0.14, y + wallH + 0.06, az1, 1.0);
+        b.addBox('iron', ax0 - 0.025, y + railH, az0, ax0 + 0.025, y + railH + 0.035, az1, 0.5);
+        const cnt = Math.max(4, Math.round(len / 0.18));
+        for (let i = 0; i <= cnt; i++) {
+          const sz = az0 + (len * i) / cnt;
+          b.addBox('iron', ax0 - 0.01, y + wallH + 0.05, sz - 0.01, ax0 + 0.01, y + railH, sz + 0.01, 0.4);
+        }
+      }
+    };
+
+    addTerraceEdge(x0 + pSz * 2, z1 - 0.18, x1 - pSz * 2, z1 - 0.18, true);
+    addTerraceEdge(x0 + pSz * 2, z0 + 0.18, x1 - pSz * 2, z0 + 0.18, true);
+    addTerraceEdge(x0 + 0.18, z0 + pSz * 2, x0 + 0.18, z1 - pSz * 2, false);
+    addTerraceEdge(x1 - 0.18, z0 + pSz * 2, x1 - 0.18, z1 - pSz * 2, false);
+
+    // Subtle timber pergola / trellis & Roman masonry chimney at rear of terrace
+    const chX = x0 + Math.min(1.5, w * 0.25);
+    const chZ = z0 + Math.min(1.2, d * 0.26);
+    b.addBox('upperWall', chX - 0.36, y + 0.04, chZ - 0.28, chX + 0.36, y + 1.85, chZ + 0.28, 1.2);
+    b.addBeveledBox('cornice', chX - 0.42, y + 1.85, chZ - 0.34, chX + 0.42, y + 1.96, chZ + 0.34, 0.015, 0.9);
+    b.addCylinder('planterPot', chX, y + 1.96, y + 2.24, chZ, 0.10, 0.08, 8);
     return;
   }
 
@@ -3155,6 +3345,36 @@ function buildRoofPatch(
       for (const dx of [-0.26, 0, 0.26]) {
         b.addCylinder('planterPot', chX + dx, y + 1.26, y + 1.56, chZ, 0.088, 0.072, 10);
         b.addCylinder('iron', chX + dx, y + 1.56, y + 1.62, chZ, 0.10, 0.085, 10);
+      }
+    }
+  } else if (!isPrimaryRoof && w >= 2.6 && d >= 2.2 && (style === 'style-b' || style === 'style-d')) {
+    // Classic NYC SoHo / Midtown setback timber roof deck terrace with cedar planter boxes & greenery!
+    b.addBox('accentWood', x0 + 0.28, y + 0.025, z0 + 0.28, x1 - 0.28, y + 0.09, z1 - 0.28, 1.4);
+    for (const px of [x0 + 0.65, x1 - 0.65]) {
+      const pz = z1 - 0.55;
+      if (px > x0 + 0.35 && px < x1 - 0.35) {
+        b.addBox('counterWood', px - 0.28, y + 0.09, pz - 0.22, px + 0.28, y + 0.44, pz + 0.22, 0.8);
+        if (foliage) {
+          foliage.addPottedPlant(px, y + 0.43, pz, 0.46, Math.round(px * 29 + pz * 17), 'emerald');
+        }
+      }
+    }
+    // Subtle dark-iron roof deck pergola frame on wide setback terraces
+    if (w >= 4.0 && d >= 3.0) {
+      const pX0 = midX - 1.3;
+      const pX1 = midX + 1.3;
+      const pZ0 = midZ - 0.9;
+      const pZ1 = midZ + 0.9;
+      for (const px of [pX0, pX1]) {
+        for (const pz of [pZ0, pZ1]) {
+          b.addBox('iron', px - 0.04, y + 0.09, pz - 0.04, px + 0.04, y + 2.25, pz + 0.04, 0.5);
+        }
+      }
+      b.addBox('iron', pX0, y + 2.22, pZ0 - 0.04, pX1, y + 2.30, pZ0 + 0.04, 0.5);
+      b.addBox('iron', pX0, y + 2.22, pZ1 - 0.04, pX1, y + 2.30, pZ1 + 0.04, 0.5);
+      for (let i = 0; i <= 4; i++) {
+        const rx = pX0 + ((pX1 - pX0) * i) / 4;
+        b.addBox('accentWood', rx - 0.03, y + 2.26, pZ0 - 0.12, rx + 0.03, y + 2.34, pZ1 + 0.12, 0.5);
       }
     }
   } else if (!isPrimaryRoof && w >= 2.2 && d >= 2.0 && style !== 'style-a') {
@@ -3993,9 +4213,10 @@ function populateBuildingArchitecture(
       rp,
       contextBoxes,
       style,
-      idx === 0 && (!spec || spec.business==='Coffee shop' || style === 'style-b' || style === 'style-d' || style === 'style-e' || style === 'style-f' || style === 'style-g'),
+      idx === 0 && (!spec || spec.business==='Coffee shop' || style === 'style-b' || style === 'style-d' || style === 'style-e' || style === 'style-f' || style === 'style-g' || style === 'style-h'),
       isTopmost,
-      studioOpts
+      studioOpts,
+      foliage
     );
   });
 

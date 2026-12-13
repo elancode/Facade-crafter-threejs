@@ -1424,6 +1424,129 @@ export class ShopfrontMaterials {
     weatheredPlasterTex.wrapT = THREE.RepeatWrapping;
     this.canvasTextures.push(weatheredPlasterTex);
 
+    // Rich aged Roman limewash plaster (mottled sun-baked pigment patches + pale lime undercoat bleed-through!)
+    const romanLimewashTex = createCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#e5ded2';
+      ctx.fillRect(0, 0, w, h);
+      let s = 314159;
+      const rnd = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      // Broad organic limewash clouds (warm ochre/sienna & chalky aged patches)
+      for (let i = 0; i < 110; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const r = 28 + rnd() * 88;
+        const kind = rnd();
+        const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+        if (kind < 0.42) {
+          g.addColorStop(0, 'rgba(255,248,236,0.22)');
+        } else if (kind < 0.78) {
+          g.addColorStop(0, 'rgba(130,88,58,0.14)');
+        } else {
+          g.addColorStop(0, 'rgba(92,74,60,0.11)');
+        }
+        g.addColorStop(1, 'rgba(180,160,140,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      // Vertical rain patina streaks under sills & cornices
+      for (let i = 0; i < 48; i++) {
+        const x = rnd() * w;
+        const y0 = rnd() * h * 0.4;
+        const len = 80 + rnd() * 230;
+        const sw = 3 + rnd() * 7;
+        const g = ctx.createLinearGradient(0, y0, 0, y0 + len);
+        g.addColorStop(0, 'rgba(78,56,42,0.16)');
+        g.addColorStop(0.6, 'rgba(78,56,42,0.06)');
+        g.addColorStop(1, 'rgba(78,56,42,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y0, sw, len);
+      }
+      for (let i = 0; i < 4200; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const v = rnd() > 0.5 ? 250 : 145;
+        ctx.fillStyle = `rgba(${v},${v - 6},${v - 14},0.16)`;
+        ctx.fillRect(x, y, 1.6, 1.6);
+      }
+    });
+    romanLimewashTex.wrapS = THREE.RepeatWrapping;
+    romanLimewashTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(romanLimewashTex);
+
+    // Classic Roman Sampietrini dark basalt cobblestone street paving for Trastevere
+    const sampietriniTex = createCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#5c5852';
+      ctx.fillRect(0, 0, w, h);
+      let s = 77317;
+      const rnd = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      const rows = 24;
+      const cols = 24;
+      const cw = w / cols;
+      const ch = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const shift = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const x = c * cw + shift;
+          const y = r * ch;
+          const lum = 68 + Math.floor(rnd() * 34);
+          const warm = Math.floor(rnd() * 10);
+          ctx.fillStyle = `rgb(${lum + warm},${lum + Math.floor(warm * 0.6)},${lum})`;
+          ctx.fillRect(x + 1.8, y + 1.8, cw - 3.4, ch - 3.4);
+          // Subtle polished basalt top highlight
+          ctx.fillStyle = 'rgba(220,218,212,0.14)';
+          ctx.fillRect(x + 2.5, y + 2.5, cw - 5.5, 2.5);
+        }
+      }
+    });
+    sampietriniTex.wrapS = THREE.RepeatWrapping;
+    sampietriniTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(sampietriniTex);
+
+    const romanStreetMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: sampietriniTex,
+        normalMap: asphalt.normalMap,
+        normalScale: new THREE.Vector2(1.4, 1.4),
+        roughnessMap: asphalt.roughnessMap,
+        aoMap: asphalt.aoMap,
+        aoMapIntensity: 0.72,
+        color: '#b8b3aa',
+        roughness: 0.76,
+      })
+    );
+
+    // Classic Parisian granite pavés (warmer pale grey-beige setts) & NYC SoHo historic Belgian-block cobblestones
+    const parisPaveStreetMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: sampietriniTex,
+        normalMap: asphalt.normalMap,
+        normalScale: new THREE.Vector2(1.3, 1.3),
+        roughnessMap: asphalt.roughnessMap,
+        aoMap: asphalt.aoMap,
+        aoMapIntensity: 0.68,
+        color: '#cbc6bc',
+        roughness: 0.78,
+      })
+    );
+    const sohoBelgianStreetMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: sampietriniTex,
+        normalMap: asphalt.normalMap,
+        normalScale: new THREE.Vector2(1.45, 1.45),
+        roughnessMap: asphalt.roughnessMap,
+        aoMap: asphalt.aoMap,
+        aoMapIntensity: 0.76,
+        color: '#9aa0a8',
+        roughness: 0.74,
+      })
+    );
+
     const streetMat = this.track(
       new THREE.MeshStandardMaterial({
         map: asphaltRoadTex,
@@ -1434,6 +1557,19 @@ export class ShopfrontMaterials {
         aoMapIntensity: 0.72,
         color: '#b8bcc2',
         roughness: 0.88,
+      })
+    );
+
+    const caliCoastalStreetMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: asphaltRoadTex,
+        normalMap: asphalt.normalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughnessMap: asphalt.roughnessMap,
+        aoMap: asphalt.aoMap,
+        aoMapIntensity: 0.62,
+        color: '#d4cfc6',
+        roughness: 0.9,
       })
     );
 
@@ -2251,10 +2387,10 @@ export class ShopfrontMaterials {
           })
         );
       } else if (style === 'style-e') {
-        // California Suburb — Sun-washed Mission Stucco, Natural Redwood Timber & Terracotta Clay
+        // California Suburb — Sun-washed Hand-Troweled Mission Stucco, Natural Redwood Timber & Terracotta Clay
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: weatheredPlasterTex,
+            map: romanLimewashTex,
             normalMap: plaster.normalMap,
             normalScale: new THREE.Vector2(1.25, 1.25),
             roughnessMap: plaster.roughnessMap,
@@ -2352,10 +2488,10 @@ export class ShopfrontMaterials {
           })
         );
       } else if (style === 'style-f') {
-        // Mumbai — South Mumbai Heritage Art Deco / Kala Ghoda Ochre Plaster, White Bands & Vivid Teal Teak
+        // Mumbai — South Mumbai Heritage Art Deco / Kala Ghoda Monsoon-Weathered Plaster, White Bands & Vivid Teal Teak
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: weatheredPlasterTex,
+            map: romanLimewashTex,
             normalMap: plaster.normalMap,
             normalScale: new THREE.Vector2(1.3, 1.3),
             roughnessMap: plaster.roughnessMap,
@@ -2554,29 +2690,29 @@ export class ShopfrontMaterials {
           })
         );
       } else {
-        // Italian / Rome Trastevere — sun-baked Roman ochre/terracotta plaster, deep olive timber shopfronts & travertine trim!
+        // Italian / Rome Trastevere — sun-baked mottled Roman limewash (ochre/burnt sienna), slate-blue/walnut/olive shutters & travertine!
         upperWall = this.track(
           new THREE.MeshStandardMaterial({
-            map: weatheredPlasterTex,
+            map: romanLimewashTex,
             normalMap: plaster.normalMap,
-            normalScale: new THREE.Vector2(1.25, 1.25),
+            normalScale: new THREE.Vector2(1.35, 1.35),
             roughnessMap: plaster.roughnessMap,
-            color: '#dfb47e',
-            roughness: 0.86,
+            color: '#e29e5a',
+            roughness: 0.88,
           })
         );
         shopfront = this.trackEnv(
           new THREE.MeshStandardMaterial({
             map: plaster.map,
             normalMap: timber.normalMap,
-            normalScale: new THREE.Vector2(1.0, 1.0),
+            normalScale: new THREE.Vector2(1.05, 1.05),
             roughnessMap: timber.roughnessMap,
             aoMap: timber.aoMap,
-            aoMapIntensity: 0.65,
-            color: '#2c4b39',
-            roughness: 0.5,
-            metalness: 0.06,
-            envMapIntensity: 0.45,
+            aoMapIntensity: 0.68,
+            color: '#6e4934',
+            roughness: 0.54,
+            metalness: 0.05,
+            envMapIntensity: 0.42,
           })
         );
         trim = this.track(
@@ -2710,7 +2846,16 @@ export class ShopfrontMaterials {
         roof: styleRoofMat,
         sidewalk: sidewalkMat,
         curb: curbMat,
-        street: streetMat,
+        street:
+          style === 'style-a'
+            ? parisPaveStreetMat
+            : style === 'style-b'
+              ? sohoBelgianStreetMat
+              : style === 'style-e'
+                ? caliCoastalStreetMat
+                : style === 'style-h'
+                  ? romanStreetMat
+                  : streetMat,
         crosswalk: crosswalkMat,
         vitrineGlass,
         upperGlass,
@@ -2931,7 +3076,7 @@ export class ShopfrontMaterials {
                   ? ['#efd59e', '#e5bc84', '#c9ded2', '#e2b3a0']
                   : style === 'style-g'
                     ? ['#dddad0', '#d0cec7', '#dcd2c4', '#ced5d0']
-                    : ['#dfb47e', '#d6996a', '#e8cfa6', '#cc8660'];
+                    : ['#d4723e', '#e7ae52', '#e09964', '#e8cda0'];
     const shopSwatches =
       style === 'style-a'
         ? ['#1e3f33', '#522229', '#1e2e47', '#323c3e']
@@ -2947,7 +3092,7 @@ export class ShopfrontMaterials {
                   ? ['#1b5a5c', '#7d2a27', '#234069', '#2b593c']
                   : style === 'style-g'
                     ? ['#32363c', '#263a54', '#403434', '#2b3b36']
-                    : ['#2c4b39', '#6c2422', '#4c382c', '#233b4d'];
+                    : ['#8396a3', '#6b4632', '#314c3a', '#6c2a24'];
     const awningPalettes: [string, string, string][] =
       style === 'style-a'
         ? [
