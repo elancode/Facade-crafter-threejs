@@ -1202,7 +1202,7 @@ export class ShopfrontMaterials {
           map: rooftopTex,
           emissiveMap: rooftopTex,
           emissive: new THREE.Color('#ff4834'),
-          emissiveIntensity: 0.25,
+          emissiveIntensity: 0.72,
           transparent: true,
           alphaTest: 0.25,
           side: THREE.DoubleSide,

@@ -930,6 +930,12 @@ export function generateStreetScene(
   streetBatcher.addBeveledBox('curb', swMinX - curbW, -0.15, roadMaxZ, swMinX, 0.012, southBackZ, 0.018, 1.2);
   streetBatcher.addBeveledBox('curb', swMaxX, -0.15, roadMaxZ, swMaxX + curbW, 0.012, southBackZ, 0.018, 1.2);
 
+  // Yellow tactile paving strips along both sidewalks for Chinese urban blocks!
+  if (style === 'style-g') {
+    streetBatcher.addBox('pastryGold', swMinX + 0.5, -0.003, roadMinZ - 0.62, swMaxX - 0.5, 0.008, roadMinZ - 0.34, 0.8);
+    streetBatcher.addBox('pastryGold', swMinX + 0.5, -0.003, roadMaxZ + 0.34, swMaxX - 0.5, 0.008, roadMaxZ + 0.62, 0.8);
+  }
+
   // Continuous asphalt roadway plinth extending cleanly past both ends of the block
   const stMinX = swMinX - 4.4;
   const stMaxX = swMaxX + 4.4;
@@ -1030,14 +1036,14 @@ export function generateStreetScene(
     for (let tx = swMinX + 4.2; tx <= swMaxX - 4.2; tx += treeStep) {
       if (canPlace(tx, northTreeZ, 0.68, 1.65)) {
         addTreePitGrate(streetBatcher, tx, -0.004, northTreeZ);
-        streetFoliage.addArchitecturalTree(tx, 0.04, northTreeZ, 0.66, treeSeed++, foliagePalette);
+        streetFoliage.addArchitecturalTree(tx, 0.04, northTreeZ, 0.82, treeSeed++, foliagePalette);
         reserve(tx, northTreeZ, 1.05);
       }
       if (bothSides) {
         const stx = tx + treeStep * 0.5;
         if (stx <= swMaxX - 3.5 && canPlace(stx, southTreeZ, 0.68, 1.65)) {
           addTreePitGrate(streetBatcher, stx, -0.004, southTreeZ);
-          streetFoliage.addArchitecturalTree(stx, 0.04, southTreeZ, 0.66, treeSeed++, foliagePalette);
+          streetFoliage.addArchitecturalTree(stx, 0.04, southTreeZ, 0.82, treeSeed++, foliagePalette);
           reserve(stx, southTreeZ, 1.05);
         }
       }

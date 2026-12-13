@@ -1412,35 +1412,42 @@ function buildGroundStorefront(
   const isNarrowRecessedCheek = W < 2.25 && (leftEnd === 'concave' || rightEnd === 'concave');
   if (showAwnings && !coveredAbove && !isNarrowRecessedCheek && innerW >= 1.55) {
     const yMount = friezeBot - 0.03;
-    const awProj = style === 'style-c' ? 0.86 : 1.16;
-
-    // Check if a perpendicular wall at a concave inner corner ALSO carries an exposed wide storefront awning!
-    const perpWallHasAwning = (end: 'left' | 'right'): boolean => {
-      if ((end === 'left' ? leftEnd : rightEnd) !== 'concave') return false;
-      const sOut = end === 'left' ? -0.15 : W + 0.15;
-      // Check if perpendicular protruding wall extends >= 2.25m outward AND is NOT covered by a cantilever!
-      const pFar = frame.pt(sOut, yMid, 2.1);
-      const pOver = frame.pt(end === 'left' ? 0.55 : W - 0.55, shopTop + 0.35, 0.85);
-      return (
-        pointInsideAnyBox(allBoxes, pFar[0], pFar[1], pFar[2], 0.02) &&
-        !pointInsideAnyBox(allBoxes, pOver[0], pOver[1], pOver[2], 0.02)
-      );
-    };
-
-    const miterL = leftEnd === 'concave' && perpWallHasAwning('left');
-    const miterR = rightEnd === 'concave' && perpWallHasAwning('right');
-
-    // Compute clean clash-free awning start/end along s
-    const awStart = leftEnd === 'concave' ? (miterL ? 0.02 : Math.max(inner0, 0.16)) : inner0 + 0.04;
-    const awEnd = rightEnd === 'concave' ? (miterR ? W - 0.02 : Math.min(inner1, W - 0.16)) : inner1 - 0.04;
-
-    if (bayCount <= 2 || awEnd - awStart <= 5.4) {
-      addStripedAwning(b, frame, awStart, awEnd, yMount, awProj, miterL, miterR);
+    if (style === 'style-g') {
+      // Chinese urban shopfront: sleek dark-metal roll-down shutter box & slim rain canopy ledge instead of striped café awnings!
+      frame.addBox(b, 'iron', inner0, yMount - 0.14, 0.0, inner1, yMount + 0.04, 0.22, 0.7);
+      frame.addBox(b, 'steel', inner0 + 0.04, yMount - 0.18, 0.02, inner1 - 0.04, yMount - 0.14, 0.14, 0.5);
+      frame.addBeveledBox(b, 'iron', inner0 - 0.04, yMount + 0.02, 0.0, inner1 + 0.04, yMount + 0.09, 0.52, 0.012, 0.8);
     } else {
-      for (let i = 0; i < bayCount; i++) {
-        const b0 = i === 0 ? awStart : inner0 + i * bayW + 0.07;
-        const b1 = i === bayCount - 1 ? awEnd : inner0 + (i + 1) * bayW - 0.07;
-        addStripedAwning(b, frame, b0, b1, yMount, awProj, i === 0 && miterL, i === bayCount - 1 && miterR);
+      const awProj = style === 'style-c' ? 0.86 : 1.16;
+
+      // Check if a perpendicular wall at a concave inner corner ALSO carries an exposed wide storefront awning!
+      const perpWallHasAwning = (end: 'left' | 'right'): boolean => {
+        if ((end === 'left' ? leftEnd : rightEnd) !== 'concave') return false;
+        const sOut = end === 'left' ? -0.15 : W + 0.15;
+        // Check if perpendicular protruding wall extends >= 2.25m outward AND is NOT covered by a cantilever!
+        const pFar = frame.pt(sOut, yMid, 2.1);
+        const pOver = frame.pt(end === 'left' ? 0.55 : W - 0.55, shopTop + 0.35, 0.85);
+        return (
+          pointInsideAnyBox(allBoxes, pFar[0], pFar[1], pFar[2], 0.02) &&
+          !pointInsideAnyBox(allBoxes, pOver[0], pOver[1], pOver[2], 0.02)
+        );
+      };
+
+      const miterL = leftEnd === 'concave' && perpWallHasAwning('left');
+      const miterR = rightEnd === 'concave' && perpWallHasAwning('right');
+
+      // Compute clean clash-free awning start/end along s
+      const awStart = leftEnd === 'concave' ? (miterL ? 0.02 : Math.max(inner0, 0.16)) : inner0 + 0.04;
+      const awEnd = rightEnd === 'concave' ? (miterR ? W - 0.02 : Math.min(inner1, W - 0.16)) : inner1 - 0.04;
+
+      if (bayCount <= 2 || awEnd - awStart <= 5.4) {
+        addStripedAwning(b, frame, awStart, awEnd, yMount, awProj, miterL, miterR);
+      } else {
+        for (let i = 0; i < bayCount; i++) {
+          const b0 = i === 0 ? awStart : inner0 + i * bayW + 0.07;
+          const b1 = i === bayCount - 1 ? awEnd : inner0 + (i + 1) * bayW - 0.07;
+          addStripedAwning(b, frame, b0, b1, yMount, awProj, i === 0 && miterL, i === bayCount - 1 && miterR);
+        }
       }
     }
   } else if (coveredAbove) {
@@ -1729,9 +1736,9 @@ function buildUpperFacade(
         }
       } else {
         const curtColor: ShopMatKey =
-          style === 'style-g' && hash2(baySeed, 71) > 0.68
+          style === 'style-g' && hash2(baySeed, 71) > 0.88
             ? 'flowerRed'
-            : style === 'style-g' && hash2(baySeed, 73) > 0.62
+            : style === 'style-g' && hash2(baySeed, 73) > 0.82
               ? 'denim'
               : 'curtain';
         const curtW = winW * 0.22;
@@ -1773,45 +1780,46 @@ function buildUpperFacade(
       if (useMixedBay && leftEnd !== 'concave' && rightEnd !== 'concave') {
         // Chinese Urban Block / Mixed Residents' Additions: enclosed sunroom, open concrete + laundry, iron balcony, or window cage!
         const roll = hash2(baySeed, 17);
-        const bW0 = w0 - 0.14;
-        const bW1 = w1 + 0.14;
-        const bSlabY = sy0 + 0.10;
-        const bD = 0.74;
-        if (roll < 0.30) {
-          // 1. Glass-enclosed sunroom balcony (aluminum mullions + glazing + optional laundry visible inside!)
-          frame.addBox(b, 'cornice', bW0, bSlabY, 0.0, bW1, bSlabY + 0.12, bD, 1.0);
-          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.12, bD - 0.09, bW1, bSlabY + 0.86, bD, 1.2);
-          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.12, 0.0, bW0 + 0.09, bSlabY + 0.86, bD - 0.09, 1.0);
-          frame.addBox(b, 'upperWall', bW1 - 0.09, bSlabY + 0.12, 0.0, bW1, bSlabY + 0.86, bD - 0.09, 1.0);
-          const encTop = Math.min(sy1 - 0.12, winTop + 0.12);
-          // Aluminum sunroom roof cap & corner mullions + front glass panels
-          frame.addBox(b, 'cornice', bW0 - 0.02, encTop, 0.0, bW1 + 0.02, encTop + 0.09, bD + 0.03, 1.0);
-          for (const px of [bW0 + 0.02, wm, bW1 - 0.02]) {
-            frame.addBox(b, 'steel', px - 0.024, bSlabY + 0.86, bD - 0.06, px + 0.024, encTop, bD - 0.01, 0.5);
+        const padSide = Math.min(0.28, (bayW - winW) * 0.38);
+        const bW0 = w0 - padSide;
+        const bW1 = w1 + padSide;
+        const bSlabY = sy0 + 0.08;
+        const bD = 0.90;
+        if (roll < 0.32) {
+          // 1. Glass-enclosed sunroom balcony (3-pane aluminum mullions + glazing + subtle laundry inside)
+          frame.addBox(b, 'cornice', bW0, bSlabY, 0.0, bW1, bSlabY + 0.13, bD, 1.0);
+          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.13, bD - 0.10, bW1, bSlabY + 0.90, bD, 1.2);
+          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.13, 0.0, bW0 + 0.10, bSlabY + 0.90, bD - 0.10, 1.0);
+          frame.addBox(b, 'upperWall', bW1 - 0.10, bSlabY + 0.13, 0.0, bW1, bSlabY + 0.90, bD - 0.10, 1.0);
+          const encTop = Math.min(sy1 - 0.10, winTop + 0.16);
+          frame.addBox(b, 'cornice', bW0 - 0.03, encTop, 0.0, bW1 + 0.03, encTop + 0.10, bD + 0.04, 1.0);
+          const bwSpan = bW1 - bW0;
+          for (const frac of [0, 0.33, 0.67, 1]) {
+            const px = bW0 + bwSpan * frac;
+            frame.addBox(b, 'steel', px - 0.022, bSlabY + 0.90, bD - 0.06, px + 0.022, encTop, bD - 0.01, 0.5);
           }
-          frame.addBox(b, 'steel', bW0, bSlabY + 0.86, bD - 0.06, bW1, bSlabY + 0.91, bD - 0.01, 0.5);
+          frame.addBox(b, 'steel', bW0, bSlabY + 0.90, bD - 0.06, bW1, bSlabY + 0.95, bD - 0.01, 0.5);
           frame.addBox(b, 'steel', bW0, encTop - 0.05, bD - 0.06, bW1, encTop, bD - 0.01, 0.5);
-          frame.addQuad(b, 'upperGlass', bW0 + 0.04, bSlabY + 0.91, bW1 - 0.04, encTop - 0.05, bD - 0.035);
-          if (resDensity > 0.2 && hash2(baySeed, 23) < resDensity) {
-            addHangingLaundryLine(b, frame, bW0 + 0.14, bW1 - 0.14, encTop - 0.16, bD - 0.24, baySeed + 5);
+          frame.addQuad(b, 'upperGlass', bW0 + 0.04, bSlabY + 0.95, bW1 - 0.04, encTop - 0.05, bD - 0.035);
+          if (resDensity > 0.35 && hash2(baySeed, 23) < resDensity * 0.45) {
+            addHangingLaundryLine(b, frame, bW0 + 0.18, bW1 - 0.18, encTop - 0.16, bD - 0.28, baySeed + 5);
           }
-        } else if (roll < 0.62) {
-          // 2. Open cantilevered concrete balcony with hanging colorful laundry line & potted greenery
-          frame.addBox(b, 'cornice', bW0, bSlabY, 0.0, bW1, bSlabY + 0.12, bD, 1.0);
-          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.12, bD - 0.10, bW1, bSlabY + 0.92, bD, 1.2);
-          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.12, 0.0, bW0 + 0.10, bSlabY + 0.92, bD - 0.10, 1.0);
-          frame.addBox(b, 'upperWall', bW1 - 0.10, bSlabY + 0.12, 0.0, bW1, bSlabY + 0.92, bD - 0.10, 1.0);
-          frame.addBox(b, 'cornice', bW0 - 0.02, bSlabY + 0.92, bD - 0.12, bW1 + 0.02, bSlabY + 0.98, bD + 0.02, 0.9);
-          if (resDensity > 0.15 && hash2(baySeed, 31) < resDensity * 1.15) {
-            // Laundry poles + colorful clothes hanging under overhead slab!
-            frame.addBox(b, 'steel', bW0 + 0.10, bSlabY + 0.96, bD - 0.16, bW0 + 0.13, winTop + 0.05, bD - 0.13, 0.4);
-            frame.addBox(b, 'steel', bW1 - 0.13, bSlabY + 0.96, bD - 0.16, bW1 - 0.10, winTop + 0.05, bD - 0.13, 0.4);
-            addHangingLaundryLine(b, frame, bW0 + 0.12, bW1 - 0.12, winTop - 0.06, bD - 0.15, baySeed + 19);
+        } else if (roll < 0.64) {
+          // 2. Open cantilevered concrete balcony with occasional hanging laundry & potted greenery
+          frame.addBox(b, 'cornice', bW0, bSlabY, 0.0, bW1, bSlabY + 0.13, bD, 1.0);
+          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.13, bD - 0.11, bW1, bSlabY + 0.96, bD, 1.2);
+          frame.addBox(b, 'upperWall', bW0, bSlabY + 0.13, 0.0, bW0 + 0.11, bSlabY + 0.96, bD - 0.11, 1.0);
+          frame.addBox(b, 'upperWall', bW1 - 0.11, bSlabY + 0.13, 0.0, bW1, bSlabY + 0.96, bD - 0.11, 1.0);
+          frame.addBox(b, 'cornice', bW0 - 0.02, bSlabY + 0.96, bD - 0.13, bW1 + 0.02, bSlabY + 1.02, bD + 0.02, 0.9);
+          if (resDensity > 0.25 && hash2(baySeed, 31) < resDensity * 0.55) {
+            frame.addBox(b, 'steel', bW0 + 0.12, bSlabY + 1.00, bD - 0.18, bW0 + 0.15, winTop + 0.05, bD - 0.15, 0.4);
+            frame.addBox(b, 'steel', bW1 - 0.15, bSlabY + 1.00, bD - 0.18, bW1 - 0.12, winTop + 0.05, bD - 0.15, 0.4);
+            addHangingLaundryLine(b, frame, bW0 + 0.14, bW1 - 0.14, winTop - 0.06, bD - 0.16, baySeed + 19);
           }
-          if (resDensity > 0.25 && hash2(baySeed, 37) < resDensity) {
-            const pPt = frame.pt(wm, bSlabY + 0.98, bD - 0.06);
+          if (resDensity > 0.20 && hash2(baySeed, 37) < resDensity * 0.85) {
+            const pPt = frame.pt(wm, bSlabY + 1.02, bD - 0.07);
             b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.16, pPt[2], 0.09, 0.11, 8);
-            foliage.addPottedPlant(pPt[0], pPt[1] + 0.16, pPt[2], 0.26, baySeed + 41, 'emerald');
+            foliage.addPottedPlant(pPt[0], pPt[1] + 0.16, pPt[2], 0.28, baySeed + 41, 'emerald');
           }
         } else if (roll < 0.80) {
           // 3. Open wrought-iron picket balcony with terracotta pots
@@ -2587,11 +2595,11 @@ function buildRoofPatch(
 
     // Chinese Urban Block: Iconic 3D red rooftop character billboard mounted on steel roof truss!
     if (style === 'style-g' && isTopmostRoof && a1 - a0 >= 4.2) {
-      const signW = Math.min(7.8, (a1 - a0) * 0.56);
-      const signH = Math.min(1.95, signW * 0.26);
-      const scx = a0 + (a1 - a0) * 0.42;
-      const sz = z1 - 0.65;
-      const sy0 = y + paraH + 0.18;
+      const signW = Math.min(8.6, (a1 - a0) * 0.74);
+      const signH = signW * 0.25; // Exact 4:1 aspect ratio matching 1024x256 canvas!
+      const scx = a0 + (a1 - a0) * 0.45;
+      const sz = z1 - 0.55;
+      const sy0 = y + paraH + 0.16;
       const sy1 = sy0 + signH;
       // Steel truss frame & diagonal back braces
       const posts = Math.max(3, Math.round(signW / 1.8) + 1);
