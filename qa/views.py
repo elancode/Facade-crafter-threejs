@@ -60,7 +60,6 @@ with sync_playwright() as pw:
             print(i, j, flush=True)
     if unsigned:
         p.locator("select:has(option:text-is('Apartment'))").select_option("Apartment")
-        p.locator("select:has(option:text-is('None'))").select_option("None")
         p.get_by_label("Width (m)", exact=True).fill("9")
         p.get_by_label("Floors", exact=True).fill("4")
         p.get_by_role("button", name="Generate", exact=True).evaluate("e=>e.click()")

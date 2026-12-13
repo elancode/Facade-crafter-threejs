@@ -50,6 +50,8 @@ export type ShopMatKey =
   | 'curtain'
   | 'noren'
   | 'flowerRed'
+  | 'neonPanel'
+  | 'hotelSign'
   | 'jpMenu';
 
 function createParisianLimestoneTextures(): {
@@ -577,6 +579,34 @@ function drawChalkboardCanvas(
   ctx.fillText('Freshly Baked Every Morning', w * 0.5, h - 56);
 }
 
+function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec){
+  const tokyo=s.neon==='Tokyo',w=ctx.canvas.width,h=ctx.canvas.height;
+  const pink=tokyo?'#ff138e':'#ff2215',trim=tokyo?'#14edff':'#ffbb22';
+  const words:Partial<Record<BuildingSpec['business'],string[]>>={
+    'Ramen shop':['ラーメン','日式拉麵'],'Sushi bar':['寿司','壽司'],'Izakaya':['居酒屋','居酒屋'],
+    'Coffee shop':['喫茶店','咖啡店'],'Bakery':['パン屋','麵包店'],'Market':['市場','市場'],
+    'Convenience store':['コンビニ','便利店'],'Patisserie':['洋菓子','甜品店']
+  };
+  const word=words[s.business]?.[tokyo?0:1]??(s.type==='Hotel'?(tokyo?'ホテル':'大酒店'):(tokyo?'夜の街':'霓虹城'));
+  ctx.save();
+  ctx.fillStyle=tokyo?'#100924':'#260603';ctx.fillRect(0,0,w,h);
+  ctx.lineJoin='round';ctx.lineCap='round';
+  for(const blur of [35,15,4,0]){
+    ctx.shadowBlur=blur;ctx.shadowColor=trim;ctx.strokeStyle=blur?trim:'#fffbd3';
+    ctx.lineWidth=blur?10:3;
+    ctx.beginPath();ctx.roundRect(18,18,w-36,h-36,tokyo?55:8);ctx.stroke();
+    if(!tokyo)ctx.strokeRect(35,36,w-70,h-72);
+    ctx.shadowColor=pink;ctx.strokeStyle=blur?pink:'#fff4e7';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='bold 163px "Noto Sans CJK JP",sans-serif';
+    ctx.lineWidth=blur?9:2.5;
+    [...word].forEach((char,i)=>ctx.strokeText(char,w/2,90+(i+.5)*(h-180)/word.length,w*.65));
+    for(const y of [72,h-72]){
+      ctx.beginPath();ctx.moveTo(84,y);ctx.lineTo(w-84,y);ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
 export class ShopfrontMaterials {
   public readonly texMgr: ACGTextureManager;
   public readonly barkMat: THREE.MeshStandardMaterial;
@@ -902,6 +932,16 @@ export class ShopfrontMaterials {
       })
     );
 
+    const neonTex=createCanvasTexture(256,1024,()=>{});
+    this.canvasTextures.push(neonTex);
+    const neonPanel=this.track(new THREE.MeshBasicMaterial({map:neonTex,toneMapped:false}));
+    const hotelTex=createCanvasTexture(1024,128,(ctx,w,h)=>{
+      ctx.fillStyle='#202525';ctx.fillRect(0,0,w,h);
+      ctx.fillStyle='#ffdfa1';ctx.font='68px Georgia,serif';ctx.textAlign='center';
+      ctx.fillText('H O T E L    ·    A O I',w/2,88);
+    });
+    this.canvasTextures.push(hotelTex);
+    const hotelSign=this.track(new THREE.MeshStandardMaterial({map:hotelTex,emissiveMap:hotelTex,emissive:0xffe5be,emissiveIntensity:.52}));
     const buildStyleSet = (style: StyleKey): Record<ShopMatKey, THREE.Material> => {
       // Crystal-clear Fresnel vitrine glass (low floor opacity so 3D interior shines clearly!)
       const vitrineGlass = createFresnelGlass('#f0f6fa', 0.16, 0.035, 0.6, false);
@@ -1388,6 +1428,7 @@ export class ShopfrontMaterials {
         vitrineGlass,
         upperGlass,
         awning: awningMat,
+        hotelSign,neonPanel,
         fasciaSign: fasciaMat,
         bladeSign: bladeMat,
         chalkboard: chalkMat,
@@ -1438,6 +1479,27 @@ export class ShopfrontMaterials {
     return this.sets[style];
   }
 
+  private secondSets:Partial<Record<StyleKey,Record<ShopMatKey,THREE.Material>>>={};
+  public tenantSet(style:StyleKey,spec:BuildingSpec){
+    const base=this.sets[style];
+    const set=this.secondSets[style]??={...base};
+    // Keep per-tenant artwork separate while sharing all PBR maps.
+    for(const key of ['fasciaSign','bladeSign','noren','jpMenu'] as const){
+      const source=base[key] as THREE.MeshStandardMaterial;
+      if(set[key]===source){
+        const mat=this.track(source.clone());
+        const {width,height}=source.map!.image as HTMLCanvasElement;
+        mat.map=createCanvasTexture(width,height,()=>{});
+        this.canvasTextures.push(mat.map as THREE.CanvasTexture);
+        if(source.emissiveMap)mat.emissiveMap=mat.map;
+        set[key]=mat;
+      }
+      (set[key] as THREE.MeshStandardMaterial).emissiveIntensity=source.emissiveIntensity;
+    }
+    this.drawIdentity(set,style,spec);
+    return set;
+  }
+
   private identityKey = '';
   private baseColors = new Map<THREE.MeshStandardMaterial, THREE.Color>();
   public applyIdentity(style:StyleKey,spec?:BuildingSpec):void {
@@ -1454,6 +1516,14 @@ export class ShopfrontMaterials {
         m.color.copy(this.baseColors.get(m)!).multiplyScalar((.88+r()*.16)*(1-spec.weathering*.0017));
       }
     }
+    if(spec?.neon && spec.neon!=='Off'){
+      const map=(set.neonPanel as THREE.MeshBasicMaterial).map!;
+      drawNeon((map.image as HTMLCanvasElement).getContext('2d')!,spec);
+      map.needsUpdate=true;
+    }
+    this.drawIdentity(set,style,spec);
+  }
+  private drawIdentity(set:Record<ShopMatKey,THREE.Material>,style:StyleKey,spec?:BuildingSpec){
     const fascia=(set.fasciaSign as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
     const blade=(set.bladeSign as THREE.MeshStandardMaterial).map as THREE.CanvasTexture;
     const fc=fascia.image as HTMLCanvasElement,bc=blade.image as HTMLCanvasElement;

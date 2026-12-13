@@ -254,7 +254,9 @@ export function createProjectDriver(
     const isEvening = lighting === 'mood-c';
     const isApero = lighting === 'mood-b';
     for (const dl of activeLights) {
-      if (dl.kind === 'interior') {
+      if(dl.kind==='neon'){
+        dl.light.intensity=isEvening?16:isApero?5:0;
+      }else if (dl.kind === 'interior') {
         dl.light.intensity = isEvening ? 6.4 : isApero ? 1.8 : 0.45;
       } else {
         dl.light.intensity = isEvening ? 5.6 : isApero ? 1.1 : 0.0;

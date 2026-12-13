@@ -32,3 +32,10 @@ Check whether the business is still apparent in the unsigned set. Look for clipp
 ## Geometry checks
 
 Run `node qa/geometry.mjs` to build 32 configurations twice with stand-in materials. The test checks for finite attributes, repeatable geometry, nonempty meshes and correct inclusion of fascia and curtain meshes. Counts include the ground plane and street. They exclude shadow passes and do not measure frame time.
+
+## Ground floors and neon
+
+Run `node qa/frontage.mjs` for the frontage allocation and hotel geometry suites.
+Run `python qa/hotel.py /tmp/hotel` with the same browser setup as above. Inspect the full building and entrance views, the separate ramen bay, the Tokyo sign in daylight and evening, both storefronts, and the Chinatown sign after returning to a standalone hotel. The browser test checks that the business control disappears on returning to a standalone hotel.
+
+The hotel quick start produces a 14 m frontage. A lobby plus one store needs 8 m, and a lobby plus two stores needs 12 m. The sign height is a requested maximum. Shorter façades limit the rendered height to suit the mounting position.

@@ -17,14 +17,14 @@ import {
   MaterialGeometryBatcher,
 } from '../building/geometryBatcher';
 import { ShopfrontMaterials, ShopMatKey } from './materials';
-import { seeded, isRetail, type BuildingSpec } from './procedural';
+import { frontagePlan, seeded, isRetail, type BuildingSpec } from './procedural';
 
 export const GROUND_STORY_H = 3.8;
 export const UPPER_STORY_H = 3.4;
 
 export interface DynamicShopLight {
   light: THREE.PointLight;
-  kind: 'interior' | 'lamp';
+  kind: 'interior' | 'lamp' | 'neon';
 }
 
 export interface ShopfrontBuildResult {
@@ -2499,6 +2499,140 @@ function buildBusinessInterior(tokyo:boolean,b:MaterialGeometryBatcher<ShopMatKe
   b.addBox('warmGlow',x0+.35,cy-.04,z0+d*.5-.06,x1-.35,cy-.01,z0+d*.5+.06);
   if(lights.length<3){const l=new THREE.PointLight(retail?'#fff2d8':'#ffc476',.4,10,1.7);l.position.set((x0+x1)/2,cy-.4,(z0+z1)/2);lights.push({light:l,kind:'interior'});}
 }
+function neonBlade(lights:DynamicShopLight[],b:MaterialGeometryBatcher<ShopMatKey>,vp:VerticalPatch,s:BuildingSpec){
+  if(!s.neon||s.neon==='Off'||vp.u1-vp.u0<2)return;
+  const f=new FacadeFrame('+z',vp.plane,vp.u0,vp.u1);
+  const low=vp.v1>5?4.2:3.93;
+  const height=Math.min(s.neonHeight??6,Math.max(2.6,vp.v1-low+.62));
+  const width=Math.min(1.54,height*.255),x=f.width+width/2-.24;
+  const inner=1.08,outer=inner+width;
+  const light=new THREE.PointLight(s.neon==='Tokyo'?'#ff208e':'#ff4518',0,5,1.6);
+  light.position.set(...f.pt(f.width-.26,low+height*.43,.76));
+  lights.push({kind:'neon',light});
+  for(const y of [Math.min(low+.3,vp.v1-.6),Math.min(low+height-.4,vp.v1-.15)]){
+    f.addBox(b,'iron',f.width-.32,y-.13,0,f.width-.04,y+.13,.1);
+    f.addBox(b,'steel',f.width-.25,y-.058,.1,x+.065,y+.058,.23);
+    f.addBox(b,'steel',x-.065,y-.058,.23,x+.065,y+.058,inner+.09);
+  }
+  f.addBox(b,'iron',x-.085,Math.min(low,vp.v1-.68),inner,x+.085,low+height,inner+.14);
+  f.addBox(b,'iron',x-width/2,low,inner,x+width/2,low+height,outer);
+  f.addQuad(b,'neonPanel',x-width/2,low,x+width/2,low+height,outer+.006,true);
+  for(const side of [-1,1]){
+    const u=x+side*(width/2+.006),a=side>0?outer:inner,z=side>0?inner:outer;
+    b.addQuadUV('neonPanel',f.pt(u,low,a),f.pt(u,low,z),f.pt(u,low+height,z),f.pt(u,low+height,a),[0,0],[1,0],[1,1],[0,1]);
+  }
+}
+function hotelRooms(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,start:number,end:number,s:BuildingSpec){
+  const count=Math.max(1,Math.round(f.width/3.15)),pitch=f.width/count;
+  const rng=seeded(s.seed+Math.round(start*100+f.width));
+  for(let y=start;y<end-.01;y+=3.4){
+    const top=Math.min(y+3.4,end);
+    for(let i=0;i<count;i++){
+      const x=i*pitch,c=x+pitch/2,half=Math.min(.98,pitch*.32),l=c-half,r=c+half;
+      const wall=(left:number,low:number,right:number,high:number)=>f.addBox(b,'upperWall',left,low,-.24,right,high,0,1.75);
+      if(top-y<2.8||pitch<1.5){wall(x,y,x+pitch,top);continue;}
+      wall(x,y,l,top);wall(r,y,x+pitch,top);wall(l,y,r,y+.68);wall(l,y+2.54,r,top);
+      tokyoOpening(b,f,l,r,y+.68,y+2.54,'upperGlass');
+      f.addBox(b,rng()>.58?'upperRoomWarm':'upperRoomDim',l,y+.68,-.34,r,y+2.54,-.30);
+      const curtain=half*(.14+.63*rng());
+      for(const edge of [l,r-curtain])f.addBox(b,'curtain',edge,y+.73,-.22,edge+curtain,y+2.49,-.18);
+      f.addBox(b,'iron',l-.07,y+.62,0,r+.07,y+.68,.15);
+      f.addBox(b,'iron',l-.07,y+2.54,0,r+.07,y+2.60,.22);
+      if(i>0)f.addBox(b,'cornice',x-.075,y,0,x+.075,top,.115);
+    }
+    f.addBox(b,'cornice',0,top-.1,0,f.width,top,.09);
+  }
+}
+
+function lobby(foliage:BotanicalFoliageBatcher,b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,top:number,hotel:boolean){
+  const w=f.width,c=w/2,span=Math.min(2.6,c-.14);
+  const box=(m:ShopMatKey,x:number,y:number,z:number,X:number,Y:number,Z:number)=>f.addBox(b,m,x,y,z,X,Y,Z);
+  box('iron',0,2.81,-.28,w,top,.09);
+  for(const x of [0,w-.32])box('counterWood',x,0,-.36,x+.32,2.81,.12);
+  box('interiorFloor',.1,0,-3.35,w-.1,.06,.22);
+  box('interiorCeiling',.1,2.81,-3.35,w-.1,2.95,-.28);
+  box('counterWood',.1,.06,-3.38,w-.1,2.81,-3.3);
+  for(const x of [.1,w-.18])box('interiorWall',x,.06,-3.3,x+.08,2.81,-.35);
+  const panes=Math.max(1,Math.ceil((c-1.32)/1.65));
+  for(const start of [.32,c+1]){
+    const step=(c-1.32)/panes;
+    for(let i=0;i<panes;i++){
+      const x=start+i*step;
+      box('iron',x,.06,-.12,x+.046,2.81,.03);
+      f.addQuad(b,'vitrineGlass',x+.046,.12,x+step,2.8,-.065);
+      box('iron',x,.06,-.12,x+step,.12,.03);
+    }
+  }
+  tokyoOpening(b,f,c-1,c+1,.06,2.81,'vitrineGlass',true);
+  box('brass',c-1,2.39,.035,c+1,2.44,.06);
+  box('iron',c-span,2.82,.09,c+span,3.14,2.34);
+  box('brass',c-span,2.87,2.34,c+span,2.91,2.36);
+  for(const x of [c-span+.14,c+span-.28]){
+    box('iron',x,0,1.89,x+.14,2.82,2.03);
+    box('brass',x-.01,0,1.88,x+.15,.26,2.04);
+  }
+  for(let i=-2;i<=2;i++)box('warmGlow',c+i*span*.34-.06,2.79,1.13,c+i*span*.34+.06,2.82,1.25);
+  const logo=Math.min(2.12,c-.14);
+  if(hotel)f.addQuad(b,'hotelSign',c-logo,3.19,c+logo,3.71,.10,true);
+  const a=Math.max(.42,c-2.65);
+  box('accentWood',a,.06,-2.48,c+.25,1.1,-1.94);
+  box('counterTop',a-.04,1.1,-2.51,c+.29,1.18,-1.90);
+  box('warmGlow',a,.12,-1.94,c+.25,.17,-1.93);
+  box('iron',c-.74,1.18,-2.32,c-.68,1.52,-2.25);
+  box('iron',c-.97,1.27,-2.25,c-.45,1.59,-2.2);
+  for(let x=a+.2;x<c;x+=.67){
+    box('brass',x,2.12,-2.16,x+.018,2.81,-2.14);
+    box('warmGlow',x-.09,1.91,-2.24,x+.11,2.12,-2.06);
+  }
+  // Keep the center path clear from the street to reception.
+  box('iron',c-1.10,.002,.22,c+1.10,.024,1.65);
+  for(const p of [.33,w-.33]){
+    box('iron',p-.27,0,.19,p+.27,.54,.77);
+    box('brass',p-.28,.48,.18,p+.28,.52,.78);
+    foliage.addPottedPlant(...f.pt(p,.54,.48),.82,Math.floor(p*102),'fern');
+  }
+  if(w>=5.6){
+    for(const p of [c-1.26,c+1.26]){
+      box('brass',p-.055,.06,.03,p+.055,2.81,.115);
+      box('warmGlow',p-.033,.84,.115,p+.033,2.39,.135);
+    }
+  }
+  if(w>8){
+    for(const p of [c-2.74,c+2.74]){
+      box('counterWood',p-.21,0,.03,p+.21,2.82,.17);
+      box('brass',p-.22,.15,.03,p+.22,.24,.18);
+      box('warmGlow',p-.05,1.25,.17,p+.05,2.28,.20);
+    }
+    for(const p of [.76,w-1.93]){
+      box('accentWood',p,.06,-1.46,p+1.17,.16,-.82);
+      box('counterTop',p+.22,.16,-1.40,p+.95,.45,-.88);
+      box('accentWood',p,.45,-1.46,p+1.17,.51,-.82);
+    }
+    box('chairAccent',.48,.06,-2.41,a-.25,.50,-1.72);
+    box('chairAccent',.48,.50,-2.41,a-.25,1,-2.21);
+  }
+  if(w>6){
+    box('chairAccent',c+1,.06,-2.45,w-.46,.50,-1.66);
+    box('chairAccent',c+1,.50,-2.45,w-.46,1,-2.25);
+  }
+}
+
+function shutter(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,top:number,parking:boolean){
+  const w=f.width;
+  for(const x of [0,w-.25])f.addBox(b,'upperWall',x,0,-.24,x+.25,top,.04);
+  f.addBox(b,'upperWall',.25,2.64,-.24,w-.25,top,0);
+  f.addBox(b,'iron',.25,0,-.3,w-.25,2.64,-.16);
+  for(let i=0;i<22;i++)f.addBox(b,'steel',.25,i*.12,-.16,w-.25,i*.12+.105,-.11);
+  if(parking){
+    for(const x of [.38,w-.51]){
+      f.addBox(b,'iron',x,0,.34,x+.13,.88,.47);
+      for(const y of [.38,.68])f.addBox(b,'pastryGold',x-.01,y,.33,x+.14,y+.1,.48);
+    }
+    f.addBox(b,'iron',w/2-.8,2.65,0,w/2+.8,2.82,.18);
+    f.addBox(b,'warmGlow',w/2-.72,2.68,.18,w/2+.72,2.77,.19);
+  }
+}
+
 export function generateShopfrontScene(
   state: MassingState,
   style: StyleKey,
@@ -2509,7 +2643,11 @@ export function generateShopfrontScene(
   spec?: BuildingSpec
 ): ShopfrontBuildResult {
   const tokyoRestaurant=isTokyoRestaurant(style,spec);
-  const tokyoHousing=tokyoRestaurant || (style==='style-c' && spec?.type==='Apartment');
+  const hotel=spec?.type==='Hotel';
+  const tokyoHousing=style==='style-c' && !!spec && ['Apartment','Mixed-use','Townhouse','Corner building','Single-story shop'].includes(spec.type);
+  const planned=hotel||!!spec&&['Lobby and storefront','Multiple storefronts','Parking','Vacant'].includes(spec.groundFloor??'');
+  const second=new MaterialGeometryBatcher<ShopMatKey>();
+  const secondSpec=spec?.secondBusiness?{...spec,business:spec.secondBusiness}:undefined;
   const batcher = new MaterialGeometryBatcher<ShopMatKey>();
   const foliage = new BotanicalFoliageBatcher();
   const dynamicLights: DynamicShopLight[] = [];
@@ -2558,7 +2696,7 @@ export function generateShopfrontScene(
     }else if(spec && spec.roof==='Flat'){
       const {u0:x0,u1:x1,v0:z0,v1:z1}=rp.rect,y=rp.plane;
       batcher.addBox('roof',x0,y-.05,z0,x1,y+.08,z1,2);
-    }else if(tokyoHousing && spec?.roof==='Regional'){
+    }else if((tokyoHousing||hotel) && spec?.roof==='Regional'){
       const {u0:x0,u1:x1,v0:z0,v1:z1}=rp.rect,y=rp.plane,w=x1-x0,d=z1-z0;
       batcher.addBox('roof',x0,y-.05,z0,x1,y+.08,z1,2);
       if(w>1.1&&d>1.1){
@@ -2591,7 +2729,9 @@ export function generateShopfrontScene(
     }
   }
 
+  if(bestFrontPatch&&spec)neonBlade(dynamicLights,batcher,bestFrontPatch,spec);
   const entrances: EntranceSpot[] = [];
+  let tableCount=0;
   let vitrineCount = 0;
   let placedBladeSignCount = 0;
 
@@ -2605,7 +2745,32 @@ export function generateShopfrontScene(
         vp === bestFrontPatch ||
         vp === bestSidePatch ||
         (vp.dir === '+z' && vp.u1 - vp.u0 >= 4.2);
-      if(tokyoRestaurant && spec) {
+      if(planned&&spec){
+        if(vp!==bestFrontPatch){
+          frame.addBox(batcher,'upperWall',0,0,-.25,frame.width,shopTop,0,1.65);
+        }else{
+          let at=frame.u0;
+          for(const bay of frontagePlan(spec,frame.width)){
+            const end=at+bay.width;
+            const sub=new FacadeFrame('+z',frame.plane,at,end);
+            if(at>frame.u0)sub.addBox(batcher,'interiorWall',-.035,0,-spec.depth+.27,.035,shopTop,-.25);
+            if(bay.kind==='lobby')lobby(foliage,batcher,sub,shopTop,hotel);
+            else if(bay.kind==='vacant'||bay.kind==='parking')shutter(batcher,sub,shopTop,bay.kind==='parking');
+            else if(bay.kind==='plain')buildPlainGround(batcher,sub,0,shopTop,spec,style);
+            else{
+              const tenant=bay.kind==='second'&&secondSpec?secondSpec:spec;
+              const target=tenant===secondSpec?second:batcher;
+              const japanese=isTokyoRestaurant(style,tenant);
+              vitrineCount+=japanese?buildTokyoRestaurantFront(foliage,target,sub,0,shopTop,tenant,true,entrances):
+                buildGroundStorefront(target,sub,0,shopTop,style,showAwnings,state.boxes,entrances,true,tenant);
+              const unit:MassingBox={id:'tenant',createdStep:0,min:[at,0,frame.plane-spec.depth],max:[end,shopTop,frame.plane]};
+              if(tenant.business==='Coffee shop')tableCount+=buildGroundInterior(target,unit,[unit],style,dynamicLights);
+              else buildBusinessInterior(japanese,target,unit,tenant,dynamicLights);
+            }
+            at=end;
+          }
+        }
+      }else if(tokyoRestaurant && spec) {
         vitrineCount += buildTokyoRestaurantFront(foliage,batcher,frame,vp.v0,shopTop,spec,vp===bestFrontPatch || (!bestFrontPatch&&vp===bestSidePatch),entrances);
       } else if(spec?.business==='None') {
         buildPlainGround(batcher,frame,vp.v0,shopTop,spec,style);
@@ -2623,7 +2788,7 @@ export function generateShopfrontScene(
       );
 
       // Projecting backlit blade sign STRICTLY on a TRUE CONVEX outer corner pier clear of overhead cantilevers & awnings!
-      if (!tokyoRestaurant && spec?.business!=='None' && showAwnings && placedBladeSignCount < 2 && (vp === bestFrontPatch || vp === bestSidePatch) && frame.width >= 2.5) {
+      if (!planned && !tokyoRestaurant && spec?.business!=='None' && showAwnings && placedBladeSignCount < 2 && (vp === bestFrontPatch || vp === bestSidePatch) && frame.width >= 2.5) {
         const ySign = shopTop - 0.54; // Centered cleanly in frieze pier clear of cornice above & awning below!
         const rEnd = classifyFacadeEnd(frame, 'right', shopTop * 0.5, state.boxes);
         const lEnd = classifyFacadeEnd(frame, 'left', shopTop * 0.5, state.boxes);
@@ -2643,20 +2808,21 @@ export function generateShopfrontScene(
       }
 
       if (vp.v1 > shopTop + 0.15) {
-        if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,shopTop,vp.v1,spec);
+        if(hotel&&spec)hotelRooms(batcher,frame,shopTop,vp.v1,spec);
+        else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,shopTop,vp.v1,spec);
         else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,shopTop,vp.v1,spec,style);
         else buildUpperFacade(batcher, foliage, frame, shopTop, vp.v1, style, state.boxes, spec);
       }
     } else {
-      if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec);
+      if(hotel&&spec)hotelRooms(batcher,frame,vp.v0,vp.v1,spec);
+      else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec);
       else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,vp.v0,vp.v1,spec,style);
       else buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, state.boxes, spec);
     }
   }
 
   // Real 3D illuminated ground café interior inside EVERY ground-level massing box
-  let tableCount = 0;
-  for (const bx of state.boxes) {
+  if(!planned)for (const bx of state.boxes) {
     if(!spec || spec.business==='Coffee shop') tableCount += buildGroundInterior(batcher, bx, state.boxes, style, dynamicLights);
     else if(spec.business!=='None') buildBusinessInterior(tokyoRestaurant,batcher,bx,spec,dynamicLights);
   }
@@ -2711,7 +2877,7 @@ export function generateShopfrontScene(
   }
 
   // === SIDEWALK TERRACE (TOGGLE A): BISTRO TABLES, CHALKBOARD MENU, POTTED LAURELS & STREETLAMPS ===
-  if (!tokyoRestaurant && showTerrace && (!spec || ['Coffee shop','Restaurant','Pub','Izakaya'].includes(spec.business))) {
+  if (!planned && !tokyoRestaurant && showTerrace && (!spec || ['Coffee shop','Restaurant','Pub','Izakaya'].includes(spec.business))) {
     const placed: PlacedCircle[] = [];
     const foliagePalette: FoliagePaletteKind =
       style === 'style-a' ? 'olive' : style === 'style-b' ? 'emerald' : 'fern';
@@ -2818,6 +2984,9 @@ export function generateShopfrontScene(
     nonShadowKeys: ['street', 'crosswalk', 'warmGlow', 'lampGlobe', 'upperRoomWarm', 'upperRoomDim', 'curtain'],
   });
 
+  if(secondSpec)group.add(second.buildMeshes(materials.tenantSet(style,secondSpec),{
+    transparentKeys:['vitrineGlass','upperGlass'],nonShadowKeys:['warmGlow','lampGlobe']
+  }));
   const foliageGroup = foliage.buildGroup(materials.barkMat, materials.foliageMat);
   group.add(foliageGroup);
 
@@ -2838,8 +3007,8 @@ export function generateShopfrontScene(
     dynamicLights,
     stats: {
       stories,
-      vitrines: Math.max(1, vitrineCount),
-      tables: Math.max(1, tableCount),
+      vitrines: vitrineCount,
+      tables: tableCount,
     },
   };
 }

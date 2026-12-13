@@ -5,7 +5,46 @@ export const BUSINESS_TYPES = ['None','Coffee shop','Ramen shop','Sushi bar','Iz
 export type BuildingType = typeof BUILDING_TYPES[number];
 export type BusinessType = typeof BUSINESS_TYPES[number];
 export type RoofType = 'Regional' | 'Flat' | 'Gabled';
+export const GROUND_FLOORS = ['Default','Commercial storefront','Multiple storefronts','Lobby and storefront','Parking','Vacant'] as const;
+export type GroundFloor = typeof GROUND_FLOORS[number];
+export function defaultTenant(type:BuildingType):BusinessType {
+  if(type==='Market hall') return 'Market';
+  return ['Mixed-use','Single-story shop','Corner building'].includes(type)?'Coffee shop':'None';
+}
+export function usesTenant(type:BuildingType, mode:GroundFloor) {
+  return mode==='Default' ? defaultTenant(type)!=='None' :
+    mode==='Commercial storefront'||mode==='Lobby and storefront'||mode==='Multiple storefronts';
+}
+export function minFrontage(type:BuildingType,mode:GroundFloor){
+  const hotel=type==='Hotel';
+  // The corner footprint reserves at least half the lot for the main street frontage.
+  if(type==='Corner building'&&(mode==='Lobby and storefront'||mode==='Multiple storefronts'))return 16;
+  if(type==='Corner building'&&(mode==='Parking'||mode==='Vacant'))return 8;
+  if(mode==='Multiple storefronts')return hotel?12:8;
+  if(mode==='Lobby and storefront'||(hotel&&mode!=='Default'))return 8;
+  return 4;
+}
+export type BayKind='lobby'|'shop'|'second'|'parking'|'vacant'|'plain';
+export function frontagePlan(s:BuildingSpec,width:number):{kind:BayKind;width:number}[]{
+  const mode=s.groundFloor??'Default';
+  const hotel=s.type==='Hotel';
+  const extra=mode==='Parking'||mode==='Vacant';
+  const split=mode==='Lobby and storefront'||(hotel&&(extra||s.business!=='None'));
+  const multiple=mode==='Multiple storefronts';
+  if(width<(split?4:0)+(multiple?8:4))return [{kind:hotel?'lobby':'plain',width}];
+  const lobby=split?Math.min(width-(multiple?8:4),Math.max(4,width*.46)):0;
+  const result:{kind:BayKind;width:number}[]=[];
+  if(split)result.push({kind:'lobby',width:lobby});
+  const remaining=width-lobby;
+  if(multiple)result.push({kind:'shop',width:remaining/2},{kind:'second',width:remaining/2});
+  else result.push({kind:mode==='Parking'?'parking':mode==='Vacant'?'vacant':s.business!=='None'?'shop':hotel?'lobby':'plain',width:remaining});
+  return result;
+}
 export interface BuildingSpec {
+  neon?: "Off"|"Tokyo"|"Chinatown";
+  neonHeight?: number;
+  groundFloor?: GroundFloor;
+  secondBusiness?: BusinessType;
   type: BuildingType;
   business: BusinessType;
   seed: number;
@@ -16,7 +55,7 @@ export interface BuildingSpec {
   weathering: number;
   signage?: boolean;
 }
-export const DEFAULT_SPEC: BuildingSpec = {type:'Mixed-use', business:'Coffee shop',seed:48291,floors:3,width:8,depth:9,roof:'Regional',weathering:25};
+export const DEFAULT_SPEC: BuildingSpec = {type:'Mixed-use', groundFloor:'Default', business:'Coffee shop',seed:48291,floors:3,width:8,depth:9,roof:'Regional',weathering:25};
 export const isSingleStory = (t:BuildingType) => ['Single-story shop','Warehouse','Market hall'].includes(t);
 export const isRetail = (b:BusinessType) => ['Market','Convenience store','Pharmacy','Bookstore','Clothing store','Deli','Bakery','Patisserie'].includes(b);
 export const hasSeating = (b:BusinessType) => ['Coffee shop','Restaurant','Pub','Izakaya','Ramen shop','Sushi bar'].includes(b);
@@ -26,7 +65,12 @@ export function seeded(seed:number) {
 }
 export function normalizeSpec(s:BuildingSpec):BuildingSpec {
   const num=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,Number.isFinite(n)?n:min));
-  return {...s,seed:Math.floor(num(s.seed,0,2147483647)), floors:isSingleStory(s.type)?1:Math.round(num(s.floors,1,12)),width:num(s.width,4,24),depth:num(s.depth,4,24),weathering:num(s.weathering,0,100)};
+  // Older saved specifications used business alone to describe the ground floor.
+  const mode=s.groundFloor??(s.business==='None'?'Default':'Commercial storefront');
+  const business=s.groundFloor===undefined?s.business:usesTenant(s.type,mode)?
+    (s.business==='None'?(defaultTenant(s.type)==='None'?'Coffee shop':defaultTenant(s.type)):s.business):'None';
+  const secondBusiness=mode==='Multiple storefronts'?(s.secondBusiness&&s.secondBusiness!=='None'?s.secondBusiness:'Bakery'):undefined;
+  return {...s,neonHeight:num(s.neonHeight??6,2,10),groundFloor:mode,business,secondBusiness,seed:Math.floor(num(s.seed,0,2147483647)), floors:isSingleStory(s.type)?1:Math.round(num(s.floors,1,12)),width:num(s.width,minFrontage(s.type,mode),24),depth:num(s.depth,4,24),weathering:num(s.weathering,0,100)};
 }
 export function massingForSpec(input:BuildingSpec):{min:Vec3;max:Vec3}[] {
   const s=normalizeSpec(input), r=seeded(s.seed), w=s.width,d=s.depth,h=3.8+(s.floors-1)*3.4;
