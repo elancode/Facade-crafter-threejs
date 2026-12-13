@@ -2346,11 +2346,23 @@ function buildUpperFacade(
         const sx = bA + ((bB - bA) * sp) / spN;
         frame.addBox(b, 'iron', sx - 0.009, bY + 0.17, bD - 0.01, sx + 0.009, railH - 0.02, bD + 0.01, 0.4);
       }
-      // Alternating gilded medallions along continuous balustrade
+      // Alternating gilded medallions + lived-in balcony planters & privacy dividers along continuous balustrade
       for (let i = 0; i < bayCount; i++) {
         const wm = sMin + marginL + (i + 0.5) * bayW;
         const mPt = frame.pt(wm, (bY + 0.18 + railH - 0.15) * 0.5, bD + 0.008);
         b.addSphere('brass', mPt[0], mPt[1], mPt[2], 0.036, 10, 8);
+        // Subtle wrought-iron / frosted privacy divider screen between apartment units on multi-bay towers
+        if (bayCount >= 4 && i > 0 && i % 2 === 0 && style !== 'style-a') {
+          const divS = sMin + marginL + i * bayW;
+          frame.addBox(b, 'steel', divS - 0.022, bY + 0.14, 0.02, divS + 0.022, bY + 1.85, bD - 0.04, 0.6);
+        }
+        const bSeed = (spec?.seed ?? 41) + lvlIdx * 79 + i * 31;
+        const bRoll = hash2(bSeed, 47);
+        if (resDensity > 0.2 && bRoll < 0.28) {
+          const pPt = frame.pt(wm - bayW * 0.22, bY + 0.14, bD - 0.24);
+          b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.22, pPt[2], 0.10, 0.13, 8);
+          foliage.addPottedPlant(pPt[0], pPt[1] + 0.21, pPt[2], 0.30, bSeed + 13, style === 'style-a' || style === 'style-h' ? 'olive' : 'emerald');
+        }
       }
     }
 
@@ -3347,8 +3359,8 @@ function buildRoofPatch(
         b.addCylinder('iron', chX + dx, y + 1.56, y + 1.62, chZ, 0.10, 0.085, 10);
       }
     }
-  } else if (!isPrimaryRoof && w >= 2.6 && d >= 2.2 && (style === 'style-b' || style === 'style-d')) {
-    // Classic NYC SoHo / Midtown setback timber roof deck terrace with cedar planter boxes & greenery!
+  } else if (!isPrimaryRoof && w >= 2.6 && d >= 2.2 && (style === 'style-b' || style === 'style-c' || style === 'style-d' || style === 'style-g')) {
+    // Landscaped setback penthouse roof deck terrace with cedar planter boxes, greenery & pergola!
     b.addBox('accentWood', x0 + 0.28, y + 0.025, z0 + 0.28, x1 - 0.28, y + 0.09, z1 - 0.28, 1.4);
     for (const px of [x0 + 0.65, x1 - 0.65]) {
       const pz = z1 - 0.55;
@@ -3509,41 +3521,149 @@ function tokyoBalcony(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,lo:num
   }
   f.addBox(b,'iron',l,lo+1.23,d-.055,r,lo+1.28,d+.01);
 }
-function buildTokyoUpper(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,y0:number,y1:number,spec:BuildingSpec):void {
-  const w=f.width,front=f.dir==='+z',side=f.dir==='+x'||f.dir==='-x';
-  const r=seeded(spec.seed+Math.round(w*73)+Math.round(y0*191)+(front?1:side?2:3));
-  const wall:ShopMatKey='upperWall';
-  for(let lo=y0;lo<y1-.12;){
-    const k=Math.floor((lo-3.8+.05)/3.4),grid=3.8+(k+1)*3.4;
-    const hi=Math.min(y1,grid>lo+.5?grid:lo+3.4),h=hi-lo;
-    const balcony=front && w>=3 && h>=2.65 && (spec.type==='Mixed-use'||spec.type==='Apartment');
-    if(balcony)tokyoBalcony(b,f,lo,seeded(spec.seed+79)()>.5);
-    const n=Math.max(1,Math.round(w/(front?3.0:4.0)));
-    for(let i=0;i<n;i++){
-      const a=w*i/n,z=w*(i+1)/n,bw=z-a;
-      const serviceBlank=side&&(i===0||r()<.24);
-      const ww=Math.min(bw-.52,front?2.0:1.25);
-      if(h<2.25||ww<.6||serviceBlank){
-        f.addBox(b,wall,a,lo,-.23,z,hi,0,1.65);
-        if(serviceBlank&&bw>1.1&&h>2.25&&i===0)tokyoAC(b,f,(a+z)/2,lo+.32);
+function buildTokyoUpper(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  f: FacadeFrame,
+  y0: number,
+  y1: number,
+  spec: BuildingSpec,
+  foliage?: BotanicalFoliageBatcher
+): void {
+  const w = f.width,
+    front = f.dir === '+z',
+    side = f.dir === '+x' || f.dir === '-x';
+  const r = seeded(spec.seed + Math.round(w * 73) + Math.round(y0 * 191) + (front ? 1 : side ? 2 : 3));
+  const wall: ShopMatKey = 'upperWall';
+  let floorIdx = 0;
+
+  for (let lo = y0; lo < y1 - 0.12; ) {
+    const k = Math.floor((lo - 3.8 + 0.05) / 3.4),
+      grid = 3.8 + (k + 1) * 3.4;
+    const hi = Math.min(y1, grid > lo + 0.5 ? grid : lo + 3.4),
+      h = hi - lo;
+    const isTop = hi >= y1 - 0.15;
+    const balcony = front && w >= 3 && h >= 2.65 && (spec.type === 'Mixed-use' || spec.type === 'Apartment');
+    if (balcony) tokyoBalcony(b, f, lo, seeded(spec.seed + 79)() > 0.5);
+
+    const n = Math.max(1, Math.round(w / (front ? 3.0 : 4.0)));
+    const dividerEvery = n >= 5 ? 2 : 1;
+
+    for (let i = 0; i < n; i++) {
+      const a = (w * i) / n,
+        z = (w * (i + 1)) / n,
+        bw = z - a;
+      const cellSeed = spec.seed + floorIdx * 101 + i * 37 + (front ? 7 : 19);
+
+      // Vertical architectural pilaster fins & apartment privacy dividers on wide facades!
+      if (front && n >= 4 && i > 0 && i % dividerEvery === 0) {
+        f.addBox(b, 'cornice', a - 0.11, lo, 0.0, a + 0.11, hi, 0.14, 0.9);
+        if (balcony) {
+          // Frosted-steel apartment balcony privacy partition screen (breaks up the endless ribbon!)
+          f.addBox(b, 'steel', a - 0.025, lo + 0.16, 0.02, a + 0.025, lo + 2.05, 0.88, 0.6);
+          f.addBox(b, 'iron', a - 0.032, lo + 2.02, 0.02, a + 0.032, lo + 2.07, 0.90, 0.4);
+        }
+      }
+
+      // Side elevation: crisp vertical glazed stairwell shaft in bay 0 + staggered (non-cloned!) AC units
+      if (side && i === 0 && bw >= 1.4 && h >= 2.25) {
+        const sw = Math.min(0.92, bw * 0.44);
+        const sm = (a + z) * 0.5;
+        const sl = sm - sw * 0.5,
+          sr = sm + sw * 0.5;
+        const stBot = lo + 0.42,
+          stTop = hi - 0.35;
+        f.addBox(b, wall, a, lo, -0.23, sl, hi, 0, 1.65);
+        f.addBox(b, wall, sr, lo, -0.23, z, hi, 0, 1.65);
+        f.addBox(b, wall, sl, lo, -0.23, sr, stBot, 0, 1.65);
+        f.addBox(b, wall, sl, stTop, -0.23, sr, hi, 0, 1.65);
+        // Frosted stairwell ribbon window with subtle horizontal mullions & warm stair landing glow
+        f.addBox(b, 'iron', sl, stBot, -0.14, sr, stTop, -0.05, 0.5);
+        f.addQuad(b, 'upperGlass', sl + 0.04, stBot + 0.04, sr - 0.04, stTop - 0.04, -0.04);
+        f.addBox(b, floorIdx % 2 === 0 ? 'upperRoomWarm' : 'upperRoomDim', sl + 0.04, stBot + 0.04, -0.22, sr - 0.04, stTop - 0.04, -0.18);
+        f.addBox(b, 'iron', sl, (stBot + stTop) * 0.5 - 0.02, -0.05, sr, (stBot + stTop) * 0.5 + 0.02, -0.01, 0.4);
         continue;
       }
-      const l=(a+z-ww)/2,rr=l+ww,sill=lo+(balcony?.18:.88),head=Math.min(hi-.42,sill+(balcony?2.03:front?1.22:.92));
-      f.addBox(b,wall,a,lo,-.23,l,hi,0,1.65);f.addBox(b,wall,rr,lo,-.23,z,hi,0,1.65);
-      f.addBox(b,wall,l,lo,-.23,rr,sill,0,1.65);f.addBox(b,wall,l,head,-.23,rr,hi,0,1.65);
-      tokyoOpening(b,f,l,rr,sill,head,'upperGlass');
-      f.addBox(b,'upperRoomDim',l+.04,sill+.04,-.24,rr-.04,head-.04,-.21);
-      f.addBox(b,'steel',l-.06,sill-.035,-.03,rr+.06,sill,.095);
-      if(front&&!balcony&&bw>=2.35&&r()>.36)tokyoAC(b,f,(a+z)/2,sill-.72);
+
+      const serviceBlank = side && r() < 0.28;
+      const ww = Math.min(bw - 0.52, front ? 2.0 : 1.25);
+      if (h < 2.25 || ww < 0.6 || serviceBlank) {
+        f.addBox(b, wall, a, lo, -0.23, z, hi, 0, 1.65);
+        // Stagger AC units on only ~45% of blank side bays so they never look cloned
+        if (serviceBlank && bw > 1.1 && h > 2.25 && hash2(cellSeed, 13) < 0.45) {
+          tokyoAC(b, f, (a + z) * 0.5 + (hash2(cellSeed, 29) - 0.5) * 0.35, lo + 0.35);
+        }
+        continue;
+      }
+
+      const l = (a + z - ww) * 0.5,
+        rr = l + ww,
+        sill = lo + (balcony ? 0.18 : 0.88),
+        head = Math.min(hi - 0.42, sill + (balcony ? 2.03 : front ? 1.22 : 0.92));
+      f.addBox(b, wall, a, lo, -0.23, l, hi, 0, 1.65);
+      f.addBox(b, wall, rr, lo, -0.23, z, hi, 0, 1.65);
+      f.addBox(b, wall, l, lo, -0.23, rr, sill, 0, 1.65);
+      f.addBox(b, wall, l, head, -0.23, rr, hi, 0, 1.65);
+      tokyoOpening(b, f, l, rr, sill, head, 'upperGlass');
+
+      // Varied apartment interior life: mix of warm lit vs dim rooms + curtains / blinds so no two windows match!
+      const isLit = hash2(cellSeed, 41) > 0.54;
+      f.addBox(b, isLit ? 'upperRoomWarm' : 'upperRoomDim', l + 0.04, sill + 0.04, -0.24, rr - 0.04, head - 0.04, -0.21);
+      const treatRoll = hash2(cellSeed, 53);
+      if (treatRoll < 0.42) {
+        // Soft drawn light curtains framing one or both sides of the apartment window
+        const cw = ww * (0.20 + hash2(cellSeed, 59) * 0.18);
+        f.addBox(b, 'curtain', l + 0.05, sill + 0.06, -0.18, l + 0.05 + cw, head - 0.06, -0.13, 0.5);
+        if (treatRoll < 0.24) {
+          f.addBox(b, 'curtain', rr - 0.05 - cw, sill + 0.06, -0.18, rr - 0.05, head - 0.06, -0.13, 0.5);
+        }
+      } else if (treatRoll < 0.72) {
+        // Half-drawn wooden/fabric roller blind
+        const drop = (head - sill) * (0.20 + hash2(cellSeed, 67) * 0.48);
+        f.addBox(b, 'curtain', l + 0.05, head - 0.05 - drop, -0.17, rr - 0.05, head - 0.05, -0.13, 0.5);
+      }
+
+      f.addBox(b, 'steel', l - 0.06, sill - 0.035, -0.03, rr + 0.06, sill, 0.095);
+
+      // Lived-in balcony details: potted plants, compact AC units, small patio chair, or subtle draped laundry!
+      if (balcony) {
+        const lifeRoll = hash2(cellSeed, 83);
+        if (lifeRoll < 0.26 && foliage) {
+          const px = l + 0.35 + hash2(cellSeed, 89) * Math.max(0.2, ww - 0.7);
+          const pPt = f.pt(px, lo + 0.16, 0.48);
+          b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.26, pPt[2], 0.12, 0.15, 8);
+          foliage.addPottedPlant(pPt[0], pPt[1] + 0.25, pPt[2], 0.34, cellSeed + 17, 'fern');
+        } else if (lifeRoll < 0.40) {
+          // Compact AC outdoor condenser tucked neatly on the balcony corner
+          tokyoAC(b, f, rr - 0.35, lo + 0.18);
+        } else if (lifeRoll < 0.52) {
+          // Natural draped laundry line on occasional apartment balconies
+          addHangingLaundryLine(b, f, l + 0.22, rr - 0.22, lo + 1.52, 0.54, cellSeed + 31);
+        } else if (lifeRoll < 0.62) {
+          // Small balcony bistro chair & side table silhouette
+          const cx = (l + rr) * 0.5;
+          f.addBox(b, 'accentWood', cx - 0.22, lo + 0.16, 0.34, cx + 0.22, lo + 0.58, 0.72, 0.5);
+          f.addBox(b, 'iron', cx - 0.20, lo + 0.58, 0.34, cx + 0.20, lo + 0.94, 0.38, 0.4);
+        }
+      } else if (front && bw >= 2.35 && r() > 0.52) {
+        tokyoAC(b, f, (a + z) * 0.5, sill - 0.72);
+      }
     }
-    // Thin concrete floor joint, not an ornamental European cornice.
-    f.addBox(b,'cornice',0,hi-.055,-.02,w,hi,.045);
-    lo=hi;
+
+    // Thicker architectural crowning eyebrow slab on the top floor vs crisp floor joint between mid floors
+    if (isTop) {
+      f.addBeveledBox(b, 'cornice', -0.04, hi - 0.18, -0.02, w + 0.04, hi + 0.02, 0.26, 0.016, 1.1);
+    } else {
+      f.addBox(b, 'cornice', 0, hi - 0.06, -0.02, w, hi, 0.055);
+    }
+    lo = hi;
+    floorIdx++;
   }
-  if(side&&w>1.5){
-    const a=f.pt(w-.24,y0+.08,.08),z=f.pt(w-.24,y1-.06,.08);
-    b.addOrientedCylinder('steel',a,z,.036,.036,8);
-    for(let y=y0+.45;y<y1;y+=1.8)f.addBox(b,'iron',w-.28,y,.018,w-.20,y+.045,.12);
+
+  if (side && w > 1.5) {
+    const a = f.pt(w - 0.24, y0 + 0.08, 0.08),
+      z = f.pt(w - 0.24, y1 - 0.06, 0.08);
+    b.addOrientedCylinder('steel', a, z, 0.036, 0.036, 8);
+    for (let y = y0 + 0.45; y < y1; y += 1.8) f.addBox(b, 'iron', w - 0.28, y, 0.018, w - 0.20, y + 0.045, 0.12);
   }
 }
 // Both the facade and the interior must agree on the customer circulation aisle.
@@ -3781,34 +3901,113 @@ function buildTokyoRestaurantFront(foliage:BotanicalFoliageBatcher,b:MaterialGeo
   return hasWindow?1:0;
 }
 
-function buildPlainGround(b:MaterialGeometryBatcher<ShopMatKey>,f:FacadeFrame,y0:number,y1:number,spec:BuildingSpec,style:StyleKey):void {
-  const w=f.width,office=spec.type==='Office',warehouse=spec.type==='Warehouse',street=f.dir==='+z';
-  for(let lo=y0;lo<y1-.12;){
-    const hi=Math.min(y1,lo+(lo<.15?3.8:3.4)),h=hi-lo;
-    const n=Math.max(1,Math.round(w/(warehouse?4.5:office?1.65:2.5)));
-    for(let i=0;i<n;i++){
-      const a=w*i/n,z=w*(i+1)/n,bw=z-a,entry=street&&lo<.15&&i===Math.floor(n/2)&&bw>=1.2;
-      const sill=entry?lo+.04:lo+(office?.22:.85),head=Math.min(hi-.24,sill+(entry?2.35:office?h-.45:1.45));
-      if(bw<.85||head<=sill+.15){f.addBox(b,'upperWall',a,lo,-.22,z,hi,0);continue;}
-      const gap=Math.min(office?.10:.38,bw*.2),l=a+gap,r=z-gap;
-      const wall:ShopMatKey=warehouse?'steel':'upperWall';
-      f.addBox(b,wall,a,lo,-.22,l,hi,0);f.addBox(b,wall,r,lo,-.22,z,hi,0);
-      f.addBox(b,wall,l,lo,-.22,r,sill,0);f.addBox(b,wall,l,head,-.22,r,hi,0);
-      if(warehouse&&entry){
-        f.addBox(b,'iron',l,sill,-.16,r,head,.02);
-        for(let yy=sill+.1;yy<head;yy+=.18)f.addBox(b,'steel',l,yy,.02,r,yy+.025,.045);
-      }else if(entry&&!office){
-        f.addBox(b,'accentWood',l,sill,-.16,r,head,-.015);
-        f.addBox(b,'brass',r-.12,sill+1,.0,r-.08,sill+1.16,.06);
-      }else{
-        f.addBox(b,office?'iron':'trim',l,sill,-.16,r,head,-.08);
-        f.addQuad(b,'upperGlass',l+.06,sill+.06,r-.06,head-.06,-.06);
-        f.addBox(b,'upperRoomDim',l+.06,sill+.06,-.21,r-.06,head-.06,-.18);
-        if(!office&&style==='style-a')f.addBox(b,'cornice',l-.06,sill-.065,-.02,r+.06,sill,.12);
+function buildPlainGround(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  f: FacadeFrame,
+  y0: number,
+  y1: number,
+  spec: BuildingSpec,
+  style: StyleKey,
+  foliage?: BotanicalFoliageBatcher
+): void {
+  const w = f.width,
+    office = spec.type === 'Office',
+    warehouse = spec.type === 'Warehouse',
+    street = f.dir === '+z';
+  for (let lo = y0; lo < y1 - 0.12; ) {
+    const isGround = lo < 0.15;
+    const hi = Math.min(y1, lo + (isGround ? 3.8 : 3.4)),
+      h = hi - lo;
+    const n = Math.max(1, Math.round(w / (warehouse ? 4.5 : office ? 1.65 : 2.5)));
+    const isResGround = isGround && !office && !warehouse;
+    const wall: ShopMatKey = warehouse ? 'steel' : isResGround ? 'cornice' : 'upperWall';
+
+    // Contrasting ground-floor stone plinth kick strip so tall towers feel physically grounded
+    if (isResGround) {
+      f.addBox(b, 'iron', 0, lo, -0.02, w, lo + 0.36, 0.04, 1.2);
+    }
+
+    for (let i = 0; i < n; i++) {
+      const a = (w * i) / n,
+        z = (w * (i + 1)) / n,
+        bw = z - a,
+        entry = street && isGround && i === Math.floor(n / 2) && bw >= 1.2;
+      const sill = entry ? lo + 0.08 : lo + (office ? 0.22 : 0.92),
+        head = Math.min(hi - 0.28, sill + (entry ? 2.55 : office ? h - 0.45 : 1.55));
+      if (bw < 0.85 || head <= sill + 0.15) {
+        f.addBox(b, wall, a, lo, -0.22, z, hi, 0);
+        continue;
+      }
+      const gap = Math.min(office ? 0.10 : entry ? 0.22 : 0.36, bw * 0.2),
+        l = a + gap,
+        r = z - gap;
+      f.addBox(b, wall, a, lo, -0.22, l, hi, 0);
+      f.addBox(b, wall, r, lo, -0.22, z, hi, 0);
+      f.addBox(b, wall, l, lo, -0.22, r, sill, 0);
+      f.addBox(b, wall, l, head, -0.22, r, hi, 0);
+
+      // Subtle vertical podium pilaster piers between bays on residential ground floors
+      if (isResGround && i > 0) {
+        f.addBox(b, 'cornice', a - 0.09, lo + 0.36, 0.0, a + 0.09, hi - 0.14, 0.06, 0.8);
+      }
+
+      if (warehouse && entry) {
+        f.addBox(b, 'iron', l, sill, -0.16, r, head, 0.02);
+        for (let yy = sill + 0.1; yy < head; yy += 0.18) f.addBox(b, 'steel', l, yy, 0.02, r, yy + 0.025, 0.045);
+      } else if (entry && !office) {
+        // Grand recessed glazed residential lobby entrance + warm glowing vestibule + cantilevered canopy!
+        const mid = (l + r) * 0.5;
+        f.addBox(b, 'iron', l, sill, -0.26, l + 0.07, head, 0.02, 0.6);
+        f.addBox(b, 'iron', r - 0.07, sill, -0.26, r, head, 0.02, 0.6);
+        f.addBox(b, 'iron', l, head - 0.07, -0.26, r, head, 0.02, 0.6);
+        f.addBox(b, 'iron', mid - 0.03, sill, -0.22, mid + 0.03, head - 0.06, -0.16, 0.5);
+        f.addQuad(b, 'vitrineGlass', l + 0.06, sill + 0.04, r - 0.06, head - 0.06, -0.18);
+        // Warm illuminated lobby interior behind glass doors
+        f.addBox(b, 'upperRoomWarm', l + 0.06, sill + 0.04, -0.65, r - 0.06, head - 0.06, -0.58, 0.8);
+        f.addBox(b, 'warmGlow', mid - 0.36, head - 0.14, -0.48, mid + 0.36, head - 0.08, -0.32, 0.5);
+        // Twin vertical brass lobby door handles & brass intercom/address plaque
+        f.addBox(b, 'brass', mid - 0.09, sill + 0.92, -0.15, mid - 0.055, sill + 1.38, -0.10, 0.4);
+        f.addBox(b, 'brass', mid + 0.055, sill + 0.92, -0.15, mid + 0.09, sill + 1.38, -0.10, 0.4);
+        f.addBox(b, 'brass', r + 0.08, sill + 1.15, 0.0, r + 0.24, sill + 1.48, 0.035, 0.4);
+        // Entry travertine stoop step
+        f.addBeveledBox(b, 'cornice', l - 0.22, lo, 0.0, r + 0.22, lo + 0.09, 0.56, 0.014, 0.9);
+        // Cantilevered metal & brass lobby entrance marquee canopy with warm recessed soffit lights & tie rods!
+        const cL = Math.max(0.12, l - 0.48);
+        const cR = Math.min(w - 0.12, r + 0.48);
+        const cY0 = head + 0.08;
+        const cY1 = Math.min(hi - 0.12, cY0 + 0.22);
+        const cD = 1.18;
+        f.addBeveledBox(b, 'iron', cL, cY0, 0.0, cR, cY1, cD, 0.015, 0.8);
+        f.addBox(b, 'brass', cL - 0.01, cY0 + 0.05, cD - 0.01, cR + 0.01, cY1 - 0.05, cD + 0.025, 0.5);
+        f.addBox(b, 'warmGlow', l + 0.12, cY0 - 0.015, 0.32, r - 0.12, cY0 + 0.005, cD - 0.28, 0.5);
+        b.addOrientedCylinder('iron', f.pt(cL + 0.14, Math.min(hi - 0.04, cY1 + 0.45), 0.02), f.pt(cL + 0.14, cY1, cD - 0.18), 0.016, 0.016, 6);
+        b.addOrientedCylinder('iron', f.pt(cR - 0.14, Math.min(hi - 0.04, cY1 + 0.45), 0.02), f.pt(cR - 0.14, cY1, cD - 0.18), 0.016, 0.016, 6);
+        // Flanking lobby planter boxes with greenery
+        if (foliage) {
+          for (const px of [cL + 0.14, cR - 0.14]) {
+            const pPt = f.pt(px, lo + 0.02, 0.42);
+            b.addBeveledBox('planterPot', pPt[0] - 0.22, pPt[1], pPt[2] - 0.22, pPt[0] + 0.22, pPt[1] + 0.44, pPt[2] + 0.22, 0.014, 0.7);
+            foliage.addPottedPlant(pPt[0], pPt[1] + 0.42, pPt[2], 0.42, spec.seed + Math.round(px * 31), style === 'style-c' ? 'fern' : 'olive');
+          }
+        }
+      } else {
+        const wSeed = spec.seed + i * 37 + Math.round(lo * 19);
+        const isLit = hash2(wSeed, 23) > 0.52;
+        f.addBox(b, office ? 'iron' : 'trim', l, sill, -0.16, r, head, -0.08);
+        f.addQuad(b, 'upperGlass', l + 0.06, sill + 0.06, r - 0.06, head - 0.06, -0.06);
+        f.addBox(b, isLit ? 'upperRoomWarm' : 'upperRoomDim', l + 0.06, sill + 0.06, -0.22, r - 0.06, head - 0.06, -0.18);
+        // Subtle interior curtain or window mullion bar so ground windows look architectural, not blank squares
+        if (!office && !warehouse) {
+          f.addBox(b, 'iron', (l + r) * 0.5 - 0.018, sill + 0.05, -0.08, (l + r) * 0.5 + 0.018, head - 0.05, -0.04, 0.4);
+          f.addBeveledBox(b, 'cornice', l - 0.08, sill - 0.075, -0.02, r + 0.08, sill, 0.13, 0.012, 0.8);
+          if (hash2(wSeed, 59) < 0.6) {
+            f.addBox(b, 'curtain', l + 0.06, sill + 0.06, -0.16, l + (r - l) * 0.34, head - 0.06, -0.12, 0.5);
+          }
+        }
       }
     }
-    f.addBox(b,office?'iron':'cornice',0,hi-.08,-.01,w,hi,.08);
-    lo=hi;
+    f.addBeveledBox(b, office ? 'iron' : 'cornice', 0, hi - (isResGround ? 0.16 : 0.08), -0.01, w, hi, isResGround ? 0.15 : 0.08, 0.014, 1.0);
+    lo = hi;
   }
 }
 function buildBusinessInterior(tokyo:boolean,b:MaterialGeometryBatcher<ShopMatKey>,box:MassingBox,spec:BuildingSpec,lights:DynamicShopLight[]):void {
@@ -4320,7 +4519,7 @@ function populateBuildingArchitecture(
       }else if(tokyoRestaurant && spec) {
         vitrineCount += buildTokyoRestaurantFront(foliage,batcher,frame,vp.v0,shopTop,spec,vp===bestFrontPatch || (!bestFrontPatch&&vp===bestSidePatch),entrances);
       } else if(spec?.business==='None') {
-        buildPlainGround(batcher,frame,vp.v0,shopTop,spec,style);
+        buildPlainGround(batcher,frame,vp.v0,shopTop,spec,style,foliage);
       } else vitrineCount += buildGroundStorefront(
         batcher,
         frame,
@@ -4356,14 +4555,14 @@ function populateBuildingArchitecture(
 
       if (vp.v1 > shopTop + 0.15) {
         if(hotel&&spec)hotelRooms(batcher,frame,shopTop,vp.v1,spec);
-        else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,shopTop,vp.v1,spec);
-        else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,shopTop,vp.v1,spec,style);
+        else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,shopTop,vp.v1,spec,foliage);
+        else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,shopTop,vp.v1,spec,style,foliage);
         else buildUpperFacade(batcher, foliage, frame, shopTop, vp.v1, style, contextBoxes, spec, studioOpts);
       }
     } else {
       if(hotel&&spec)hotelRooms(batcher,frame,vp.v0,vp.v1,spec);
-      else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec);
-      else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,vp.v0,vp.v1,spec,style);
+      else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec,foliage);
+      else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,vp.v0,vp.v1,spec,style,foliage);
       else buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, contextBoxes, spec, studioOpts);
     }
   }
