@@ -129,17 +129,37 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         ctx.stroke();
       }
 
-      // Seamless Urban Street Hulls (white streets between polygonal blocks!)
-      for (const hull of settlement.urbanHulls) {
-        tracePoly(hull);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1.2;
+      // L-System Road Graph (casing pass then fill pass so all radial & T-junctions join seamlessly!)
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const e of settlement.edges) {
+        if (e.isBridge) continue;
+        const na = settlement.nodes[e.a];
+        const nb = settlement.nodes[e.b];
+        const [sx0, sy0] = toScreen(na.x, na.z);
+        const [sx1, sy1] = toScreen(nb.x, nb.z);
+        ctx.strokeStyle = '#c5bfb4';
+        ctx.lineWidth = (e.width + 2.2) * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1, sy1);
+        ctx.stroke();
+      }
+      for (const e of settlement.edges) {
+        if (e.isBridge) continue;
+        const na = settlement.nodes[e.a];
+        const nb = settlement.nodes[e.b];
+        const [sx0, sy0] = toScreen(na.x, na.z);
+        const [sx1, sy1] = toScreen(nb.x, nb.z);
+        ctx.strokeStyle = e.tier === 'highway' ? '#ffffff' : '#faf8f5';
+        ctx.lineWidth = e.width * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1, sy1);
         ctx.stroke();
       }
 
-      // Raised Polygonal Urban Blocks, Market Square & Parks
+      // Extracted Organic City Blocks, Square & Park
       for (const blk of settlement.blocks) {
         tracePoly(blk.poly);
         ctx.fillStyle =
@@ -150,13 +170,13 @@ export const UrbanMapCanvas: React.FC<Props> = ({
               : '#e2dcd2';
         ctx.fill();
         ctx.strokeStyle = blk.kind === 'park' ? '#7b9963' : '#b8afa2';
-        ctx.lineWidth = 1.1;
+        ctx.lineWidth = 1.0;
         ctx.stroke();
 
         if (blk.hasFountain) {
-          const [fx, fy] = toScreen(blk.cx, blk.cz + 3.0);
+          const [fx, fy] = toScreen(blk.cx, blk.cz + 4.0);
           ctx.beginPath();
-          ctx.arc(fx, fy, Math.max(3, 2.5 * scale), 0, Math.PI * 2);
+          ctx.arc(fx, fy, Math.max(3, 2.4 * scale), 0, Math.PI * 2);
           ctx.fillStyle = '#6ba9bf';
           ctx.fill();
           ctx.strokeStyle = '#475569';
@@ -164,15 +184,24 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         }
       }
 
-      // Bridges
+      // Connected Angled Bridges
       for (const br of settlement.bridges) {
-        const [sx0, sy0] = toScreen(br.x - br.width * 0.5, br.zStart);
-        const [sx1, sy1] = toScreen(br.x + br.width * 0.5, br.zEnd);
-        ctx.fillStyle = br.isFootbridge ? '#c8a97e' : '#ffffff';
-        ctx.strokeStyle = '#64748b';
-        ctx.lineWidth = 1.3;
-        ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
-        ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+        const [sx0, sy0] = toScreen(br.x0, br.z0);
+        const [sx1, sy1] = toScreen(br.x1, br.z1);
+        ctx.strokeStyle = '#5c5346';
+        ctx.lineWidth = (br.width + 1.2) * scale;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1, sy1);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = (br.width - 0.8) * scale;
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1, sy1);
+        ctx.stroke();
       }
 
       // Landmarks
@@ -191,7 +220,7 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         ctx.restore();
       }
 
-      // Dense Perimeter Building Footprints
+      // Dense Building Footprints
       for (const p of settlement.parcels) {
         const [cx, cy] = toScreen(p.x, p.z);
         const isSelected = p.id === selectedParcelId;

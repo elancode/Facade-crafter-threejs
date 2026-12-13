@@ -7,12 +7,16 @@ export type SettlementScale = (typeof SETTLEMENT_SCALES)[number];
 export const SETTLEMENT_SIZES = ['Compact', 'Standard', 'Sprawling'] as const;
 export type SettlementSize = (typeof SETTLEMENT_SIZES)[number];
 
+export const ROAD_PATTERNS = ['Auto', 'Radial', 'Organic', 'Grid'] as const;
+export type RoadPattern = (typeof ROAD_PATTERNS)[number];
+
 export type ParcelZone = 'core' | 'commercial' | 'residential' | 'riverside' | 'civic';
 
 export interface SettlementParams {
   seed: number;
   scale: SettlementScale;
   size: SettlementSize;
+  pattern: RoadPattern;
   river: boolean;
   neon: StreetNeonMode;
   weathering: number;
@@ -22,10 +26,27 @@ export const DEFAULT_SETTLEMENT_PARAMS: SettlementParams = {
   seed: 20481,
   scale: 'Town',
   size: 'Standard',
+  pattern: 'Auto',
   river: true,
   neon: 'Subtle',
   weathering: 25,
 };
+
+export interface RoadNode {
+  id: number;
+  x: number;
+  z: number;
+  isHighway: boolean;
+}
+
+export interface RoadEdge {
+  id: number;
+  a: number;
+  b: number;
+  tier: 'highway' | 'street';
+  width: number;
+  isBridge: boolean;
+}
 
 export type BlockKind = 'urban' | 'square' | 'park';
 
@@ -33,7 +54,7 @@ export interface UrbanBlock {
   id: string;
   /** Inset raised sidewalk/block polygon in CCW order (world X, Z) */
   poly: [number, number][];
-  /** Outer road-centerline polygon before inset */
+  /** Raw road-centerline cycle polygon */
   outerPoly: [number, number][];
   cx: number;
   cz: number;
@@ -56,12 +77,11 @@ export interface RiverDef {
 
 export interface BridgeDef {
   id: string;
-  x: number;
-  zStart: number;
-  zEnd: number;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
   width: number;
-  rotY: number;
-  isFootbridge?: boolean;
 }
 
 export interface LandmarkDef {
@@ -96,8 +116,8 @@ export interface SettlementParcel {
 
 export interface SettlementSpec extends SettlementParams {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-  /** Outer paved urban hull polygons (north & south banks) that form the seamless street network */
-  urbanHulls: [number, number][][];
+  nodes: RoadNode[];
+  edges: RoadEdge[];
   blocks: UrbanBlock[];
   riverDef: RiverDef;
   bridges: BridgeDef[];
@@ -109,7 +129,7 @@ export function sampleRiverCenterZ(river: RiverDef, x: number): number {
   return (
     river.baseZ +
     river.amplitude * Math.sin(x * river.frequency + river.phase) +
-    river.amplitude * 0.22 * Math.cos(x * river.frequency * 2.0 - river.phase * 0.5)
+    river.amplitude * 0.24 * Math.cos(x * river.frequency * 2.1 - river.phase * 0.5)
   );
 }
 

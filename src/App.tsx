@@ -517,8 +517,8 @@ export const App: React.FC = () => {
 
   const frameSettlementRiver = useCallback((settlement: SettlementSpec) => {
     const br = settlement.bridges[0];
-    const bx = br ? br.x : 0;
-    const bz = sampleRiverCenterZ(settlement.riverDef, bx);
+    const bx = br ? (br.x0 + br.x1) * 0.5 : 0;
+    const bz = br ? (br.z0 + br.z1) * 0.5 : sampleRiverCenterZ(settlement.riverDef, bx);
     const target = new THREE.Vector3(bx, 1.5, bz);
     const pos = new THREE.Vector3(bx + 36, 13, bz + 24);
     syncRef.current?.resetBoth(target, pos);
@@ -769,6 +769,7 @@ export const App: React.FC = () => {
             seed: params.seed ?? DEFAULT_SETTLEMENT_PARAMS.seed,
             scale: params.scale ?? DEFAULT_SETTLEMENT_PARAMS.scale,
             size: params.size ?? DEFAULT_SETTLEMENT_PARAMS.size,
+            pattern: params.pattern ?? DEFAULT_SETTLEMENT_PARAMS.pattern,
             river: params.river ?? DEFAULT_SETTLEMENT_PARAMS.river,
             neon: params.neon ?? DEFAULT_SETTLEMENT_PARAMS.neon,
             weathering: params.weathering ?? DEFAULT_SETTLEMENT_PARAMS.weathering,

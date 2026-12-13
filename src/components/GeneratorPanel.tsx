@@ -36,8 +36,10 @@ import {
 } from '../project/street';
 import {
   DEFAULT_SETTLEMENT_PARAMS,
+  ROAD_PATTERNS,
   SETTLEMENT_SCALES,
   SETTLEMENT_SIZES,
+  type RoadPattern,
   type SettlementParams,
   type SettlementScale,
   type SettlementSize,
@@ -106,6 +108,7 @@ export function GeneratorPanel({
         seed: settlement.seed,
         scale: settlement.scale,
         size: settlement.size,
+        pattern: settlement.pattern,
         river: settlement.river,
         neon: settlement.neon,
         weathering: settlement.weathering,
@@ -604,6 +607,24 @@ export function GeneratorPanel({
                 {SETTLEMENT_SIZES.map((v) => (
                   <option key={v} value={v}>
                     {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={label}>
+              Pattern
+              <select
+                aria-label="Road pattern"
+                style={input}
+                value={settlementDraft.pattern}
+                onChange={(e) => {
+                  const next = { ...settlementDraft, pattern: e.target.value as RoadPattern };
+                  applySettlement(next);
+                }}
+              >
+                {ROAD_PATTERNS.map((v) => (
+                  <option key={v} value={v}>
+                    {v === 'Radial' ? 'Radial (Paris)' : v === 'Grid' ? 'Grid (NY)' : v}
                   </option>
                 ))}
               </select>
