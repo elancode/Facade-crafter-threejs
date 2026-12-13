@@ -45,3 +45,9 @@ The hotel quick start produces a 14 m frontage. A lobby plus one store needs 8 m
 Run `python qa/regional.py /tmp/regional` with the browser setup above. The script selects Regional, cycles through all building choices in Paris, SoHo and Tokyo, and captures the evening WebGL canvas for each case. Transparent pixels appear black in the JPEG captures. The script verifies that switching from a single-story type preserves the floor count for the next building. Inspect the labels, sign mounts, and placement relative to doors and windows.
 
 Use `node qa/frontage.mjs` for all 180 combinations of building type, city and neon mode. Regional uses the Paris, Western and Tokyo designs respectively. The primary tenant supplies the sign text when present, otherwise the building type supplies it. Each manual design can be used independently of the city.
+
+## Retail interiors
+
+Run `node qa/retail.mjs` to check fixture geometry for eight businesses across five footprints and two seeds. The test excludes the shell and signs, checks bounds and finite coordinates, compares repeat runs and requires a distinct mesh digest per business.
+
+Start `npm run dev -- --port 5188` and run `python qa/retail.py /tmp/retail` with Playwright and Chromium. Inspect each oblique indoor view without signage alongside the street view for clear entrances and recognizable merchandise. The [comparison sheets](../docs/screenshots/retail) use the default seed in Tokyo with postprocessing disabled.

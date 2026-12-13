@@ -52,6 +52,7 @@ export type ShopMatKey =
   | 'flowerRed'
   | 'neonPanel'
   | 'hotelSign'
+  | 'mint' | 'denim' | 'rose' | 'coolLight'
   | 'jpMenu';
 
 function createParisianLimestoneTextures(): {
@@ -984,6 +985,12 @@ export class ShopfrontMaterials {
       })
     );
 
+    const retailPalette={
+      mint:this.track(new THREE.MeshStandardMaterial({color:'#009c78',roughness:.44})),
+      denim:this.track(new THREE.MeshStandardMaterial({color:'#264677',roughness:.91})),
+      rose:this.track(new THREE.MeshStandardMaterial({color:'#db8f94',roughness:.82})),
+      coolLight:this.track(new THREE.MeshBasicMaterial({color:'#e5f9ff',toneMapped:false})),
+    };
     const neonTex=createCanvasTexture(256,1024,()=>{});
     this.canvasTextures.push(neonTex);
     const neonPanel=this.track(new THREE.MeshBasicMaterial({map:neonTex,toneMapped:false}));
@@ -1480,7 +1487,7 @@ export class ShopfrontMaterials {
         vitrineGlass,
         upperGlass,
         awning: awningMat,
-        hotelSign,neonPanel,
+        ...retailPalette,hotelSign,neonPanel,
         fasciaSign: fasciaMat,
         bladeSign: bladeMat,
         chalkboard: chalkMat,

@@ -17,6 +17,7 @@ import {
   MaterialGeometryBatcher,
 } from '../building/geometryBatcher';
 import { ShopfrontMaterials, ShopMatKey } from './materials';
+import { furnishRetail } from './retail';
 import { resolveNeon, frontagePlan, seeded, isRetail, type BuildingSpec } from './procedural';
 
 export const GROUND_STORY_H = 3.8;
@@ -910,7 +911,8 @@ function buildGroundStorefront(
   const business=spec?.business;
   const market=business==='Market'||business==='Convenience store';
   const noodle=business==='Ramen shop'||business==='Izakaya';
-  const kickH = Math.min(market?0.38:0.66, (shopTop - v0) * 0.20);
+  const retail=!!business&&isRetail(business);
+  const kickH = Math.min(retail?0.23:0.66, (shopTop - v0) * 0.20);
   const friezeH = Math.min(0.80, (shopTop - v0) * 0.22);
   const friezeBot = shopTop - friezeH;
   const cornBot = shopTop - 0.16;
@@ -967,13 +969,15 @@ function buildGroundStorefront(
   const inner0 = sMin + pierW;
   const inner1 = sMax - pierW;
   const innerW = inner1 - inner0;
-  const bayCount = Math.max(1, Math.round(innerW / (market?3.5:business==='Sushi bar'?1.9:2.6)));
+  const bayCount = retail && frame.dir === "+z" && innerW >= 4.65
+    ? 3 + 2 * Math.floor((innerW - 4.65) / 6)
+    : Math.max(1, Math.round(innerW / (market?3.5:business==='Sushi bar'?1.9:2.6)));
   const bayW = innerW / bayCount;
   const mullionW = 0.15;
 
   // Choose one recessed entrance bay on prominent street-facing or wide ground facades
   const isStreetSide = frame.dir === '+z' || frame.dir === '+x';
-  const hasDoor = usableW >= 2.75 && (isStreetSide || bayCount >= 3);
+  const hasDoor = usableW >= 2.75 && (retail?frame.dir==='+z':isStreetSide || bayCount >= 3);
   const doorBayIdx = hasDoor ? (bayCount % 2 === 1 ? Math.floor(bayCount / 2) : bayCount - 1) : -1;
 
   let vitrineCount = 0;
@@ -1086,7 +1090,7 @@ function buildGroundStorefront(
       const sillTop = v0 + kickH;
 
       frame.addBox(b, 'shopfront', op0, v0, -0.20, op1, sillTop, 0.015, 1.3);
-      if (opW > 0.7) {
+      if (!retail && opW > 0.7) {
         const panelCount = opW > 2.2 ? 2 : 1;
         const pw = (opW - 0.16 * (panelCount + 1)) / panelCount;
         for (let p = 0; p < panelCount; p++) {
@@ -1122,8 +1126,8 @@ function buildGroundStorefront(
       frame.addQuad(b, 'vitrineGlass', op0 + 0.06, transomY + 0.035, op1 - 0.06, friezeBot - 0.06, -0.085);
 
       const shelfTop = sillTop + 0.06;
-      frame.addBox(b, 'counterWood', op0 + 0.08, sillTop - 0.04, -0.54, op1 - 0.08, shelfTop, -0.20, 0.9);
-      if (opW >= 1.25 && (!spec || business==='Coffee shop' || business==='Bakery' || business==='Patisserie')) {
+      if(!retail)frame.addBox(b, 'counterWood', op0 + 0.08, sillTop - 0.04, -0.54, op1 - 0.08, shelfTop, -0.20, 0.9);
+      if (opW >= 1.25 && (!spec || business==='Coffee shop')) {
         const wMid = (op0 + op1) * 0.5;
         const pStand = frame.pt(wMid - opW * 0.22, shelfTop, -0.36);
         b.addCylinder('brass', pStand[0], shelfTop, shelfTop + 0.11, pStand[2], 0.045, 0.022, 10);
@@ -2392,7 +2396,7 @@ function buildBusinessInterior(tokyo:boolean,b:MaterialGeometryBatcher<ShopMatKe
   const x0=box.min[0]+.32,x1=box.max[0]-.32,z0=box.min[2]+.32,z1=box.max[2]-.32,w=x1-x0,d=z1-z0,cy=Math.min(box.max[1],3.8)-.2;
   if(w<2||d<2)return;
   b.addBox('interiorFloor',x0,.01,z0,x1,.06,z1);b.addBox('interiorCeiling',x0,cy,z0,x1,cy+.1,z1);
-  const retail=isRetail(spec.business),r=seeded(spec.seed),shelfDepth=.36;
+  const retail=isRetail(spec.business),r=seeded(spec.seed);
   if(spec.business==='Ramen shop' || spec.business==='Sushi bar' || spec.business==='Izakaya'){
     const ramen=spec.business==='Ramen shop', sushi=spec.business==='Sushi bar';
     const a=x0+.36,end=x1-.36,z=Math.max(z0+Math.min(2.0,d*.43),z1-2.25);
@@ -2471,21 +2475,7 @@ function buildBusinessInterior(tokyo:boolean,b:MaterialGeometryBatcher<ShopMatKe
     // Condiments and stacked bowls near the service counter.
     for(let k=0;k<4;k++)b.addCylinder(k%2?'bottleAmber':'bottleGreen',end-.13-k*.12,1.06,1.26,z-.14,.034,.027,8);
   } else if(retail){
-    const rows=Math.min(5,Math.max(1,Math.floor((w-1)/1.8)));
-    for(let i=0;i<rows;i++){
-      const x=x0+.6+(w-1.2)*(i+.5)/rows;
-      const a=z0+.4,z=Math.min(z1-.8,z0+d*.65);
-      if(z<=a+.3)continue;
-      b.addBox('counterWood',x-.04,.1,a,x+.04,2,z);
-      for(let y=.25;y<1.95;y+=.42){
-        b.addBox('counterTop',x-shelfDepth,y,a,x+shelfDepth,y+.045,z);
-        for(let zz=a+.13;zz<z-.09;zz+=.25){
-          const mat:ShopMatKey=spec.business==='Bakery'||spec.business==='Patisserie'?'pastryGold':r()>.5?'bottleGreen':r()>.5?'porcelain':'bottleAmber';
-          b.addBox(mat,x-.25,y+.05,zz-.08,x-.08,y+.22+r()*.1,zz+.08);
-          b.addBox(mat,x+.08,y+.05,zz-.08,x+.25,y+.22+r()*.1,zz+.08);
-        }
-      }
-    }
+    furnishRetail(b,spec,x0,z1,w,d,cy);
   } else {
     const a=x0+.45,z=z0+Math.min(1.5,d*.3),end=x1-.45;
     b.addBox('counterWood',a,.06,z-.35,end,.98,z+.35);
@@ -2496,7 +2486,7 @@ function buildBusinessInterior(tokyo:boolean,b:MaterialGeometryBatcher<ShopMatKe
       b.addCylinder('chairAccent',x,.58,.67,z+.84,.18,.18,12);
     }
   }
-  b.addBox('warmGlow',x0+.35,cy-.04,z0+d*.5-.06,x1-.35,cy-.01,z0+d*.5+.06);
+  if(!retail)b.addBox('warmGlow',x0+.35,cy-.04,z0+d*.5-.06,x1-.35,cy-.01,z0+d*.5+.06);
   if(lights.length<3){const l=new THREE.PointLight(retail?'#fff2d8':'#ffc476',.4,10,1.7);l.position.set((x0+x1)/2,cy-.4,(z0+z1)/2);lights.push({light:l,kind:'interior'});}
 }
 function neonBlade(lights:DynamicShopLight[],b:MaterialGeometryBatcher<ShopMatKey>,vp:VerticalPatch,s:BuildingSpec){
