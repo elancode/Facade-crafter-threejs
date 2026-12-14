@@ -53,3 +53,7 @@ Run `node qa/retail.mjs` to check fixture geometry for eight businesses across f
 Start `npm run dev -- --port 5188` and run `python qa/retail.py /tmp/retail` with Playwright and Chromium. Inspect each oblique indoor view without signage alongside the street view for clear entrances and recognizable merchandise. The [comparison sheets](../docs/screenshots/retail) use the default seed in Tokyo with postprocessing disabled.
 
 Set `RANDOM_NEON=1` when running `qa/regional.py` to enable random colors and check each reroll. Eight two-color palettes cycle in seeded order. The first color drives both lettering glow and the nearby point light. The second drives the trim or Western arrow. Disable Random colors to restore the original design. See [regional comparison sheets](../docs/screenshots/neon).
+
+## Preview controls
+
+With Vite running on port 5188, run `python qa/weather.py /tmp/weather` and `python qa/lettering.py /tmp/signs`. Both use Playwright and accept a Chromium executable path via CHROMIUM. The first test disables graphics to verify the recovery screen, then enables SwiftShader to compare weather and time on a fixed building. The second captures three custom sign formats and regional residential lettering. See the [rendered controls](../docs/screenshots/controls).

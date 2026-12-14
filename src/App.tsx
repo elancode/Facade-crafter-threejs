@@ -194,6 +194,7 @@ export const App: React.FC = () => {
   const [cameraSync, setCameraSync] = useState<boolean>(true);
   const [leftPaneCollapsed, setLeftPaneCollapsed] = useState<boolean>(true);
   const [gpuBackend, setGpuBackend] = useState<GPUBackendKind | null>(null);
+  const [gpuError, setGpuError] = useState(false);
   const [massingReady, setMassingReady] = useState<boolean>(false);
   const [loadSnapshot, setLoadSnapshot] = useState<StudioLoadSnapshot>({
     gpuReady: false,
@@ -280,7 +281,12 @@ export const App: React.FC = () => {
     if (!leftHostRef.current || !rightHostRef.current) return;
     setMassingReady(false);
 
+    const onInitError = (error: unknown) => {
+      console.error('3D renderer initialization failed', error);
+      setGpuError(true);
+    };
     const massingVp = new MassingViewport(leftHostRef.current, config.scale, {
+      onInitError,
       onReady: () => setMassingReady(true),
       onSelectFace: (face) => setSelectedFaceId(face ? face.id : null),
       onHoverFace: (face) => setHoveredFace(face),
@@ -296,6 +302,7 @@ export const App: React.FC = () => {
       config,
       createProjectDriver,
       {
+        onInitError,
         onBackendReady: (b) => setGpuBackend(b),
         onLoadSnapshot: (s) => setLoadSnapshot(s),
       }
@@ -679,10 +686,10 @@ export const App: React.FC = () => {
 
   const exportSpec = () => {
     const payload = settlementSpec
-      ? { version: 3, mode: 'settlement', style, settlement: settlementSpec, lighting, terrace: toggleA, awnings: toggleB }
+      ? { version: 3, mode: 'settlement', style, settlement: settlementSpec, lighting, weather, terrace: toggleA, awnings: toggleB }
       : streetSpec
-        ? { version: 2, mode: 'street', style, street: streetSpec, lighting, terrace: toggleA, awnings: toggleB }
-        : { version: 1, style, spec: spec ?? null, massing: history.present, lighting, terrace: toggleA, awnings: toggleB };
+        ? { version: 2, mode: 'street', style, street: streetSpec, lighting, weather, terrace: toggleA, awnings: toggleB }
+        : { version: 1, style, spec: spec ?? null, massing: history.present, lighting, weather, terrace: toggleA, awnings: toggleB };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -932,12 +939,16 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <LoadingOverlay
+      {gpuError ? <div role="alert" style={{position:'fixed',inset:0,zIndex:9999,display:'grid',placeContent:'center',textAlign:'center',background:'white',padding:24}}>
+        <h2>3D preview unavailable</h2>
+        <p style={{maxWidth:460,margin:'14px auto',lineHeight:1.5}}>The graphics engine couldn’t start. Enable hardware acceleration and restart your browser, or try a browser with WebGPU or WebGL 2 support.</p>
+        <button style={{justifySelf:'center',padding:'8px 16px',cursor:'pointer'}} onClick={()=>window.location.reload()}>Reload studio</button>
+      </div> : <LoadingOverlay
         title={config.name}
         subtitle={config.subtitle}
         massingReady={massingReady}
         snapshot={loadSnapshot}
-      />
+      />}
 
       <TopBar
         config={config}

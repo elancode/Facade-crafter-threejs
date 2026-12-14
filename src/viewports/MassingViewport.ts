@@ -18,6 +18,7 @@ import {
 import { dirLabel, faceToCorners3D, worldPointToFaceUV } from '../core/math2d';
 
 export interface MassingViewportCallbacks {
+  onInitError?: (error: unknown) => void;
   onReady?: () => void;
   onSelectFace: (face: MassingFace | null) => void;
   onHoverFace: (face: MassingFace | null) => void;
@@ -189,6 +190,8 @@ export class MassingViewport {
       this.handleResize();
       this.renderer.setAnimationLoop(this.renderFrame);
       this.callbacks.onReady?.();
+    }).catch(error => {
+      if (!this.disposed) this.callbacks.onInitError?.(error);
     });
   }
 

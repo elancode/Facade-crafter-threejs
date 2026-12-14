@@ -97,6 +97,7 @@ export interface ProjectSceneDriver {
 
 export interface StudioViewportCallbacks {
   onBackendReady?: (backend: GPUBackendKind) => void;
+  onInitError?: (error: unknown) => void;
   onLoadSnapshot?: (snapshot: StudioLoadSnapshot) => void;
 }
 
@@ -473,6 +474,8 @@ export class WebGPUStudioViewport {
       this.callbacks.onBackendReady?.(backend);
       this.emitLoadSnapshot();
       this.renderer.setAnimationLoop(this.renderFrame);
+    }).catch(error => {
+      if (!this.disposed) this.callbacks.onInitError?.(error);
     });
   }
 

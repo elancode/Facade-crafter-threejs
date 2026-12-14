@@ -9,7 +9,7 @@ import {
   defaultTenant,
   isSingleStory,
   minFrontage,
-  neonLegend,
+  neonText, NEON_TEXT,
   neonPair,
   normalizeSpec,
   randomSpec,
@@ -181,6 +181,7 @@ export function GeneratorPanel({
   };
 
   const pair = neonPair(spec);
+  const wording = neonText(spec,style);
   const mode = spec.groundFloor ?? 'Default';
   const commercial = usesTenant(spec.type, mode);
   const minimum = minFrontage(spec.type, mode);
@@ -438,7 +439,14 @@ export function GeneratorPanel({
               </label>
             )}
             {spec.neon && spec.neon !== 'Off' && (
-              <small style={{ fontSize: 11, color: '#245e50', alignSelf: 'center' }}>{neonLegend(spec, style)}</small>
+              <>
+      <label style={label}>Neon text<select style={input} value={spec.neonText??'Auto'} onChange={e=>change('neonText',e.target.value as BuildingSpec['neonText'])}>
+        {NEON_TEXT.map(v=><option key={v}>{v}</option>)}
+      </select></label>
+      {spec.neonText!=='Business type'&&<label style={label}>Sign name<input style={{...input,width:114}} maxLength={18} placeholder={wording.fallback} value={spec.neonName??''} onChange={e=>change('neonName',e.target.value)}/></label>}
+      {spec.neonText!=='Name'&&<label style={label}>Type on sign<input style={{...input,width:106}} maxLength={18} placeholder={wording.defaultLabel} value={spec.neonType??''} onChange={e=>change('neonType',e.target.value)}/></label>}
+      <small style={{fontSize:11,color:'#245e50',alignSelf:'center',maxWidth:150,overflowWrap:'anywhere'}}>{wording.parts.join(' ')}</small>
+              </>
             )}
             {spec.neon && spec.neon !== 'Off' && (
               <>
@@ -473,17 +481,9 @@ export function GeneratorPanel({
                 )}
               </>
             )}
-            <label style={label}>
-              Weathering %
-              <input
-                style={{ ...input, width: 65 }}
-                type="number"
-                min={0}
-                max={100}
-                value={spec.weathering}
-                onChange={(e) => change('weathering', Number(e.target.value))}
-              />
-            </label>
+    <label style={label}>Weathering<select style={input} value={spec.weathering} onChange={e=>change('weathering',Number(e.target.value))}>
+      {Array.from(new Set([0,10,25,40,50,75,100,spec.weathering])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n===0?'New':n===100?'Heavy':n+'%'}</option>)}
+    </select></label>
             <label style={label}>
               Seed
               <input
