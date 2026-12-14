@@ -159,19 +159,47 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         ctx.stroke();
       }
 
-      // Extracted Organic City Blocks, Square & Park
+      // Extracted Organic City Blocks, Square, Park, Stadium & Tennis Club
       for (const blk of settlement.blocks) {
         tracePoly(blk.poly);
         ctx.fillStyle =
           blk.kind === 'park'
             ? '#b7cfa0'
-            : blk.kind === 'square'
-              ? '#ebe3d5'
-              : '#e2dcd2';
+            : blk.kind === 'stadium'
+              ? '#98c48d'
+              : blk.kind === 'tennis'
+                ? '#d49a7a'
+                : blk.kind === 'square'
+                  ? '#ebe3d5'
+                  : '#e2dcd2';
         ctx.fill();
-        ctx.strokeStyle = blk.kind === 'park' ? '#7b9963' : '#b8afa2';
+        ctx.strokeStyle =
+          blk.kind === 'park' || blk.kind === 'stadium'
+            ? '#6c8f59'
+            : blk.kind === 'tennis'
+              ? '#a8694a'
+              : '#b8afa2';
         ctx.lineWidth = 1.0;
         ctx.stroke();
+
+        if (blk.kind === 'stadium') {
+          const [sx, sy] = toScreen(blk.cx, blk.cz);
+          const r = Math.max(5, Math.sqrt(blk.area) * 0.24 * scale);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(sx - r * 0.85, sy - r * 0.55, r * 1.7, r * 1.1);
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(2, r * 0.24), 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (blk.kind === 'tennis') {
+          const [tx, ty] = toScreen(blk.cx, blk.cz);
+          const cw = Math.max(4, 4.8 * scale);
+          const ch = Math.max(6, 9.2 * scale);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 0.9;
+          ctx.strokeRect(tx - cw - 1.5, ty - ch * 0.5, cw, ch);
+          ctx.strokeRect(tx + 1.5, ty - ch * 0.5, cw, ch);
+        }
 
         if (blk.hasFountain) {
           const [fx, fy] = toScreen(blk.cx, blk.cz + 4.0);

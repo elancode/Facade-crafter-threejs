@@ -428,10 +428,21 @@ function buildParcelSpec(
 function landmarkKindForStyle(style: StyleKey, isVillage: boolean): { kind: LandmarkDef['kind']; label: string } {
   if (style === 'style-c') return { kind: 'shrine', label: isVillage ? 'Village Shrine' : 'Town Shrine' };
   if (style === 'style-g') return { kind: 'pagoda', label: isVillage ? 'River Pavilion' : 'Town Pagoda' };
+  if (style === 'style-f') return { kind: 'hindu_temple', label: isVillage ? 'Village Mandir' : 'Town Mandir' };
   if (style === 'style-a' || style === 'style-h') {
     return { kind: 'bell_tower', label: isVillage ? 'Campanile' : 'Civic Belfry' };
   }
-  return { kind: 'clock_tower', label: isVillage ? 'Village Chapel' : 'Town Clock Tower' };
+  return { kind: 'clock_tower', label: isVillage ? 'Village Clock Tower' : 'Civic Campanile' };
+}
+
+function religiousLandmarkForStyle(style: StyleKey, isVillage: boolean): { kind: LandmarkDef['kind']; label: string } {
+  if (style === 'style-a') return { kind: 'cathedral', label: isVillage ? 'Parish Church' : 'Gothic Cathedral' };
+  if (style === 'style-h') return { kind: 'cathedral', label: isVillage ? 'Chiesa' : 'Basilica Cathedral' };
+  if (style === 'style-c') return { kind: 'shrine', label: isVillage ? 'Shinto Shrine' : 'Japanese Temple' };
+  if (style === 'style-g') return { kind: 'pagoda', label: isVillage ? 'Temple Pavilion' : 'Chinese Temple' };
+  if (style === 'style-f') return { kind: 'hindu_temple', label: isVillage ? 'Village Mandir' : 'Hindu Temple' };
+  if (style === 'style-e') return { kind: 'church', label: 'Spanish Mission Church' };
+  return { kind: 'church', label: isVillage ? 'Parish Church' : 'Historic Church' };
 }
 
 export function createSettlementSpec(params: SettlementParams, style: StyleKey): SettlementSpec {
@@ -541,38 +552,96 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     });
   }
 
-  // Pick 1 central urban block as Market Square / Place and 1 outer/riverside urban block as Park
+  // Assign civic & recreation blocks: Central Square, Religious Precinct, Park, Sports Stadium & Tennis Club
   const urbanCandidates = blocks
     .filter((b) => b.kind === 'urban')
     .sort((a, b) => Math.hypot(a.cx - centerX, a.cz - centerZ) - Math.hypot(b.cx - centerX, b.cz - centerZ));
+  const usedCivic = new Set<UrbanBlock>();
+
   const squareBlock = urbanCandidates.find((b) => b.area >= 240) ?? urbanCandidates[0];
   if (squareBlock) {
     squareBlock.kind = 'square';
     squareBlock.hasFountain = true;
-  }
-  const parkBlock = urbanCandidates.find((b) => b !== squareBlock && b.area >= 280 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 26);
-  if (parkBlock) {
-    parkBlock.kind = 'park';
+    usedCivic.add(squareBlock);
   }
 
-  // === 3. CIVIC LANDMARK IN THE CENTRAL SQUARE ===
+  // Dedicated religious precinct (Cathedral, Church, Temple, Shrine, Mandir) in Town & City
+  const religiousBlock = !isVillage
+    ? urbanCandidates.find((b) => !usedCivic.has(b) && b.area >= 260)
+    : undefined;
+  if (religiousBlock) {
+    religiousBlock.kind = 'square';
+    usedCivic.add(religiousBlock);
+  }
+
+  const parkBlock = urbanCandidates.find(
+    (b) => !usedCivic.has(b) && b.area >= 260 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 22
+  );
+  if (parkBlock) {
+    parkBlock.kind = 'park';
+    usedCivic.add(parkBlock);
+  }
+
+  // Sports Stadium on largest available outer/mid-ring block (Town & City)
+  const stadiumBlock = !isVillage
+    ? [...urbanCandidates]
+        .filter((b) => !usedCivic.has(b) && b.area >= 320)
+        .sort((a, b) => b.area - a.area)[0]
+    : undefined;
+  if (stadiumBlock) {
+    stadiumBlock.kind = 'stadium';
+    usedCivic.add(stadiumBlock);
+  }
+
+  // Tennis Club (2-court clay/hardcourt complex) on a medium available block
+  const tennisBlock = urbanCandidates.find(
+    (b) => !usedCivic.has(b) && b.area >= 200 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 18
+  );
+  if (tennisBlock) {
+    tennisBlock.kind = 'tennis';
+    usedCivic.add(tennisBlock);
+  }
+
+  // === 3. CIVIC & REGIONAL RELIGIOUS LANDMARKS ===
   const landmarks: LandmarkDef[] = [];
   const occupiedOBBs: OBB2[] = [];
   if (squareBlock) {
-    const lm = landmarkKindForStyle(style, isVillage);
-    const lmW = isVillage ? 7.0 : 8.8;
+    // In Village, put the regional religious landmark right in the village square; in Town/City put the Civic Campanile here
+    const lm = isVillage ? religiousLandmarkForStyle(style, true) : landmarkKindForStyle(style, false);
+    const lmW = isVillage ? 7.4 : 8.6;
+    const lmD = lm.kind === 'cathedral' || lm.kind === 'church' ? lmW * 1.35 : lmW;
     landmarks.push({
       id: 'lm_main',
       x: squareBlock.cx,
-      z: squareBlock.cz - 2.5,
+      z: squareBlock.cz - 2.2,
       rotY: 0,
       width: lmW,
-      depth: lmW,
-      height: style === 'style-c' ? (isVillage ? 11.5 : 15.0) : isVillage ? 15.0 : 20.5,
+      depth: lmD,
+      height: style === 'style-c' ? (isVillage ? 11.5 : 15.0) : isVillage ? 15.5 : 21.0,
       kind: lm.kind,
       label: lm.label,
     });
-    occupiedOBBs.push(makeOBB(squareBlock.cx, squareBlock.cz - 2.5, lmW + 2.2, lmW + 2.2, 0));
+    occupiedOBBs.push(makeOBB(squareBlock.cx, squareBlock.cz - 2.2, lmW + 2.2, lmD + 2.2, 0));
+  }
+
+  if (religiousBlock) {
+    const rel = religiousLandmarkForStyle(style, false);
+    const isLong = rel.kind === 'cathedral' || rel.kind === 'church';
+    const rW = isLong ? (isCity ? 10.6 : 9.4) : 9.2;
+    const rD = isLong ? (isCity ? 15.5 : 13.2) : 9.2;
+    const rH = rel.kind === 'cathedral' ? (isCity ? 26.0 : 23.0) : rel.kind === 'hindu_temple' ? 21.5 : 19.5;
+    landmarks.push({
+      id: 'lm_religious',
+      x: religiousBlock.cx,
+      z: religiousBlock.cz,
+      rotY: 0,
+      width: rW,
+      depth: rD,
+      height: rH,
+      kind: rel.kind,
+      label: rel.label,
+    });
+    occupiedOBBs.push(makeOBB(religiousBlock.cx, religiousBlock.cz, rW + 2.0, rD + 2.0, 0));
   }
 
   const isClearOfRoadsAndRiver = (obb: OBB2, extraRoadPad = 0.15): boolean => {

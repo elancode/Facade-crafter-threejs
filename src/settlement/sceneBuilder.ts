@@ -869,7 +869,8 @@ function addConnectedBridge(
 
 function addLandmark(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
-  lm: LandmarkDef
+  lm: LandmarkDef,
+  style: StyleKey
 ): void {
   const hw = lm.width * 0.5;
   const hd = lm.depth * 0.5;
@@ -878,6 +879,155 @@ function addLandmark(
 
   batcher.addBeveledBox('curb', cx - hw - 1.2, -0.04, cz - hd - 1.2, cx + hw + 1.2, 0.22, cz + hd + 1.2, 0.04, 1.6);
   batcher.addBeveledBox('sidewalk', cx - hw - 0.6, 0.22, cz - hd - 0.6, cx + hw + 0.6, 0.46, cz + hd + 0.6, 0.03, 1.5);
+
+  if (lm.kind === 'cathedral') {
+    // Gothic / Renaissance Cathedral: cruciform nave, flying buttresses, twin rose-window bell towers & crossing spire
+    const naveW = hw * 0.68;
+    const naveH = 9.2;
+    const roofMat: ShopMatKey = style === 'style-a' ? 'mansardZinc' : 'roof';
+    // Main nave + transept cross arms
+    batcher.addBox('upperWall', cx - naveW, 0.46, cz - hd * 0.85, cx + naveW, naveH, cz + hd * 0.85, 2.4);
+    batcher.addBox('upperWall', cx - hw * 1.05, 0.46, cz - hd * 0.22, cx + hw * 1.05, naveH - 0.5, cz + hd * 0.22, 2.4);
+    // Pitched nave & transept roofs
+    const rPeak = naveH + 3.4;
+    batcher.addQuad(roofMat, [cx - naveW - 0.2, naveH, cz - hd * 0.85], [cx - naveW - 0.2, naveH, cz + hd * 0.85], [cx, rPeak, cz + hd * 0.85], [cx, rPeak, cz - hd * 0.85], 2.0, 2.0);
+    batcher.addQuad(roofMat, [cx + naveW + 0.2, naveH, cz + hd * 0.85], [cx + naveW + 0.2, naveH, cz - hd * 0.85], [cx, rPeak, cz - hd * 0.85], [cx, rPeak, cz + hd * 0.85], 2.0, 2.0);
+    // Clerestory stained-glass windows + stone buttress piers along nave flanks
+    for (let zOff = -hd * 0.62; zOff <= hd * 0.52; zOff += 2.4) {
+      if (Math.abs(zOff) < hd * 0.25) continue;
+      for (const side of [-1, 1]) {
+        batcher.addBox('trim', cx + side * (naveW + 0.12) - 0.22, 0.46, cz + zOff - 0.24, cx + side * (naveW + 0.12) + 0.22, naveH - 0.4, cz + zOff + 0.24, 1.4);
+        batcher.addBox('upperRoomWarm', cx + side * naveW - 0.04, 3.6, cz + zOff - 0.45, cx + side * naveW + 0.06, 7.6, cz + zOff + 0.45, 1.0);
+      }
+    }
+    // Grand twin westwork bell towers flanking sculpted portal & circular rose window
+    const tw = hw * 0.36;
+    const towerH = Math.max(16.5, lm.height - 4.5);
+    for (const side of [-1, 1]) {
+      const tx = cx + side * (hw * 0.62);
+      const tz = cz + hd * 0.72;
+      batcher.addBox('upperWall', tx - tw, 0.46, tz - tw, tx + tw, towerH, tz + tw, 2.2);
+      batcher.addBeveledBox('cornice', tx - tw - 0.22, towerH - 0.1, tz - tw - 0.22, tx + tw + 0.22, towerH + 0.32, tz + tw + 0.22, 0.04, 1.4);
+      // Tall louvered Gothic belfry lancets
+      batcher.addBox('upperRoomDim', tx - tw * 0.42, towerH - 4.2, tz + tw - 0.02, tx + tw * 0.42, towerH - 0.8, tz + tw + 0.06, 1.0);
+      // Tower corner pinnacles + tapered copper/zinc spire
+      for (const px of [-tw * 0.85, tw * 0.85]) {
+        for (const pz of [-tw * 0.85, tw * 0.85]) {
+          batcher.addCylinder('trim', tx + px, towerH + 0.32, towerH + 1.85, tz + pz, 0.22, 0.04, 6);
+        }
+      }
+      batcher.addCylinder(style === 'style-a' ? 'mint' : roofMat, tx, towerH + 0.32, towerH + 3.8, tz, tw * 0.82, 0.08, 8);
+      batcher.addCylinder('brass', tx, towerH + 3.7, towerH + 4.9, tz, 0.05, 0.02, 6);
+    }
+    // Sculpted recessed portal + glowing circular Rose Window on front facade
+    const frontZ = cz + hd * 0.85;
+    batcher.addBox('accentWood', cx - 1.35, 0.46, frontZ - 0.12, cx + 1.35, 4.1, frontZ + 0.12, 1.2);
+    batcher.addBeveledBox('cornice', cx - 1.75, 4.1, frontZ - 0.12, cx + 1.75, 4.55, frontZ + 0.28, 0.04, 1.2);
+    const roseY = 6.8;
+    const roseR = Math.min(1.55, naveW * 0.46);
+    batcher.addOrientedCylinder('trim', [cx, roseY, frontZ - 0.05], [cx, roseY, frontZ + 0.16], roseR + 0.22, roseR + 0.22, 18);
+    batcher.addOrientedCylinder('upperRoomWarm', [cx, roseY, frontZ + 0.14], [cx, roseY, frontZ + 0.20], roseR, roseR, 18);
+    batcher.addOrientedCylinder('brass', [cx, roseY, frontZ + 0.18], [cx, roseY, frontZ + 0.23], roseR * 0.36, roseR * 0.36, 12);
+    // Central crossing lantern & verdigris spire/dome
+    if (style === 'style-h') {
+      batcher.addCylinder('trim', cx, rPeak - 0.5, rPeak + 2.2, cz, naveW * 0.72, naveW * 0.68, 16);
+      batcher.addSphere('mint', cx, rPeak + 2.2, cz, naveW * 0.68, 16, 12);
+      batcher.addCylinder('brass', cx, rPeak + 2.2 + naveW * 0.62, rPeak + 4.4 + naveW * 0.62, cz, 0.06, 0.02, 6);
+    } else {
+      batcher.addCylinder('mint', cx, rPeak - 0.4, rPeak + 7.2, cz, 0.75, 0.06, 8);
+      batcher.addCylinder('brass', cx, rPeak + 7.0, rPeak + 8.6, cz, 0.05, 0.02, 6);
+    }
+    return;
+  }
+
+  if (lm.kind === 'church') {
+    const naveW = hw * 0.72;
+    const naveH = 7.4;
+    const isMission = style === 'style-e';
+    const roofMat: ShopMatKey = isMission ? 'roof' : 'mansardZinc';
+    batcher.addBox('upperWall', cx - naveW, 0.46, cz - hd * 0.84, cx + naveW, naveH, cz + hd * 0.84, 2.2);
+    const rPeak = naveH + 2.8;
+    batcher.addQuad(roofMat, [cx - naveW - 0.3, naveH, cz - hd * 0.84], [cx - naveW - 0.3, naveH, cz + hd * 0.84], [cx, rPeak, cz + hd * 0.84], [cx, rPeak, cz - hd * 0.84], 2.0, 2.0);
+    batcher.addQuad(roofMat, [cx + naveW + 0.3, naveH, cz + hd * 0.84], [cx + naveW + 0.3, naveH, cz - hd * 0.84], [cx, rPeak, cz - hd * 0.84], [cx, rPeak, cz + hd * 0.84], 2.0, 2.0);
+    // Warm stained-glass side windows
+    for (let zOff = -hd * 0.56; zOff <= hd * 0.56; zOff += 2.3) {
+      for (const side of [-1, 1]) {
+        batcher.addBox('upperRoomWarm', cx + side * naveW - 0.04, 2.6, cz + zOff - 0.42, cx + side * naveW + 0.06, 5.8, cz + zOff + 0.42, 1.0);
+      }
+    }
+    const frontZ = cz + hd * 0.84;
+    batcher.addBox('accentWood', cx - 1.15, 0.46, frontZ - 0.10, cx + 1.15, 3.6, frontZ + 0.12, 1.2);
+
+    if (isMission) {
+      // California Spanish Mission Basilica: twin stepped stucco bell towers + terracotta domes + arched gable
+      for (const side of [-1, 1]) {
+        const tx = cx + side * (naveW * 0.72);
+        const tH = 12.6;
+        batcher.addBox('upperWall', tx - 1.25, 0.46, frontZ - 1.2, tx + 1.25, tH, frontZ + 0.9, 2.0);
+        batcher.addBeveledBox('cornice', tx - 1.4, tH, frontZ - 1.35, tx + 1.4, tH + 0.28, frontZ + 1.05, 0.03, 1.2);
+        batcher.addCylinder('brass', tx, tH - 1.8, tH - 0.6, frontZ + 0.1, 0.34, 0.16, 10);
+        batcher.addSphere('roof', tx, tH + 0.28, frontZ - 0.15, 1.15, 12, 8);
+        batcher.addCylinder('brass', tx, tH + 1.2, tH + 2.5, frontZ - 0.15, 0.05, 0.02, 6);
+      }
+      batcher.addBox('upperWall', cx - naveW * 0.55, naveH, frontZ - 0.2, cx + naveW * 0.55, rPeak + 1.2, frontZ + 0.22, 1.8);
+      batcher.addOrientedCylinder('upperRoomWarm', [cx, 5.4, frontZ + 0.16], [cx, 5.4, frontZ + 0.24], 0.95, 0.95, 16);
+    } else {
+      // Historic Parish Church: tall central stone bell tower + octagonal steeple + gilded cross
+      const tw = 2.05;
+      const towerH = Math.max(13.5, lm.height - 6.0);
+      batcher.addBox('upperWall', cx - tw, 0.46, frontZ - tw * 1.1, cx + tw, towerH, frontZ + tw * 0.7, 2.2);
+      batcher.addBeveledBox('cornice', cx - tw - 0.22, towerH, frontZ - tw * 1.1 - 0.22, cx + tw + 0.22, towerH + 0.3, frontZ + tw * 0.7 + 0.22, 0.04, 1.4);
+      batcher.addOrientedCylinder('upperRoomWarm', [cx, 5.6, frontZ + tw * 0.7 - 0.02], [cx, 5.6, frontZ + tw * 0.7 + 0.10], 1.05, 1.05, 16);
+      // Tapered octagonal spire + cross
+      const spireZ = frontZ - tw * 0.2;
+      batcher.addCylinder(roofMat, cx, towerH + 0.3, towerH + 7.2, spireZ, tw * 0.85, 0.08, 8);
+      batcher.addCylinder('brass', cx, towerH + 7.0, towerH + 8.8, spireZ, 0.055, 0.03, 6);
+      batcher.addBox('brass', cx - 0.48, towerH + 8.15, spireZ - 0.04, cx + 0.48, towerH + 8.27, spireZ + 0.04, 0.5);
+    }
+    return;
+  }
+
+  if (lm.kind === 'hindu_temple') {
+    // South Asian / Mumbai Hindu Mandir: stepped sandstone Jagati plinth, pillared Mandapa & ornate tiered Shikhara tower!
+    batcher.addBeveledBox('cornice', cx - hw * 0.95, 0.46, cz - hd * 0.95, cx + hw * 0.95, 1.45, cz + hd * 0.95, 0.05, 1.8);
+    // Pillared Mandapa front hall
+    const hallH = 5.0;
+    batcher.addBox('upperWall', cx - hw * 0.72, 1.45, cz - hd * 0.65, cx + hw * 0.72, hallH, cz + hd * 0.52, 2.0);
+    for (const ox of [-hw * 0.65, -hw * 0.24, hw * 0.24, hw * 0.65]) {
+      batcher.addCylinder('trim', cx + ox, 1.45, hallH, cz + hd * 0.78, 0.22, 0.18, 10);
+    }
+    batcher.addBeveledBox('cornice', cx - hw * 0.82, hallH, cz - hd * 0.72, cx + hw * 0.82, hallH + 0.42, cz + hd * 0.90, 0.04, 1.5);
+    // Glowing sanctum doorway + front steps
+    batcher.addBox('upperRoomWarm', cx - 1.05, 1.45, cz + hd * 0.50, cx + 1.05, 3.85, cz + hd * 0.56, 1.0);
+    batcher.addBox('curb', cx - 1.6, 0.46, cz + hd * 0.90, cx + 1.6, 1.15, cz + hd * 1.25, 1.2);
+    // Ornate carved 8-tier curvilinear Shikhara tower + corner Urushringa miniature spires
+    const tiers = 8;
+    let curY = hallH + 0.42;
+    const shZ = cz - hd * 0.12;
+    for (let t = 0; t < tiers; t++) {
+      const frac = 1 - Math.pow(t / tiers, 1.15) * 0.74;
+      const tw = hw * 0.64 * frac;
+      const td = hd * 0.64 * frac;
+      const th = 1.42;
+      batcher.addBeveledBox('upperWall', cx - tw, curY, shZ - td, cx + tw, curY + th * 0.78, shZ + td, 0.03, 1.6);
+      batcher.addBeveledBox('cornice', cx - tw - 0.14, curY + th * 0.78, shZ - td - 0.14, cx + tw + 0.14, curY + th, shZ + td + 0.14, 0.02, 1.4);
+      if (t < 4) {
+        // Corner miniature Urushringa shrines flanking the main Shikhara
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            batcher.addCylinder('trim', cx + sx * (tw + 0.12), curY, curY + th * 1.15, shZ + sz * (td + 0.12), 0.28, 0.10, 8);
+          }
+        }
+      }
+      curY += th;
+    }
+    // Ribbed Amalaka stone disc + gilded brass Kalasha finial + saffron temple flag!
+    batcher.addCylinder('cornice', cx, curY, curY + 0.58, shZ, 1.05, 0.92, 14);
+    batcher.addSphere('brass', cx, curY + 0.92, shZ, 0.42, 10, 8);
+    batcher.addCylinder('brass', cx, curY + 1.25, curY + 3.25, shZ, 0.06, 0.02, 8);
+    batcher.addBox('flowerRed', cx + 0.05, curY + 2.35, shZ - 0.03, cx + 1.15, curY + 3.05, shZ + 0.03, 0.8);
+    return;
+  }
 
   if (lm.kind === 'pagoda') {
     const tiers = 3;
@@ -1046,6 +1196,271 @@ function addLandmark(
   batcher.addSphere('brass', cx, lanternBase + 1.45, cz, 0.14, 8, 8);
 }
 
+/** Find the orientation angle of the longest straight edge of a block so stadiums/courts align cleanly to surrounding streets */
+function blockPrimaryAngle(poly: Pt2[]): number {
+  let bestLen = 0;
+  let bestAng = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const l = Math.hypot(dx, dz);
+    if (l > bestLen) {
+      bestLen = l;
+      bestAng = Math.atan2(dx, dz);
+    }
+  }
+  return bestAng;
+}
+
+/** Municipal Sports Stadium with marked grass pitch, goalposts, tiered colored grandstands, canopy roofs & 4 floodlight towers */
+function addSportsStadium(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  envBatcher: MaterialGeometryBatcher<EnvMatKey>,
+  blk: SettlementSpec['blocks'][number],
+  style: StyleKey
+): void {
+  const rotY = blockPrimaryAngle(blk.rawInsetPoly ?? blk.poly);
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    blk.cx + lx * cosR + lz * sinR,
+    blk.cz - lx * sinR + lz * cosR,
+  ];
+
+  // Fit cleanly inside the polygonal block
+  const approxR = Math.min(18.5, Math.max(9.5, Math.sqrt(blk.area) * 0.42));
+  const pitchL = approxR * 1.42;
+  const pitchW = approxR * 0.88;
+  const seatMat: ShopMatKey = style === 'style-a' || style === 'style-b' || style === 'style-d' ? 'denim' : 'flowerRed';
+
+  // 1. Lush emerald soccer/football pitch + crisp white touchlines, halfway line, penalty boxes & goals
+  envBatcher.addRotatedBox('grass', blk.cx, 0.015, blk.cz, pitchW, 0.04, pitchL, 0, rotY, 0, 8.0);
+  const lineY = 0.042;
+  // Touchlines & goal lines
+  for (const sx of [-pitchW * 0.46, pitchW * 0.46]) {
+    const [lx, lz] = toWorld(sx, 0);
+    batcher.addRotatedBox('crosswalk', lx, lineY, lz, 0.14, 0.014, pitchL * 0.92, 0, rotY, 0, 1.0);
+  }
+  for (const sz of [-pitchL * 0.46, 0, pitchL * 0.46]) {
+    const [lx, lz] = toWorld(0, sz);
+    batcher.addRotatedBox('crosswalk', lx, lineY, lz, pitchW * 0.92, 0.014, 0.14, 0, rotY, 0, 1.0);
+  }
+  // Center circle + goalposts at both ends
+  batcher.addCylinder('crosswalk', blk.cx, lineY - 0.005, lineY + 0.008, blk.cz, pitchW * 0.14, pitchW * 0.14, 16);
+  envBatcher.addCylinder('grass', blk.cx, lineY - 0.002, lineY + 0.011, blk.cz, pitchW * 0.14 - 0.15, pitchW * 0.14 - 0.15, 16);
+  for (const sgn of [-1, 1]) {
+    const gz = sgn * (pitchL * 0.46);
+    const [glx, glz] = toWorld(-1.6, gz);
+    const [grx, grz] = toWorld(1.6, gz);
+    const [gmx, gmz] = toWorld(0, gz);
+    batcher.addCylinder('trim', glx, 0.04, 1.45, glz, 0.055, 0.055, 6);
+    batcher.addCylinder('trim', grx, 0.04, 1.45, grz, 0.055, 0.055, 6);
+    batcher.addRotatedBox('trim', gmx, 1.45, gmz, 3.25, 0.09, 0.09, 0, rotY, 0, 0.8);
+  }
+
+  // 2. Tiered concrete & colored-seat grandstands along both long sidelines + cantilevered steel canopy roofs
+  const standLen = pitchL * 0.84;
+  for (const side of [-1, 1]) {
+    const baseOff = side * (pitchW * 0.5 + 0.75);
+    for (let tier = 0; tier < 4; tier++) {
+      const tOff = baseOff + side * (tier * 0.68);
+      const tH = 0.62 + tier * 0.62;
+      const [sx, sz] = toWorld(tOff, 0);
+      batcher.addRotatedBox('curb', sx, tH * 0.5, sz, 0.72, tH, standLen, 0, rotY, 0, 1.6);
+      batcher.addRotatedBox(seatMat, sx, tH + 0.08, sz, 0.44, 0.14, standLen - 0.3, 0, rotY, 0, 1.2);
+    }
+    // Outer stadium concrete back wall + cantilevered roof canopy
+    const wallOff = baseOff + side * 2.55;
+    const [wx, wz] = toWorld(wallOff, 0);
+    batcher.addRotatedBox('upperWall', wx, 2.25, wz, 0.36, 4.5, standLen + 0.4, 0, rotY, 0, 2.0);
+    const [rx, rz] = toWorld(baseOff + side * 1.35, 0);
+    batcher.addRotatedBox('steel', rx, 4.65, rz, 3.1, 0.18, standLen + 0.5, 0, rotY, side * 0.10, 1.6);
+  }
+
+  // 3. Four tall corner stadium floodlight masts with glowing light banks
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const [fx, fz] = toWorld(sx * (pitchW * 0.5 + 2.4), sz * (pitchL * 0.47));
+      batcher.addCylinder('steel', fx, 0.0, 12.2, fz, 0.22, 0.13, 8);
+      batcher.addRotatedBox('iron', fx, 12.3, fz, 1.9, 1.15, 0.28, 0, rotY + (sx * sz > 0 ? 0.5 : -0.5), 0, 1.0);
+      batcher.addRotatedBox('lampGlobe', fx, 12.3, fz, 1.68, 0.92, 0.32, 0, rotY + (sx * sz > 0 ? 0.5 : -0.5), 0, 1.0);
+    }
+  }
+}
+
+/** 2-Court Municipal Tennis Club with regional clay/hardcourt surface, crisp white lines, nets & perimeter fence */
+function addTennisCourts(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  blk: SettlementSpec['blocks'][number],
+  style: StyleKey
+): void {
+  const rotY = blockPrimaryAngle(blk.rawInsetPoly ?? blk.poly);
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    blk.cx + lx * cosR + lz * sinR,
+    blk.cz - lx * sinR + lz * cosR,
+  ];
+
+  // Authentic regional surface: Roland-Garros / Rome terracotta clay vs NYC/Tokyo blue-green hardcourt
+  const isClay = style === 'style-a' || style === 'style-h' || style === 'style-e';
+  const courtMat: ShopMatKey = isClay ? 'planterPot' : style === 'style-b' || style === 'style-d' ? 'denim' : 'mint';
+  const approxR = Math.min(13.0, Math.max(7.5, Math.sqrt(blk.area) * 0.38));
+  const courtL = Math.min(11.8, approxR * 1.15);
+  const courtW = Math.min(5.6, approxR * 0.55);
+  const spacing = courtW + 1.45;
+
+  for (const side of [-0.5, 0.5]) {
+    const cxOff = side * spacing;
+    const [ccx, ccz] = toWorld(cxOff, 0);
+    // Court playing slab
+    batcher.addRotatedBox(courtMat, ccx, 0.025, ccz, courtW, 0.04, courtL, 0, rotY, 0, 2.5);
+    const ly = 0.052;
+    // White baselines & sidelines
+    for (const dx of [-courtW * 0.45, courtW * 0.45]) {
+      const [lx, lz] = toWorld(cxOff + dx, 0);
+      batcher.addRotatedBox('crosswalk', lx, ly, lz, 0.09, 0.01, courtL * 0.90, 0, rotY, 0, 1.0);
+    }
+    for (const dz of [-courtL * 0.45, -courtL * 0.22, courtL * 0.22, courtL * 0.45]) {
+      const [lx, lz] = toWorld(cxOff, dz);
+      batcher.addRotatedBox('crosswalk', lx, ly, lz, courtW * 0.90, 0.01, 0.09, 0, rotY, 0, 1.0);
+    }
+    // Center service line
+    batcher.addRotatedBox('crosswalk', ccx, ly, ccz, 0.09, 0.01, courtL * 0.44, 0, rotY, 0, 1.0);
+    // Net posts & taut center net with white top tape
+    const [nlx, nlz] = toWorld(cxOff - courtW * 0.48, 0);
+    const [nrx, nrz] = toWorld(cxOff + courtW * 0.48, 0);
+    batcher.addCylinder('iron', nlx, 0.04, 0.92, nlz, 0.045, 0.045, 6);
+    batcher.addCylinder('iron', nrx, 0.04, 0.92, nrz, 0.045, 0.045, 6);
+    batcher.addRotatedBox('iron', ccx, 0.46, ccz, courtW * 0.94, 0.72, 0.03, 0, rotY, 0, 0.8);
+    batcher.addRotatedBox('trim', ccx, 0.86, ccz, courtW * 0.96, 0.08, 0.045, 0, rotY, 0, 0.8);
+  }
+
+  // Perimeter fence posts + top rail framing both courts
+  const fw = spacing + courtW * 0.5 + 0.9;
+  const fl = courtL * 0.5 + 1.1;
+  for (const sx of [-fw, fw]) {
+    for (const sz of [-fl, 0, fl]) {
+      const [px, pz] = toWorld(sx, sz);
+      batcher.addCylinder('iron', px, 0.0, 2.85, pz, 0.045, 0.045, 6);
+    }
+    const [rx, rz] = toWorld(sx, 0);
+    batcher.addRotatedBox('iron', rx, 2.82, rz, 0.05, 0.05, fl * 2, 0, rotY, 0, 0.6);
+  }
+  for (const sz of [-fl, fl]) {
+    const [rx, rz] = toWorld(0, sz);
+    batcher.addRotatedBox('iron', rx, 2.82, rz, fw * 2, 0.05, 0.05, 0, rotY, 0, 0.6);
+  }
+}
+
+/** River Marina with floating timber pontoons, finger slips, moored yachts & sailboats, and a quay Harbormaster boathouse */
+function addRiverMarina(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  riverDef: SettlementSpec['riverDef'],
+  bridges: BridgeDef[],
+  bounds: SettlementSpec['bounds'],
+  seed: number
+): void {
+  if (!riverDef.enabled) return;
+  // Find a calm stretch of north bank clear of all bridges
+  let marinaX = (bounds.minX + bounds.maxX) * 0.5;
+  let found = false;
+  const candidates = [
+    bounds.minX + (bounds.maxX - bounds.minX) * 0.22,
+    bounds.minX + (bounds.maxX - bounds.minX) * 0.78,
+    bounds.minX + (bounds.maxX - bounds.minX) * 0.35,
+    bounds.minX + (bounds.maxX - bounds.minX) * 0.65,
+    bounds.maxX + 18,
+  ];
+  for (const cx of candidates) {
+    const clear = bridges.every((b) => Math.abs(cx - (b.x0 + b.x1) * 0.5) > b.width * 1.5 + 18);
+    if (clear) {
+      marinaX = cx;
+      found = true;
+      break;
+    }
+  }
+  if (!found) return;
+
+  const rz = sampleRiverCenterZ(riverDef, marinaX);
+  const bankZ = rz - riverDef.halfWidth;
+  const dzdx = (sampleRiverCenterZ(riverDef, marinaX + 4) - sampleRiverCenterZ(riverDef, marinaX - 4)) / 8;
+  const rotY = -Math.atan(dzdx);
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  const toWorld = (lx: number, lz: number): [number, number] => [
+    marinaX + lx * cosR + lz * sinR,
+    bankZ - lx * sinR + lz * cosR,
+  ];
+
+  const marinaLen = 28;
+  const pontoonZ = 2.6;
+  // 1. Floating main timber pontoon walkway + access gangway from stone quay
+  const [px, pz] = toWorld(0, pontoonZ);
+  batcher.addRotatedBox('accentWood', px, -0.24, pz, marinaLen, 0.16, 1.5, 0, rotY, 0, 1.4);
+  const [gx, gz] = toWorld(-marinaLen * 0.35, pontoonZ * 0.5);
+  batcher.addRotatedBox('accentWood', gx, -0.14, gz, 1.8, 0.12, pontoonZ + 0.8, 0, rotY, 0, 1.2);
+
+  // 2. 5 perpendicular finger slips + wooden mooring pilings + moored yachts & sailboats!
+  const slips = 5;
+  const slipPitch = (marinaLen - 3.0) / (slips - 1);
+  for (let i = 0; i < slips; i++) {
+    const lx = -((slips - 1) * slipPitch) * 0.5 + i * slipPitch;
+    const [fx, fz] = toWorld(lx, pontoonZ + 2.6);
+    batcher.addRotatedBox('accentWood', fx, -0.25, fz, 0.72, 0.14, 4.4, 0, rotY, 0, 1.2);
+    // Mooring pilings
+    for (const pzOff of [pontoonZ - 0.65, pontoonZ + 4.7]) {
+      const [pilX, pilZ] = toWorld(lx, pzOff);
+      batcher.addCylinder('counterWood', pilX, -1.65, 0.42, pilZ, 0.11, 0.10, 8);
+    }
+
+    // Moored yacht or sailboat in every slip!
+    if (i < slips - 1) {
+      const boatX = lx + slipPitch * 0.5;
+      const boatZ = pontoonZ + 3.0;
+      const [bx, bz] = toWorld(boatX, boatZ);
+      const isSailboat = (seed + i) % 2 === 0;
+      const hullMat: ShopMatKey = i % 3 === 0 ? 'denim' : 'trim';
+
+      // Sculpted boat hull + teak deck + bow point
+      batcher.addRotatedBox(hullMat, bx, -0.34, bz, 1.85, 0.58, 5.2, 0, rotY, 0, 1.5);
+      batcher.addRotatedBox('accentWood', bx, -0.04, bz, 1.52, 0.08, 4.6, 0, rotY, 0, 1.2);
+      // Cabin superstructure + tinted wrap-around windshield
+      const [cabX, cabZ] = toWorld(boatX, boatZ - 0.55);
+      batcher.addRotatedBox('trim', cabX, 0.28, cabZ, 1.28, 0.56, 2.15, 0, rotY, 0, 1.2);
+      batcher.addRotatedBox('upperRoomDim', cabX, 0.34, cabZ, 1.32, 0.28, 1.75, 0, rotY, 0, 1.0);
+
+      if (isSailboat) {
+        // Tall slender aluminum sailboat mast + boom + crisp triangular white sail!
+        const [mx, mz] = toWorld(boatX, boatZ + 0.15);
+        batcher.addCylinder('steel', mx, 0.52, 6.2, mz, 0.055, 0.03, 8);
+        const [boomX, boomZ] = toWorld(boatX, boatZ - 0.95);
+        batcher.addRotatedBox('steel', boomX, 1.35, boomZ, 0.06, 0.06, 2.2, 0, rotY, 0, 0.8);
+        // Furled/partially-raised white mainsail triangle
+        const pMastTop: [number, number, number] = [mx, 5.95, mz];
+        const pMastBot: [number, number, number] = [mx, 1.40, mz];
+        const [aftX, aftZ] = toWorld(boatX, boatZ - 1.95);
+        const pBoomEnd: [number, number, number] = [aftX, 1.40, aftZ];
+        batcher.addTriangleUV('trim', pMastBot, pBoomEnd, pMastTop, [0, 0], [1, 0], [0, 1]);
+        batcher.addTriangleUV('trim', pBoomEnd, pMastBot, pMastTop, [1, 0], [0, 0], [0, 1]);
+      } else {
+        // Motor yacht flybridge visor + radar arch
+        const [fbX, fbZ] = toWorld(boatX, boatZ - 0.75);
+        batcher.addRotatedBox('trim', fbX, 0.72, fbZ, 1.15, 0.14, 1.25, 0, rotY, 0, 1.0);
+        batcher.addCylinder('steel', fbX, 0.78, 1.45, fbZ, 0.03, 0.02, 6);
+      }
+    }
+  }
+
+  // 3. Harbormaster / Yacht Club Boathouse on the stone quay
+  const [bhX, bhZ] = toWorld(-marinaLen * 0.35, -1.75);
+  batcher.addRotatedBox('upperWall', bhX, 1.45, bhZ, 4.6, 2.9, 3.0, 0, rotY, 0, 1.8);
+  batcher.addRotatedBox('roof', bhX, 3.12, bhZ, 5.1, 0.48, 3.5, 0, rotY, 0, 1.6);
+  batcher.addRotatedBox('upperRoomWarm', bhX, 1.45, bhZ + 1.52, 2.2, 1.25, 0.08, 0, rotY, 0, 1.0);
+}
+
 export function generateSettlementScene(
   settlement: SettlementSpec,
   style: StyleKey,
@@ -1138,6 +1553,9 @@ export function generateSettlementScene(
       const bankOffset = Math.max(1.8, riverDef.halfWidth - 2.35);
       addRiverBarge(batcher, bx, rz + side * bankOffset, rotY, 10.5 + (idx % 3) * 1.8, settlement.seed + idx * 53);
     });
+
+    // Dedicated River Marina with floating timber pontoons, finger slips, yachts, sailboats & harbormaster boathouse
+    addRiverMarina(batcher, riverDef, settlement.bridges, bounds, settlement.seed);
   } else {
     envBatcher.addBox('grass', -horizonX, -0.35, -horizonZ, horizonX, -0.24, horizonZ, 24.0);
   }
@@ -1321,6 +1739,27 @@ export function generateSettlementScene(
           foliage.addArchitecturalTree(blk.cx, 0.02, blk.cz, 0.95, treeSeed++, foliagePalette);
         } else if (showTerrace) {
           addMorrisColumn(batcher, blk.cx, blk.cz);
+        }
+      }
+      continue;
+    }
+
+    if (blk.kind === 'stadium') {
+      addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.8);
+      addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
+      addSportsStadium(batcher, envBatcher, blk, style);
+      continue;
+    }
+
+    if (blk.kind === 'tennis') {
+      addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.6);
+      addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
+      addTennisCourts(batcher, blk, style);
+      for (const [vx, vz] of blk.poly) {
+        const tx = blk.cx + (vx - blk.cx) * 0.84;
+        const tz = blk.cz + (vz - blk.cz) * 0.84;
+        if (accentRng() < 0.55) {
+          foliage.addArchitecturalTree(tx, 0.01, tz, 0.88, treeSeed++, foliagePalette);
         }
       }
       continue;
@@ -1577,7 +2016,7 @@ export function generateSettlementScene(
   // === 5. CIVIC LANDMARKS ===
   let maxY = GROUND_STORY_H;
   for (const lm of settlement.landmarks) {
-    addLandmark(batcher, lm);
+    addLandmark(batcher, lm, style);
     maxY = Math.max(maxY, lm.height + 4.0);
   }
 

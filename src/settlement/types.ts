@@ -56,7 +56,7 @@ export interface RoadEdge {
   isBridge: boolean;
 }
 
-export type BlockKind = 'urban' | 'square' | 'park' | 'island';
+export type BlockKind = 'urban' | 'square' | 'park' | 'island' | 'stadium' | 'tennis';
 
 export interface UrbanBlock {
   id: string;
@@ -102,7 +102,7 @@ export interface LandmarkDef {
   width: number;
   depth: number;
   height: number;
-  kind: 'bell_tower' | 'clock_tower' | 'shrine' | 'pagoda';
+  kind: 'bell_tower' | 'clock_tower' | 'pagoda' | 'shrine' | 'cathedral' | 'church' | 'hindu_temple';
   label: string;
 }
 
