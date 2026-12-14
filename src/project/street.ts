@@ -1148,6 +1148,83 @@ export function generateStreetScene(
           reserve(sx, northLampZ - 0.18, 0.72);
         }
       }
+
+      // Cast-iron road manhole covers & curb storm drain grates
+      const roadMidZ = (roadMinZ + roadMaxZ) * 0.5;
+      for (let mx = swMinX + 5.5; mx <= swMaxX - 5.5; mx += 14.0) {
+        const mz = roadMidZ + ((Math.round(mx) % 2 === 0 ? 1 : -1) * Math.min(1.6, (roadMaxZ - roadMinZ) * 0.22));
+        streetBatcher.addCylinder('iron', mx, -0.140, -0.131, mz, 0.44, 0.44, 14);
+        streetBatcher.addCylinder('steel', mx, -0.132, -0.129, mz, 0.38, 0.38, 14);
+      }
+      for (let gx = swMinX + 4.0; gx <= swMaxX - 4.0; gx += 12.5) {
+        streetBatcher.addBox('iron', gx - 0.34, -0.139, roadMinZ + 0.04, gx + 0.34, -0.130, roadMinZ + 0.42, 0.8);
+        if (bothSides) {
+          streetBatcher.addBox('iron', gx - 0.34, -0.139, roadMaxZ - 0.42, gx + 0.34, -0.130, roadMaxZ - 0.04, 0.8);
+        }
+      }
+
+      // Glowing Japanese sidewalk vending machines (iconic in Tokyo Yokocho!)
+      if (style === 'style-c') {
+        const vmZ = roadMinZ - 2.65;
+        let vmIdx = 0;
+        for (let vx = swMinX + 4.8; vx <= swMaxX - 4.8; vx += 14.5) {
+          if (canPlace(vx, vmZ, 0.65, 1.1)) {
+            const bodyMat: ShopMatKey = vmIdx % 2 === 0 ? 'trim' : 'flowerRed';
+            vmIdx++;
+            // Main cabinet + glowing drink display window + colorful drink rows + dark pickup chute
+            streetBatcher.addBeveledBox(bodyMat, vx - 0.52, 0.0, vmZ - 0.34, vx + 0.52, 1.84, vmZ + 0.34, 0.02, 1.0);
+            streetBatcher.addBox('lampGlobe', vx - 0.44, 0.88, vmZ + 0.32, vx + 0.44, 1.68, vmZ + 0.36, 1.0);
+            streetBatcher.addBox('flowerRed', vx - 0.38, 1.44, vmZ + 0.365, vx + 0.38, 1.54, vmZ + 0.38, 0.8);
+            streetBatcher.addBox('mint', vx - 0.38, 1.22, vmZ + 0.365, vx + 0.38, 1.32, vmZ + 0.38, 0.8);
+            streetBatcher.addBox('denim', vx - 0.38, 1.00, vmZ + 0.365, vx + 0.38, 1.10, vmZ + 0.38, 0.8);
+            streetBatcher.addBox('iron', vx - 0.38, 0.24, vmZ + 0.32, vx + 0.38, 0.62, vmZ + 0.36, 0.8);
+            reserve(vx, vmZ, 0.78);
+          }
+        }
+      }
+
+      // Overhead urban utility poles + sagging catenary power cables (Tokyo, Mumbai, Chinese streets)
+      if (style === 'style-c' || style === 'style-f' || style === 'style-g') {
+        const poleZ = roadMinZ - 0.48;
+        const poleXs: number[] = [];
+        for (let px = swMinX + 3.2; px <= swMaxX - 3.2; px += 17.5) {
+          if (canPlace(px, poleZ, 0.30, 0.65)) {
+            poleXs.push(px);
+            // Tapered concrete utility pole + transformer drum + 2 crossarms + ceramic insulators
+            streetBatcher.addCylinder('curb', px, -0.01, 8.2, poleZ, 0.16, 0.11, 10);
+            streetBatcher.addCylinder('iron', px, 6.2, 6.95, poleZ + 0.24, 0.18, 0.18, 10);
+            for (const armY of [7.15, 7.85]) {
+              streetBatcher.addBox('iron', px - 0.05, armY - 0.04, poleZ - 0.78, px + 0.05, armY + 0.04, poleZ + 0.78, 0.6);
+              for (const oz of [-0.62, 0.62]) {
+                streetBatcher.addCylinder('trim', px, armY + 0.04, armY + 0.16, poleZ + oz, 0.045, 0.035, 6);
+              }
+            }
+            reserve(px, poleZ, 0.42);
+          }
+        }
+        // Sagging catenary power cables connecting consecutive utility poles
+        for (let pi = 0; pi < poleXs.length - 1; pi++) {
+          const x0 = poleXs[pi];
+          const x1 = poleXs[pi + 1];
+          const segs = 6;
+          for (const [armY, oz, sag] of [
+            [7.98, -0.62, 0.55],
+            [7.98, 0.62, 0.52],
+            [7.28, -0.62, 0.68],
+            [7.28, 0.62, 0.64],
+          ] as [number, number, number][]) {
+            for (let si = 0; si < segs; si++) {
+              const t0 = si / segs;
+              const t1 = (si + 1) / segs;
+              const ax = x0 + (x1 - x0) * t0;
+              const bx = x0 + (x1 - x0) * t1;
+              const ay = armY - Math.sin(t0 * Math.PI) * sag;
+              const by = armY - Math.sin(t1 * Math.PI) * sag;
+              streetBatcher.addOrientedCylinder('iron', [ax, ay, poleZ + oz], [bx, by, poleZ + oz], 0.015, 0.015, 4);
+            }
+          }
+        }
+      }
     }
 
     // Potted bay laurels & chalkboard easels outside qualifying terrace entrances

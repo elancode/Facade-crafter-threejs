@@ -3341,14 +3341,50 @@ function buildRoofPatch(
     const chX = x0 + Math.min(1.2, w * 0.25);
     const chZ = z0 + Math.min(1.1, d * 0.25);
     if (style === 'style-c') {
-      b.addBox('cornice', chX - 0.30, y + 0.025, chZ - 0.30, chX + 0.30, y + 0.52, chZ + 0.30, 0.8);
-      b.addCylinder('steel', chX, y + 0.52, y + 1.68, chZ, 0.13, 0.12, 14);
-      b.addCylinder('iron', chX, y + 1.68, y + 1.80, chZ, 0.21, 0.05, 14);
-      const scX = x1 - 1.1;
-      const scZ = z0 + 1.0;
-      if (w >= 4.2 && d >= 3.8) {
-        for (let sl = 0; sl < 6; sl++) {
-          b.addBox('shopfront', scX - 0.55 + sl * 0.20, y + 0.03, scZ - 0.38, scX - 0.49 + sl * 0.20, y + 0.92, scZ + 0.38, 0.8);
+      // Tokyo rooftop architecture: elevator stairwell bulkhead + dual commercial HVAC chillers + water tank + safety handrail + antenna
+      if (w >= 3.6 && d >= 3.2) {
+        const bhX = x0 + Math.min(1.85, w * 0.30);
+        const bhZ = z0 + Math.min(1.65, d * 0.30);
+        const bhW = Math.min(2.3, w * 0.32);
+        const bhD = Math.min(1.9, d * 0.28);
+        const bhH = 1.95;
+        b.addBox('upperWall', bhX - bhW * 0.5, y + 0.02, bhZ - bhD * 0.5, bhX + bhW * 0.5, y + bhH, bhZ + bhD * 0.5, 1.4);
+        b.addBeveledBox('iron', bhX - bhW * 0.54, y + bhH, bhZ - bhD * 0.54, bhX + bhW * 0.54, y + bhH + 0.12, bhZ + bhD * 0.54, 0.015, 1.0);
+        b.addBox('iron', bhX - 0.36, y + 0.04, bhZ + bhD * 0.5 - 0.02, bhX + 0.36, y + 1.55, bhZ + bhD * 0.5 + 0.04, 0.6);
+        // Japanese rooftop fiberglass/steel water tank atop bulkhead or beside it
+        const tkX = x1 - Math.min(1.45, w * 0.24);
+        const tkZ = z0 + Math.min(1.45, d * 0.26);
+        b.addBox('iron', tkX - 0.55, y + 0.02, tkZ - 0.45, tkX + 0.55, y + 0.42, tkZ + 0.45, 0.8);
+        b.addBox('trim', tkX - 0.52, y + 0.42, tkZ - 0.42, tkX + 0.52, y + 1.38, tkZ + 0.42, 1.2);
+        b.addCylinder('steel', tkX, y + 1.38, y + 1.52, tkZ, 0.24, 0.22, 10);
+      }
+      // Dual commercial HVAC condenser bank with dark fan grilles
+      const hvX = x1 - Math.min(1.8, w * 0.30);
+      const hvZ = z1 - Math.min(1.5, d * 0.28);
+      for (const ox of [-0.52, 0.52]) {
+        if (hvX + ox - 0.42 < x0 + 0.4 || hvX + ox + 0.42 > x1 - 0.4) continue;
+        b.addBox('steel', hvX + ox - 0.38, y + 0.06, hvZ - 0.28, hvX + ox + 0.38, y + 0.92, hvZ + 0.28, 1.0);
+        b.addBox('iron', hvX + ox - 0.30, y + 0.92, hvZ - 0.22, hvX + ox + 0.30, y + 0.97, hvZ + 0.22, 0.6);
+        b.addBox('iron', hvX + ox - 0.26, y + 0.20, hvZ + 0.27, hvX + ox + 0.26, y + 0.78, hvZ + 0.30, 0.6);
+      }
+      // Exhaust flue + TV antenna mast + steel parapet safety rail
+      b.addBox('cornice', chX - 0.28, y + 0.025, chZ - 0.28, chX + 0.28, y + 0.52, chZ + 0.28, 0.8);
+      b.addCylinder('steel', chX, y + 0.52, y + 1.75, chZ, 0.13, 0.12, 12);
+      b.addCylinder('iron', chX, y + 1.75, y + 1.88, chZ, 0.20, 0.05, 12);
+      const ax = x1 - 0.65;
+      const az = z1 - 0.65;
+      b.addCylinder('iron', ax, y + 0.04, y + 2.55, az, 0.024, 0.014, 6);
+      b.addBox('iron', ax - 0.44, y + 2.15, az - 0.012, ax + 0.44, y + 2.18, az + 0.012, 0.4);
+      b.addBox('iron', ax - 0.28, y + 2.40, az - 0.012, ax + 0.28, y + 2.43, az + 0.012, 0.4);
+      // Crisp tubular rooftop safety guardrail along front parapet
+      if (southSpans.length > 0 && w >= 3.2) {
+        const railY = y + paraH + 0.62;
+        b.addBox('iron', x0 + 0.30, railY, z1 - 0.16, x1 - 0.30, railY + 0.035, z1 - 0.12, 0.5);
+        b.addBox('iron', x0 + 0.30, railY - 0.30, z1 - 0.16, x1 - 0.30, railY - 0.27, z1 - 0.12, 0.5);
+        const posts = Math.max(3, Math.round((w - 0.6) / 1.5) + 1);
+        for (let pi = 0; pi < posts; pi++) {
+          const px = x0 + 0.30 + ((w - 0.60) * pi) / (posts - 1);
+          b.addBox('iron', px - 0.018, y + paraH, z1 - 0.16, px + 0.018, railY + 0.03, z1 - 0.12, 0.4);
         }
       }
     } else {
@@ -4564,6 +4600,34 @@ function populateBuildingArchitecture(
       else if(tokyoHousing && spec) buildTokyoUpper(batcher,frame,vp.v0,vp.v1,spec,foliage);
       else if(spec && (spec.type==='Office'||spec.type==='Warehouse')) buildPlainGround(batcher,frame,vp.v0,vp.v1,spec,style,foliage);
       else buildUpperFacade(batcher, foliage, frame, vp.v0, vp.v1, style, contextBoxes, spec, studioOpts);
+    }
+
+    // Lived-in facade micro-detail: vertical rainwater downspout/conduit & wall-mounted AC condenser units
+    if (!isMidDetail && frame.width >= 3.2 && vp.v1 >= GROUND_STORY_H + 1.2) {
+      const pipeS = 0.22;
+      const pipeY0 = Math.max(0.15, vp.v0);
+      const pipeY1 = vp.v1 - 0.15;
+      if (pipeY1 - pipeY0 > 2.2) {
+        const [px, , pz] = frame.pt(pipeS, pipeY0, 0.075);
+        batcher.addCylinder('iron', px, pipeY0, pipeY1, pz, 0.042, 0.042, 6);
+        for (let cy = pipeY0 + 1.2; cy < pipeY1 - 0.6; cy += 2.6) {
+          batcher.addCylinder('iron', px, cy - 0.03, cy + 0.03, pz, 0.056, 0.056, 6);
+        }
+      }
+      // External wall-mounted AC compressor boxes on dense urban styles (Tokyo, Chinese, Mumbai, Midtown)
+      if (style === 'style-c' || style === 'style-g' || style === 'style-f' || style === 'style-d') {
+        const acStartY = Math.max(vp.v0 + 0.5, GROUND_STORY_H + 0.55);
+        for (let ay = acStartY; ay < vp.v1 - 1.1; ay += UPPER_STORY_H) {
+          const roll = hash2(Math.round(frame.plane * 7 + ay * 3), Math.round(frame.u0 * 11 + (spec?.seed ?? 1)));
+          if (roll > 0.58) continue;
+          const acS = roll < 0.28 ? 0.58 : frame.width - 0.58;
+          if (acS < 0.45 || acS > frame.width - 0.45) continue;
+          frame.addBox(batcher, 'trim', acS - 0.34, ay, 0.02, acS + 0.34, ay + 0.48, 0.34, 0.8);
+          frame.addBox(batcher, 'iron', acS - 0.24, ay + 0.07, 0.33, acS + 0.12, ay + 0.41, 0.36, 0.6);
+          frame.addBox(batcher, 'iron', acS - 0.30, ay - 0.06, 0.01, acS - 0.24, ay + 0.01, 0.32, 0.5);
+          frame.addBox(batcher, 'iron', acS + 0.24, ay - 0.06, 0.01, acS + 0.30, ay + 0.01, 0.32, 0.5);
+        }
+      }
     }
   }
 

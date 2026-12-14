@@ -258,6 +258,7 @@ export class WebGPUStudioViewport {
   private studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS;
   private lastState: MassingState | null = null;
   private isSettlementActive = false;
+  private isStreetActive = false;
   private settlementFogEnabled = false;
   private skyDomeMesh: THREE.Mesh | null = null;
   private skyDomeTexCache = new Map<LightingKey, THREE.CanvasTexture>();
@@ -675,10 +676,10 @@ export class WebGPUStudioViewport {
     this.renderer.toneMapping = L.tone;
     this.renderer.toneMappingExposure = this.studioOptions.exposure ?? L.exposure;
     this.scene.environmentIntensity = L.envIntensity;
-    if (this.isSettlementActive) {
+    if (this.isSettlementActive || this.isStreetActive) {
       const skyHex = key === 'mood-c' ? '#17223d' : key === 'mood-b' ? '#d8b496' : '#cfe0f0';
       this.scene.background = new THREE.Color(skyHex);
-      this.scene.fog = this.settlementFogEnabled ? new THREE.Fog(skyHex, 360, 820) : null;
+      this.scene.fog = this.isSettlementActive && this.settlementFogEnabled ? new THREE.Fog(skyHex, 360, 820) : null;
       this.updateSkyDome(key, true);
     } else {
       this.scene.background = null;
@@ -955,6 +956,7 @@ export class WebGPUStudioViewport {
   ): void {
     this.lastState = state;
     this.isSettlementActive = Boolean(settlement);
+    this.isStreetActive = Boolean(street);
     this.settlementFogEnabled = Boolean(settlement?.fog);
     this.currentStyle = style;
     this.lastToggleA = toggleA;
@@ -982,7 +984,7 @@ export class WebGPUStudioViewport {
       const radius = Math.max(8, 0.5 * Math.hypot(sz.x, sz.y, sz.z));
       const maxDist = Math.max(this.config.scale.maxCamDist, radius * 5.2);
       this.controls.maxDistance = maxDist;
-      const nextFar = Math.max(this.isSettlementActive ? 1450 : 320, maxDist * 4.5);
+      const nextFar = Math.max(this.isSettlementActive || this.isStreetActive ? 1450 : 320, maxDist * 4.5);
       if (Math.abs(this.camera.far - nextFar) > 10) {
         this.camera.far = nextFar;
         this.camera.updateProjectionMatrix();

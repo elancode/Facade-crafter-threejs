@@ -1213,6 +1213,7 @@ export class ShopfrontMaterials {
   private interiorWallMats: THREE.MeshStandardMaterial[] = [];
   private interiorCeilMats: THREE.MeshStandardMaterial[] = [];
   private interiorFloorMats: THREE.MeshStandardMaterial[] = [];
+  private streetMats: THREE.MeshStandardMaterial[] = [];
 
   private canvasTextures: THREE.CanvasTexture[] = [];
   private leafTextures: FoliageTextureMaps;
@@ -1746,6 +1747,11 @@ export class ShopfrontMaterials {
         roughness: 0.9,
       })
     );
+
+    for (const sm of [romanStreetMat, parisPaveStreetMat, sohoBelgianStreetMat, streetMat, caliCoastalStreetMat]) {
+      this.streetMats.push(sm);
+      this.envTargets.push(sm);
+    }
 
     const crosswalkMat = this.track(
       new THREE.MeshStandardMaterial({
@@ -3577,9 +3583,17 @@ export class ShopfrontMaterials {
 
     // Upper apartment windows: cozy warm glow in some rooms at night
     const upWarm = isEvening ? 1.45 : isApero ? 0.38 : 0.1;
-    const upDim = isEvening ? 0.22 : isApero ? 0.08 : 0.03;
+    const upDim = isEvening ? 0.16 : isApero ? 0.06 : 0.02;
     for (const m of this.upperWarmMats) m.emissiveIntensity = upWarm;
     for (const m of this.upperDimMats) m.emissiveIntensity = upDim;
+
+    // Subtle after-rain wet-asphalt reflection sheen in Evening mode so neon & streetlamps shimmer on the road
+    const roadRough = isEvening ? 0.42 : isApero ? 0.78 : 0.86;
+    const roadEnv = isEvening ? 1.45 : isApero ? 0.60 : 0.45;
+    for (const m of this.streetMats) {
+      m.roughness = roadRough;
+      m.envMapIntensity = roadEnv;
+    }
 
     void isMorning;
   }
