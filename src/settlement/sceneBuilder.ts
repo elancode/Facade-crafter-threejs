@@ -28,7 +28,7 @@ import {
   sampleRiverCenterZ,
 } from './types';
 
-type EnvMatKey = 'water' | 'grass' | 'riverbed' | 'quayStone';
+type EnvMatKey = 'water' | 'grass' | 'hill' | 'riverbed' | 'quayStone';
 type Pt2 = [number, number];
 
 /** Triangulate any simple polygon (convex OR concave!) cleanly for raised block islands */
@@ -319,7 +319,7 @@ function addMorrisColumn(
   batcher.addCylinder('brass', cx, 3.65, 4.15, cz, 0.06, 0.02, 8);
 }
 
-/** Clean low-poly realistic parked sedan/compact car aligned along curb */
+/** Sculpted low-poly urban sedan with sloped windshields, bumpers, headlights, taillights & hubcaps */
 function addParkedCar(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
   cx: number,
@@ -328,21 +328,50 @@ function addParkedCar(
   paintMat: ShopMatKey
 ): void {
   const y0 = -0.14;
-  // Lower chassis body
-  batcher.addRotatedBox(paintMat, cx, y0 + 0.52, cz, 1.72, 0.64, 4.15, 0, rotY, 0, 1.5);
-  // Greenhouse cabin
-  const cX = cx - Math.sin(rotY) * 0.22;
-  const cZ = cz - Math.cos(rotY) * 0.22;
-  batcher.addRotatedBox(paintMat, cX, y0 + 1.08, cZ, 1.48, 0.52, 2.15, 0, rotY, 0, 1.5);
-  batcher.addRotatedBox('upperGlass', cX, y0 + 1.06, cZ, 1.51, 0.36, 1.98, 0, rotY, 0, 1.0);
-  // 4 Wheels
   const cosR = Math.cos(rotY);
   const sinR = Math.sin(rotY);
-  for (const sx of [-0.82, 0.82]) {
-    for (const sz of [-1.25, 1.25]) {
-      const wx = cx + sx * cosR + sz * sinR;
-      const wz = cz - sx * sinR + sz * cosR;
-      batcher.addRotatedBox('iron', wx, y0 + 0.28, wz, 0.24, 0.54, 0.54, 0, rotY, 0, 1.0);
+  const localPt = (lx: number, lz: number): [number, number] => [
+    cx + lx * cosR + lz * sinR,
+    cz - lx * sinR + lz * cosR,
+  ];
+
+  // Grounded underbody contact shadow pad
+  batcher.addRotatedBox('iron', cx, y0 + 0.02, cz, 1.82, 0.02, 4.25, 0, rotY, 0, 1.0);
+  // Dark lower rocker sills + front/rear bumpers
+  batcher.addRotatedBox('iron', cx, y0 + 0.28, cz, 1.70, 0.22, 4.30, 0, rotY, 0, 1.2);
+  // Main lower body beltline
+  batcher.addRotatedBox(paintMat, cx, y0 + 0.56, cz, 1.76, 0.44, 4.18, 0, rotY, 0, 1.5);
+  // Tapered front hood (slightly lower)
+  const [hx, hz] = localPt(0, 1.28);
+  batcher.addRotatedBox(paintMat, hx, y0 + 0.74, hz, 1.66, 0.14, 1.45, 0.06, rotY, 0, 1.5);
+  // Rear trunk deck
+  const [tx, tz] = localPt(0, -1.48);
+  batcher.addRotatedBox(paintMat, tx, y0 + 0.76, tz, 1.66, 0.16, 0.96, -0.04, rotY, 0, 1.5);
+  // Greenhouse roof + recessed dark glazing
+  const [rx, rz] = localPt(0, -0.18);
+  batcher.addRotatedBox(paintMat, rx, y0 + 1.26, rz, 1.40, 0.08, 1.52, 0, rotY, 0, 1.5);
+  batcher.addRotatedBox('upperGlass', rx, y0 + 1.00, rz, 1.44, 0.44, 1.62, 0, rotY, 0, 1.0);
+  // Sloped front windshield & rear glass
+  const [fx, fz] = localPt(0, 0.66);
+  batcher.addRotatedBox('upperGlass', fx, y0 + 0.99, fz, 1.42, 0.54, 0.08, -0.58, rotY, 0, 1.0);
+  const [bx, bz] = localPt(0, -0.98);
+  batcher.addRotatedBox('upperGlass', bx, y0 + 0.99, bz, 1.42, 0.50, 0.08, 0.54, rotY, 0, 1.0);
+  // Front grille + glowing headlights + red taillights
+  const [gx, gz] = localPt(0, 2.10);
+  batcher.addRotatedBox('iron', gx, y0 + 0.46, gz, 0.96, 0.22, 0.08, 0, rotY, 0, 1.0);
+  for (const sx of [-0.62, 0.62]) {
+    const [hlx, hlz] = localPt(sx, 2.09);
+    batcher.addRotatedBox('lampGlobe', hlx, y0 + 0.56, hlz, 0.30, 0.14, 0.08, 0, rotY, 0, 1.0);
+    const [tlx, tlz] = localPt(sx, -2.09);
+    batcher.addRotatedBox('flowerRed', tlx, y0 + 0.58, tlz, 0.34, 0.14, 0.08, 0, rotY, 0, 1.0);
+  }
+  // 4 Wheels with metallic silver rims
+  for (const sx of [-0.84, 0.84]) {
+    for (const sz of [-1.24, 1.24]) {
+      const [wx, wz] = localPt(sx, sz);
+      batcher.addRotatedBox('iron', wx, y0 + 0.29, wz, 0.22, 0.54, 0.54, 0, rotY, 0, 1.0);
+      const [hubx, hubz] = localPt(sx + Math.sign(sx) * 0.04, sz);
+      batcher.addRotatedBox('steel', hubx, y0 + 0.29, hubz, 0.18, 0.30, 0.30, 0, rotY, 0, 1.0);
     }
   }
 }
@@ -463,7 +492,7 @@ function addRiverBarge(
   batcher.addCylinder('brass', cx + cosR * bowOff, hullY + 0.35, hullY + 1.45, cz - sinR * bowOff, 0.05, 0.03, 6);
 }
 
-/** Gentle layered green rolling hills ringing the distant horizon so the ground never ends abruptly */
+/** Soft atmospheric distant hills ringing the horizon (broad low ridges, zero tiled grass stripes) */
 function addDistantHillsRing(
   envBatcher: MaterialGeometryBatcher<EnvMatKey>,
   cx: number,
@@ -474,24 +503,24 @@ function addDistantHillsRing(
   seed: number
 ): void {
   const rng = seeded(seed ^ 0x51a9c3);
-  const count = 42;
+  const count = 38;
   for (let i = 0; i < count; i++) {
     const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.14;
     const dist = innerR + rng() * (outerR - innerR);
     const hx = cx + Math.cos(ang) * dist;
     const hz = cz + Math.sin(ang) * dist;
-    if (riverDef.enabled && Math.abs(hz - sampleRiverCenterZ(riverDef, hx)) < riverDef.halfWidth + 24) {
+    if (riverDef.enabled && Math.abs(hz - sampleRiverCenterZ(riverDef, hx)) < riverDef.halfWidth + 28) {
       continue;
     }
-    const baseR = 46 + rng() * 58;
-    const h1 = 6.5 + rng() * 14.5;
-    const h2 = 3.0 + rng() * 7.5;
-    envBatcher.addCylinder('grass', hx, -1.2, h1, hz, baseR, baseR * 0.52, 12);
-    envBatcher.addCylinder('grass', hx, h1 - 0.4, h1 + h2, hz, baseR * 0.52, baseR * 0.14, 10);
+    const baseR = 64 + rng() * 68;
+    const h1 = 4.2 + rng() * 8.5;
+    const h2 = 2.0 + rng() * 4.5;
+    envBatcher.addCylinder('hill', hx, -1.2, h1, hz, baseR, baseR * 0.58, 16);
+    envBatcher.addCylinder('hill', hx, h1 - 0.4, h1 + h2, hz, baseR * 0.58, baseR * 0.18, 14);
   }
 }
 
-/** Cantilevered dark-iron traffic signal pole for major 4-way urban intersections */
+/** Cantilevered metallic traffic signal pole with hooded visors and recessed signal lenses */
 function addTrafficSignal(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
   cx: number,
@@ -500,18 +529,29 @@ function addTrafficSignal(
 ): void {
   const cosR = Math.cos(rotY);
   const sinR = Math.sin(rotY);
-  batcher.addCylinder('iron', cx, 0.0, 4.9, cz, 0.11, 0.08, 8);
+  // Base flange + tapered mast
+  batcher.addCylinder('iron', cx, 0.0, 0.35, cz, 0.18, 0.14, 10);
+  batcher.addCylinder('iron', cx, 0.35, 4.95, cz, 0.11, 0.08, 10);
   const armLen = 2.6;
   const armX = cx + cosR * (armLen * 0.5);
   const armZ = cz - sinR * (armLen * 0.5);
-  batcher.addRotatedBox('iron', armX, 4.75, armZ, armLen, 0.10, 0.10, 0, rotY, 0, 1.0);
-  // Signal head housing + glowing lenses
+  batcher.addRotatedBox('iron', armX, 4.78, armZ, armLen, 0.09, 0.09, 0, rotY, 0, 1.0);
+  // Signal head housing + backplate + hooded visors over red/amber/green lenses
   const headX = cx + cosR * (armLen - 0.35);
   const headZ = cz - sinR * (armLen - 0.35);
-  batcher.addRotatedBox('iron', headX, 4.45, headZ, 0.34, 0.88, 0.28, 0, rotY, 0, 1.0);
-  batcher.addSphere('flowerRed', headX, 4.68, headZ + 0.14, 0.075, 6, 6);
-  batcher.addSphere('pastryGold', headX, 4.45, headZ + 0.14, 0.075, 6, 6);
-  batcher.addSphere('lampGlobe', headX, 4.22, headZ + 0.14, 0.075, 6, 6);
+  const faceX = sinR;
+  const faceZ = cosR;
+  batcher.addRotatedBox('iron', headX, 4.44, headZ, 0.40, 0.94, 0.24, 0, rotY, 0, 1.0);
+  const lenses: [ShopMatKey, number][] = [
+    ['flowerRed', 4.70],
+    ['pastryGold', 4.44],
+    ['mint', 4.18],
+  ];
+  for (const [mat, ly] of lenses) {
+    batcher.addSphere(mat, headX + faceX * 0.13, ly, headZ + faceZ * 0.13, 0.08, 8, 8);
+    // Sun visor hood above each lens
+    batcher.addRotatedBox('iron', headX + faceX * 0.19, ly + 0.08, headZ + faceZ * 0.19, 0.22, 0.03, 0.16, 0, rotY, 0, 1.0);
+  }
 }
 
 function addWoodenPierAndBoat(
@@ -878,14 +918,14 @@ export function generateSettlementScene(
     envBatcher.addBox('grass', -horizonX, -0.35, -horizonZ, horizonX, -0.24, horizonZ, 24.0);
   }
 
-  // Distant rolling green horizon hills so the flat ground never meets the sky abruptly
+  // Distant atmospheric horizon hills (pushed far enough back so they read as soft distant ridges)
   const boundsSpan = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
   addDistantHillsRing(
     envBatcher,
     (bounds.minX + bounds.maxX) * 0.5,
     (bounds.minZ + bounds.maxZ) * 0.5,
-    Math.max(boundsSpan * 0.65, settlement.scale === 'City' ? 250 : 195),
-    horizonX * 0.94,
+    Math.max(boundsSpan * 0.78, settlement.scale === 'City' ? 295 : 235),
+    horizonX * 0.96,
     riverDef,
     settlement.seed
   );
@@ -960,9 +1000,25 @@ export function generateSettlementScene(
       [na.x + nx * hw, roadY, na.z + nz * hw],
       [nb.x + nx * hw, roadY, nb.z + nz * hw],
       [nb.x - nx * hw, roadY, nb.z - nz * hw],
-      settlement.scale === 'Village' ? 2.4 : 4.2,
-      settlement.scale === 'Village' ? 2.4 : 4.2
+      settlement.scale === 'Village' ? 1.8 : 2.2,
+      settlement.scale === 'Village' ? 1.8 : 2.2
     );
+
+    // Subtle dark curb-gutter AO strips along both road edges to ground sidewalks & curbs
+    if (settlement.scale !== 'Village' && len > 8) {
+      const gutterOff = e.width * 0.5 - 0.14;
+      const trimStart = nodeMaxWidth[e.a] * 0.5 + 0.8;
+      const trimEnd = len - (nodeMaxWidth[e.b] * 0.5 + 0.8);
+      if (trimEnd > trimStart + 2.0) {
+        const gLen = trimEnd - trimStart;
+        const gMid = (trimStart + trimEnd) * 0.5;
+        for (const side of [-1, 1]) {
+          const gx = na.x + tx * gMid + nx * side * gutterOff;
+          const gz = na.z + tz * gMid + nz * side * gutterOff;
+          batcher.addRotatedBox('iron', gx, roadY + 0.005, gz, 0.22, 0.008, gLen, 0, rotY, 0, 1.0);
+        }
+      }
+    }
 
     const angA = Math.atan2(dz, dx);
     const angB = Math.atan2(-dz, -dx);
@@ -1428,12 +1484,13 @@ export function generateSettlementScene(
   const envMats: Record<EnvMatKey, THREE.Material> = {
     water: materials.waterMat,
     grass: materials.grassMat,
+    hill: materials.hillMat,
     riverbed: materials.riverbedMat,
     quayStone: materials.quayStoneMat,
   };
   const envGroup = envBatcher.buildMeshes(envMats, {
     transparentKeys: ['water'],
-    nonShadowKeys: ['water', 'grass', 'riverbed'],
+    nonShadowKeys: ['water', 'grass', 'hill', 'riverbed'],
   });
   root.add(envGroup);
 

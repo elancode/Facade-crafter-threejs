@@ -4572,18 +4572,47 @@ function populateBuildingArchitecture(
     if (isMidDetail) {
       for (const bx of state.boxes) {
         if (bx.min[1] > 0.2) continue;
-        const inset = 0.32;
-        if (bx.max[0] - bx.min[0] > inset * 2.5 && bx.max[2] - bx.min[2] > inset * 2.5) {
+        const w = bx.max[0] - bx.min[0];
+        const d = bx.max[2] - bx.min[2];
+        const topY = Math.min(bx.max[1] - 0.18, groundH - 0.22);
+        // Deeply recessed dark shadow-box interior so vitrines show real architectural depth instead of flat grey panels
+        const outerInset = Math.min(1.05, Math.min(w, d) * 0.22);
+        if (w > outerInset * 2.4 && d > outerInset * 2.4) {
+          // Dark shaded interior walls/floor depth box
           batcher.addBox(
-            'upperRoomWarm',
-            bx.min[0] + inset,
-            0.08,
-            bx.min[2] + inset,
-            bx.max[0] - inset,
-            Math.min(bx.max[1] - 0.2, groundH - 0.25),
-            bx.max[2] - inset,
+            'upperRoomDim',
+            bx.min[0] + outerInset,
+            0.06,
+            bx.min[2] + outerInset,
+            bx.max[0] - outerInset,
+            topY,
+            bx.max[2] - outerInset,
             2.0
           );
+          // Warm backlit rear retail wall & wooden counter silhouette visible inside the dark shop
+          const innerInset = Math.min(1.85, Math.min(w, d) * 0.36);
+          if (w > innerInset * 2.2 && d > innerInset * 2.2) {
+            batcher.addBox(
+              'upperRoomWarm',
+              bx.min[0] + innerInset,
+              0.95,
+              bx.min[2] + innerInset,
+              bx.max[0] - innerInset,
+              Math.max(1.3, topY - 0.35),
+              bx.max[2] - innerInset,
+              2.0
+            );
+            batcher.addBox(
+              'counterWood',
+              bx.min[0] + outerInset + 0.18,
+              0.08,
+              bx.min[2] + outerInset + 0.18,
+              bx.max[0] - outerInset - 0.18,
+              0.94,
+              bx.max[2] - outerInset - 0.18,
+              1.6
+            );
+          }
         }
       }
     } else {

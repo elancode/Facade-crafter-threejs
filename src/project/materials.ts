@@ -1196,6 +1196,7 @@ export class ShopfrontMaterials {
   public readonly foliageMat: THREE.MeshStandardMaterial;
   public readonly waterMat: THREE.MeshStandardMaterial;
   public readonly grassMat: THREE.MeshStandardMaterial;
+  public readonly hillMat: THREE.MeshStandardMaterial;
   public readonly riverbedMat: THREE.MeshStandardMaterial;
   public readonly quayStoneMat: THREE.MeshStandardMaterial;
 
@@ -1334,6 +1335,43 @@ export class ShopfrontMaterials {
       })
     );
 
+    // Soft atmospheric-haze distant hill material (muted blue-green woodland mottling, zero tiled stripes)
+    const hillTex = createCanvasTexture(512, 512, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0.0, '#7c9487');
+      g.addColorStop(0.55, '#688072');
+      g.addColorStop(1.0, '#5a7262');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      let s = 7731;
+      const rnd = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      for (let i = 0; i < 180; i++) {
+        const cx = rnd() * w;
+        const cy = rnd() * h;
+        const r = 18 + rnd() * 54;
+        const dark = rnd() > 0.45;
+        ctx.fillStyle = dark ? 'rgba(58, 76, 63, 0.14)' : 'rgba(146, 168, 154, 0.14)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    hillTex.wrapS = THREE.RepeatWrapping;
+    hillTex.wrapT = THREE.ClampToEdgeWrapping;
+    this.canvasTextures.push(hillTex);
+
+    this.hillMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: hillTex,
+        color: '#b8c9c2',
+        roughness: 0.98,
+        metalness: 0.0,
+      })
+    );
+
     this.riverbedMat = this.track(
       new THREE.MeshStandardMaterial({
         map: asphalt.map,
@@ -1375,12 +1413,12 @@ export class ShopfrontMaterials {
     const ironMat = this.trackEnv(
       new THREE.MeshStandardMaterial({
         normalMap: metal.normalMap,
-        normalScale: new THREE.Vector2(0.9, 0.9),
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughnessMap: metal.roughnessMap,
-        color: '#343942',
-        metalness: 0.76,
-        roughness: 0.42,
-        envMapIntensity: 0.85,
+        color: '#464e5a',
+        metalness: 0.72,
+        roughness: 0.36,
+        envMapIntensity: 1.15,
       })
     );
 
@@ -1434,43 +1472,71 @@ export class ShopfrontMaterials {
       })
     );
 
-    // Realistic weathered urban charcoal asphalt with aggregate grain, subtle tire wear & sealed cracks
+    // Rich multi-scale weathered urban asphalt with broad tonal mottling, tarmac patches, coarse stone aggregate, tire wear & tar-sealed cracks
     const asphaltRoadTex = createCanvasTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = '#474b52';
+      ctx.fillStyle = '#484c54';
       ctx.fillRect(0, 0, w, h);
       let s = 42019;
       const rnd = () => {
         s = (s * 16807) % 2147483647;
         return (s - 1) / 2147483646;
       };
-      // Subtle darker longitudinal tire-wear bands
-      for (const bandY of [h * 0.24, h * 0.72]) {
-        const g = ctx.createLinearGradient(0, bandY - 56, 0, bandY + 56);
-        g.addColorStop(0, 'rgba(28,31,36,0)');
-        g.addColorStop(0.5, 'rgba(28,31,36,0.22)');
-        g.addColorStop(1, 'rgba(28,31,36,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, bandY - 56, w, 112);
+      // Broad weathered tarmac tonal blotches so mipmaps stay richly textured at street level
+      for (let i = 0; i < 140; i++) {
+        const cx = rnd() * w;
+        const cy = rnd() * h;
+        const rx = 20 + rnd() * 52;
+        const ry = 18 + rnd() * 48;
+        const tone = rnd() > 0.5 ? 92 + Math.floor(rnd() * 24) : 44 + Math.floor(rnd() * 20);
+        ctx.fillStyle = `rgba(${tone},${tone + 2},${tone + 5},0.16)`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
       }
-      // Fine mineral aggregate speckle
-      for (let i = 0; i < 9500; i++) {
+      // Subtle darker utility trench repair patch
+      ctx.fillStyle = 'rgba(34,37,43,0.28)';
+      ctx.fillRect(w * 0.14, h * 0.36, w * 0.28, h * 0.22);
+      ctx.strokeStyle = 'rgba(20,22,26,0.45)';
+      ctx.lineWidth = 2.0;
+      ctx.strokeRect(w * 0.14, h * 0.36, w * 0.28, h * 0.22);
+
+      // Longitudinal darker tire-wear tracks
+      for (const bandY of [h * 0.24, h * 0.74]) {
+        const g = ctx.createLinearGradient(0, bandY - 58, 0, bandY + 58);
+        g.addColorStop(0, 'rgba(22,25,30,0)');
+        g.addColorStop(0.5, 'rgba(22,25,30,0.34)');
+        g.addColorStop(1, 'rgba(22,25,30,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, bandY - 58, w, 116);
+      }
+      // Medium coarse crushed-stone chips (survive grazing-angle mipmapping!)
+      for (let i = 0; i < 2800; i++) {
         const x = rnd() * w;
         const y = rnd() * h;
-        const tone = rnd() > 0.5 ? 115 + Math.floor(rnd() * 38) : 42 + Math.floor(rnd() * 26);
-        ctx.fillStyle = `rgba(${tone},${tone + 2},${tone + 5},0.34)`;
-        ctx.fillRect(x, y, 1.4, 1.4);
+        const sz = 2.2 + rnd() * 3.2;
+        const tone = rnd() > 0.48 ? 112 + Math.floor(rnd() * 44) : 34 + Math.floor(rnd() * 24);
+        ctx.fillStyle = `rgba(${tone},${tone + 2},${tone + 4},0.32)`;
+        ctx.fillRect(x, y, sz, sz * (0.7 + rnd() * 0.6));
       }
-      // Subtle dark tar-sealed micro-cracks
-      ctx.strokeStyle = 'rgba(24,26,30,0.42)';
-      ctx.lineWidth = 1.4;
-      for (let c = 0; c < 5; c++) {
+      // Fine mineral aggregate grit
+      for (let i = 0; i < 11000; i++) {
+        const x = rnd() * w;
+        const y = rnd() * h;
+        const tone = rnd() > 0.5 ? 128 + Math.floor(rnd() * 46) : 28 + Math.floor(rnd() * 24);
+        ctx.fillStyle = `rgba(${tone},${tone + 2},${tone + 5},0.38)`;
+        ctx.fillRect(x, y, 1.6, 1.6);
+      }
+      // Crisp dark tar-sealed micro-cracks
+      for (let c = 0; c < 7; c++) {
         let cx = rnd() * w;
         let cy = rnd() * h;
+        ctx.strokeStyle = 'rgba(18,20,24,0.58)';
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
-        for (let st = 0; st < 12; st++) {
+        for (let st = 0; st < 14; st++) {
           cx += (rnd() - 0.35) * 28;
-          cy += (rnd() - 0.5) * 22;
+          cy += (rnd() - 0.5) * 24;
           ctx.lineTo(cx, cy);
         }
         ctx.stroke();
