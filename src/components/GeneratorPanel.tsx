@@ -66,6 +66,7 @@ interface Props {
   onFrameSettlementAerial: () => void;
   onFrameSettlementSquare: () => void;
   onFrameSettlementRiver: () => void;
+  onWalkSettlement: () => void;
 }
 
 function shortLotLabel(slot: StreetBuildingSlot, bothSides: boolean): string {
@@ -93,6 +94,7 @@ export function GeneratorPanel({
   onFrameSettlementAerial,
   onFrameSettlementSquare,
   onFrameSettlementRiver,
+  onWalkSettlement,
 }: Props) {
   const [panelMode, setPanelMode] = useState<'building' | 'street' | 'settlement'>(
     settlement ? 'settlement' : street ? 'street' : 'building'
@@ -272,7 +274,7 @@ export function GeneratorPanel({
               style={modeBtn(panelMode === 'settlement')}
               onClick={() => switchMode('settlement')}
             >
-              Village / Town
+              City / Town
             </button>
           </div>
           <span style={{ fontSize: 10, fontWeight: 500, color: '#657080' }}>{statusText}</span>
@@ -746,7 +748,7 @@ export function GeneratorPanel({
               Reroll
             </button>
             {settlement && (
-              <div style={{ display: 'flex', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                 <button type="button" style={{ ...input, cursor: 'pointer' }} onClick={onFrameSettlementAerial}>
                   Aerial
                 </button>
@@ -758,6 +760,14 @@ export function GeneratorPanel({
                     River
                   </button>
                 )}
+                <button
+                  type="button"
+                  title="Drop to street level — use WASD / Arrows to walk, Q/E up/down, Shift for fast fly"
+                  style={{ ...input, cursor: 'pointer', fontWeight: 600, borderColor: '#245e50', color: '#245e50' }}
+                  onClick={onWalkSettlement}
+                >
+                  Walk (WASD)
+                </button>
               </div>
             )}
           </>

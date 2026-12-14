@@ -12,7 +12,9 @@ import { massingForSpec, seeded } from '../project/procedural';
 import {
   DynamicShopLight,
   GROUND_STORY_H,
+  UPPER_STORY_H,
   ShopfrontBuildResult,
+  addBistroTableSet,
   addSidewalkBollard,
   addTreePitGrate,
   addVintageStreetlamp,
@@ -21,6 +23,7 @@ import {
 import {
   BridgeDef,
   LandmarkDef,
+  SettlementParcel,
   SettlementSpec,
   sampleRiverCenterZ,
 } from './types';
@@ -123,6 +126,128 @@ function addParkBench(
     const lx = cx + Math.cos(rotY) * s;
     const lz = cz - Math.sin(rotY) * s;
     batcher.addRotatedBox('iron', lx, 0.22, lz, 0.08, 0.44, 0.46, 0, rotY, 0, 1.0);
+  }
+}
+
+/** Iconic Parisian Morris column / cast-iron corner newsstand kiosk */
+function addMorrisColumn(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  cz: number
+): void {
+  batcher.addCylinder('shopfront', cx, 0.0, 0.42, cz, 0.68, 0.62, 12);
+  batcher.addCylinder('upperWall', cx, 0.42, 2.65, cz, 0.56, 0.56, 12);
+  batcher.addCylinder('shopfront', cx, 2.65, 2.95, cz, 0.74, 0.72, 12);
+  batcher.addCylinder('mansardZinc', cx, 2.95, 3.65, cz, 0.66, 0.18, 12);
+  batcher.addCylinder('brass', cx, 3.65, 4.15, cz, 0.06, 0.02, 8);
+}
+
+/** Clean low-poly realistic parked sedan/compact car aligned along curb */
+function addParkedCar(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  cz: number,
+  rotY: number,
+  paintMat: ShopMatKey
+): void {
+  const y0 = -0.14;
+  // Lower chassis body
+  batcher.addRotatedBox(paintMat, cx, y0 + 0.52, cz, 1.72, 0.64, 4.15, 0, rotY, 0, 1.5);
+  // Greenhouse cabin
+  const cX = cx - Math.sin(rotY) * 0.22;
+  const cZ = cz - Math.cos(rotY) * 0.22;
+  batcher.addRotatedBox(paintMat, cX, y0 + 1.08, cZ, 1.48, 0.52, 2.15, 0, rotY, 0, 1.5);
+  batcher.addRotatedBox('upperGlass', cX, y0 + 1.06, cZ, 1.51, 0.36, 1.98, 0, rotY, 0, 1.0);
+  // 4 Wheels
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  for (const sx of [-0.82, 0.82]) {
+    for (const sz of [-1.25, 1.25]) {
+      const wx = cx + sx * cosR + sz * sinR;
+      const wz = cz - sx * sinR + sz * cosR;
+      batcher.addRotatedBox('iron', wx, y0 + 0.28, wz, 0.24, 0.54, 0.54, 0, rotY, 0, 1.0);
+    }
+  }
+}
+
+/** Zebra crosswalk perpendicular to a road segment */
+function addCrosswalk(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  cz: number,
+  roadWidth: number,
+  rotY: number
+): void {
+  const stripeCount = Math.max(4, Math.floor((roadWidth - 0.8) / 0.72));
+  const pitch = (roadWidth - 0.8) / stripeCount;
+  const start = -((stripeCount - 1) * pitch) * 0.5;
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  for (let i = 0; i < stripeCount; i++) {
+    const off = start + i * pitch;
+    const sx = cx + off * cosR;
+    const sz = cz - off * sinR;
+    batcher.addRotatedBox('crosswalk', sx, -0.133, sz, 0.36, 0.012, 2.1, 0, rotY, 0, 1.0);
+  }
+}
+
+/** Fast architectural LOD2 builder for City skyscrapers & outer-ring skyline buildings (~80-150 tris) */
+function addLod2Building(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  parcel: SettlementParcel,
+  style: StyleKey
+): void {
+  const { x, z, rotY, width: w, depth: d, spec } = parcel;
+  const floors = spec.floors;
+  const totalH = GROUND_STORY_H + Math.max(0, floors - 1) * UPPER_STORY_H;
+  const isHistoric = style === 'style-a' || style === 'style-h';
+  const isTallTower = floors >= 8;
+
+  // Ground podium
+  batcher.addRotatedBox('shopfront', x, GROUND_STORY_H * 0.5, z, w, GROUND_STORY_H, d, 0, rotY, 0, 2.0);
+  batcher.addRotatedBox('cornice', x, GROUND_STORY_H + 0.14, z, w + 0.28, 0.28, d + 0.28, 0, rotY, 0, 1.8);
+
+  // Main upper shaft
+  const shaftBot = GROUND_STORY_H + 0.28;
+  const setbackH = isTallTower ? shaftBot + (totalH - shaftBot) * 0.68 : totalH;
+  const shaftH = Math.max(1.5, setbackH - shaftBot);
+  batcher.addRotatedBox('upperWall', x, shaftBot + shaftH * 0.5, z, w - 0.12, shaftH, d - 0.12, 0, rotY, 0, 2.6);
+
+  // Crisp ribbon window bands on every floor (alternating lit/reflective glass)
+  const stepF = floors > 12 ? 2 : 1;
+  for (let f = 1; f < floors; f += stepF) {
+    const fy = GROUND_STORY_H + (f - 0.5) * UPPER_STORY_H;
+    if (fy > setbackH - 0.8) break;
+    const winMat: ShopMatKey = (spec.seed + f * 17) % 5 === 0 ? 'upperRoomWarm' : 'upperGlass';
+    batcher.addRotatedBox(winMat, x, fy, z, w + 0.02, 1.45, d - 0.8, 0, rotY, 0, 1.6);
+    batcher.addRotatedBox(winMat, x, fy, z, w - 0.8, 1.45, d + 0.02, 0, rotY, 0, 1.6);
+  }
+
+  // Top cornice
+  batcher.addRotatedBox('cornice', x, setbackH + 0.16, z, w + 0.30, 0.32, d + 0.30, 0, rotY, 0, 1.8);
+
+  if (isTallTower) {
+    // Stepped skyscraper upper tier + crown + spire
+    const upperH = Math.max(3.4, totalH - setbackH);
+    const uw = w * 0.74;
+    const ud = d * 0.74;
+    batcher.addRotatedBox('upperWall', x, setbackH + upperH * 0.5, z, uw, upperH, ud, 0, rotY, 0, 2.6);
+    batcher.addRotatedBox('upperGlass', x, setbackH + upperH * 0.5, z, uw + 0.04, upperH * 0.72, ud * 0.78, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('upperGlass', x, setbackH + upperH * 0.5, z, uw * 0.78, upperH * 0.72, ud + 0.04, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('cornice', x, totalH + 0.2, z, uw + 0.3, 0.4, ud + 0.3, 0, rotY, 0, 1.6);
+    // Rooftop mechanical penthouse + antenna spire
+    batcher.addRotatedBox('steel', x, totalH + 1.4, z, uw * 0.46, 2.0, ud * 0.46, 0, rotY, 0, 1.5);
+    if (floors >= 11) {
+      batcher.addCylinder('steel', x, totalH + 2.4, totalH + 6.8, z, 0.14, 0.03, 6);
+    }
+  } else if (isHistoric) {
+    // Parisian mansard / Roman terracotta cap
+    const roofMat: ShopMatKey = style === 'style-a' ? 'mansardZinc' : 'roof';
+    batcher.addRotatedBox(roofMat, x, totalH + 0.95, z, w - 0.55, 1.7, d - 0.55, 0, rotY, 0, 2.0);
+  } else {
+    // Parapet & rooftop HVAC unit
+    batcher.addRotatedBox('roof', x, totalH + 0.35, z, w - 0.2, 0.45, d - 0.2, 0, rotY, 0, 2.2);
+    batcher.addRotatedBox('steel', x, totalH + 0.95, z, w * 0.28, 0.9, d * 0.28, 0, rotY, 0, 1.5);
   }
 }
 
@@ -393,8 +518,8 @@ export function generateSettlementScene(
         : 'fern';
 
   const { bounds, riverDef, nodes, edges, blocks } = settlement;
-  const horizonX = 300;
-  const horizonZ = 300;
+  const horizonX = settlement.scale === 'City' ? 420 : 300;
+  const horizonZ = settlement.scale === 'City' ? 420 : 300;
 
   // === 1. HORIZON COUNTRYSIDE SKIRT + WINDING RIVER + STONE QUAYS ===
   if (riverDef.enabled) {
@@ -450,11 +575,22 @@ export function generateSettlementScene(
     envBatcher.addBox('grass', -horizonX, -0.35, -horizonZ, horizonX, -0.24, horizonZ, 24.0);
   }
 
-  // === 2. PARISH & MÜLLER L-SYSTEM ROAD GRAPH (HIGHWAYS, STREETS & ROUNDED JUNCTIONS) ===
+  // === 2. PARISH & MÜLLER L-SYSTEM ROAD GRAPH (HIGHWAYS, STREETS, CROSSWALKS & LANE MARKINGS) ===
   const roadMat: ShopMatKey = settlement.scale === 'Village' ? 'curb' : 'street';
   const roadY = -0.14;
+  const centerLineMat: ShopMatKey =
+    style === 'style-b' || style === 'style-d' || style === 'style-e' || style === 'style-g' ? 'pastryGold' : 'crosswalk';
 
-  // Render every non-bridge road edge as a clean ribbon + outer curb skirt
+  const nodeDegree = new Int32Array(nodes.length);
+  const nodeMaxWidth = new Float32Array(nodes.length);
+  for (const e of edges) {
+    if (e.isBridge) continue;
+    nodeDegree[e.a]++;
+    nodeDegree[e.b]++;
+    if (e.width > nodeMaxWidth[e.a]) nodeMaxWidth[e.a] = e.width;
+    if (e.width > nodeMaxWidth[e.b]) nodeMaxWidth[e.b] = e.width;
+  }
+
   for (const e of edges) {
     if (e.isBridge) continue;
     const na = nodes[e.a];
@@ -463,9 +599,12 @@ export function generateSettlementScene(
     const dz = nb.z - na.z;
     const len = Math.hypot(dx, dz);
     if (len < 0.5) continue;
-    const nx = -dz / len;
-    const nz = dx / len;
+    const tx = dx / len;
+    const tz = dz / len;
+    const nx = -tz;
+    const nz = tx;
     const hw = e.width * 0.5 + 0.55;
+    const rotY = Math.atan2(tx, tz);
 
     batcher.addQuad(
       roadMat,
@@ -476,15 +615,31 @@ export function generateSettlementScene(
       settlement.scale === 'Village' ? 2.4 : 4.2,
       settlement.scale === 'Village' ? 2.4 : 4.2
     );
+
+    // Dashed centerlines on wide avenues/highways (non-Village)
+    if (settlement.scale !== 'Village' && e.tier === 'highway' && len > 14) {
+      const startOff = nodeMaxWidth[e.a] * 0.5 + 4.5;
+      const endOff = len - (nodeMaxWidth[e.b] * 0.5 + 4.5);
+      for (let d = startOff; d + 2.2 < endOff; d += 5.4) {
+        const cx = na.x + tx * (d + 1.1);
+        const cz = na.z + tz * (d + 1.1);
+        batcher.addRotatedBox(centerLineMat, cx, -0.133, cz, 0.14, 0.012, 2.2, 0, rotY, 0, 1.0);
+      }
+    }
+
+    // Zebra crosswalks at major multi-way junctions
+    if (settlement.scale !== 'Village' && len > 14) {
+      if (nodeDegree[e.a] >= 3) {
+        const cwDist = nodeMaxWidth[e.a] * 0.5 + 2.2;
+        addCrosswalk(batcher, na.x + tx * cwDist, na.z + tz * cwDist, e.width, rotY);
+      }
+      if (nodeDegree[e.b] >= 3) {
+        const cwDist = nodeMaxWidth[e.b] * 0.5 + 2.2;
+        addCrosswalk(batcher, nb.x - tx * cwDist, nb.z - tz * cwDist, e.width, rotY);
+      }
+    }
   }
 
-  // Rounded junction hubs at every road node so all angled & radial intersections join seamlessly!
-  const nodeMaxWidth = new Float32Array(nodes.length);
-  for (const e of edges) {
-    if (e.isBridge) continue;
-    if (e.width > nodeMaxWidth[e.a]) nodeMaxWidth[e.a] = e.width;
-    if (e.width > nodeMaxWidth[e.b]) nodeMaxWidth[e.b] = e.width;
-  }
   for (const n of nodes) {
     const w = nodeMaxWidth[n.id];
     if (w <= 0) continue;
@@ -492,9 +647,19 @@ export function generateSettlementScene(
     batcher.addCylinder(roadMat, n.x, roadY - 0.06, roadY + 0.002, n.z, rad, rad, 16);
   }
 
-  // === 3. RAISED POLYGONAL URBAN BLOCKS, SQUARES & PARKS ===
+  // === 3. RAISED POLYGONAL URBAN BLOCKS, CORNER ACCENTS, SQUARES, PARKS & PARKED CARS ===
   let treeSeed = 911 + (settlement.seed % 997);
   let streetLampLights = 6;
+  const carPaints: ShopMatKey[] = ['iron', 'steel', 'denim', 'shopfront', 'trim'];
+  const accentRng = seeded(settlement.seed ^ 0x39e2a1);
+
+  const nearAnyParcel = (px: number, pz: number, margin: number): boolean => {
+    for (const p of settlement.parcels) {
+      const r = Math.hypot(p.width, p.depth) * 0.5 + margin;
+      if (Math.hypot(px - p.x, pz - p.z) < r) return true;
+    }
+    return false;
+  };
 
   for (const blk of blocks) {
     if (blk.kind === 'park') {
@@ -536,20 +701,55 @@ export function generateSettlementScene(
       }
 
       if (showTerrace) {
+        // Populate open triangular radial corner tips with Morris columns, café tables, or corner plane trees!
+        for (let vi = 0; vi < blk.poly.length; vi++) {
+          const [vx, vz] = blk.poly[vi];
+          const toCenterX = blk.cx - vx;
+          const toCenterZ = blk.cz - vz;
+          const dC = Math.hypot(toCenterX, toCenterZ);
+          if (dC < 4.5) continue;
+          const cx = vx + (toCenterX / dC) * 2.1;
+          const cz = vz + (toCenterZ / dC) * 2.1;
+          if (!nearAnyParcel(cx, cz, 0.9)) {
+            const roll = accentRng();
+            if (roll < 0.34) {
+              addMorrisColumn(batcher, cx, cz);
+            } else if (roll < 0.72) {
+              addTreePitGrate(batcher, cx, 0.0, cz);
+              foliage.addArchitecturalTree(cx, 0.02, cz, 0.92, treeSeed++, foliagePalette);
+            } else {
+              addBistroTableSet(batcher, cx, 0.0, cz, accentRng() * Math.PI, style, true);
+            }
+          }
+        }
+
+        // Vintage streetlamps + curbside parked cars along block edges
         for (let e = 0; e < blk.poly.length; e++) {
           const a = blk.poly[e];
           const b = blk.poly[(e + 1) % blk.poly.length];
           const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
           if (len < 11) continue;
+          const tx = (b[0] - a[0]) / len;
+          const tz = (b[1] - a[1]) / len;
+          const inx = -tz;
+          const inz = tx;
           const mx = (a[0] + b[0]) * 0.5;
           const mz = (a[1] + b[1]) * 0.5;
-          const inx = -(b[1] - a[1]) / len;
-          const inz = (b[0] - a[0]) / len;
+
           const lx = mx + inx * 0.55;
           const lz = mz + inz * 0.55;
           const addLight = streetLampLights > 0 && e === 0;
           addVintageStreetlamp(batcher, lx, -0.005, lz, style, dynamicLights, addLight);
           if (addLight) streetLampLights--;
+
+          // Curbside parked car on longer urban edges (outside curb in parking lane)
+          if (settlement.scale !== 'Village' && len >= 18 && accentRng() < 0.45) {
+            const carX = mx - inx * 1.15;
+            const carZ = mz - inz * 1.15;
+            const carRot = Math.atan2(tx, tz);
+            const paint = carPaints[Math.floor(accentRng() * carPaints.length)];
+            addParkedCar(batcher, carX, carZ, carRot, paint);
+          }
         }
       }
     }
@@ -569,26 +769,46 @@ export function generateSettlementScene(
     maxY = Math.max(maxY, lm.height + 4.0);
   }
 
-  // === 6. DENSE PERIMETER BUILDINGS + OUTER LOT PAVING ===
+  // === 6. DENSE PERIMETER BUILDINGS + FAST LOD2 CITY SKYSCRAPERS ===
   let neonLightsRemaining = 4;
   let totalVitrines = 0;
   let totalTables = 0;
   let maxStories = 1;
 
+  // In City scale, prioritize full detailed architecture for the ~165 parcels closest to center; use crisp LOD2 for tall skyscrapers & outer skyline
+  const isCity = settlement.scale === 'City';
+  const centerX = (bounds.minX + bounds.maxX) * 0.5;
+  const centerZ = (bounds.minZ + bounds.maxZ) * 0.5;
+  const sortedIndices = settlement.parcels
+    .map((p, idx) => ({ idx, d: Math.hypot(p.x - centerX, p.z - centerZ) }))
+    .sort((a, b) => a.d - b.d);
+  const detailedSet = new Set<number>(
+    sortedIndices.slice(0, isCity ? 165 : 340).map((o) => o.idx)
+  );
+
   for (let i = 0; i < settlement.parcels.length; i++) {
     const parcel = settlement.parcels[i];
     const isHero = parcel.id === selectedParcelId;
+    const useLod2 = !isHero && ((isCity && !detailedSet.has(i)) || parcel.spec.floors >= 8);
+
+    if (parcel.blockId === 'outer') {
+      batcher.addRotatedBox('sidewalk', parcel.x, -0.10, parcel.z, parcel.width + 1.8, 0.16, parcel.depth + 1.8, 0, parcel.rotY, 0, 1.6);
+    }
+
+    if (useLod2) {
+      addLod2Building(batcher, parcel, style);
+      const h = GROUND_STORY_H + Math.max(0, parcel.spec.floors - 1) * UPPER_STORY_H + (parcel.spec.floors >= 11 ? 7 : 2);
+      maxY = Math.max(maxY, h);
+      maxStories = Math.max(maxStories, parcel.spec.floors);
+      continue;
+    }
+
     const localState = createMassingFromBoxes(massingForSpec(parcel.spec));
     const styleMats = materials.getSettlementBuildingSet(style, parcel.spec);
     const secondSpec = parcel.spec.secondBusiness
       ? { ...parcel.spec, business: parcel.spec.secondBusiness }
       : undefined;
     const secondMats = secondSpec ? materials.getSettlementBuildingSet(style, secondSpec) : undefined;
-
-    // Outer street parcels get a subtle stone yard apron
-    if (parcel.blockId === 'outer') {
-      batcher.addRotatedBox('sidewalk', parcel.x, -0.10, parcel.z, parcel.width + 1.8, 0.16, parcel.depth + 1.8, 0, parcel.rotY, 0, 1.6);
-    }
 
     const wantsNeonLight = Boolean(parcel.spec.neon && parcel.spec.neon !== 'Off' && neonLightsRemaining > 0);
     const built = buildBuildingArchitecture(localState, style, showAwnings, materials, parcel.spec, {

@@ -94,26 +94,30 @@ export function generateParishMullerRoadGraph(
 ): RoadGraphResult {
   const rng = seeded(seed ^ 0x71c3a5);
   const isVillage = scale === 'Village';
+  const isCity = scale === 'City';
   const pattern = resolvePattern(patternPref, style, scale);
   const clampedBlock = Math.max(22, Math.min(48, blockSize));
 
   const sizeMul = size === 'Compact' ? 0.80 : size === 'Sprawling' ? 1.24 : 1.0;
-  const maxRadius = (isVillage ? 78 : 118) * sizeMul * (clampedBlock / 34);
+  const maxRadius = (isVillage ? 78 : isCity ? 168 : 118) * sizeMul * (clampedBlock / 34);
 
   // === 1. POPULATION DENSITY MAP (Multiple Gaussian Peaks — Fig. 2 & Fig. 4) ===
   const centerX = (rng() - 0.5) * 6;
-  const centerZ = riverDef.enabled ? riverDef.baseZ - riverDef.halfWidth - (isVillage ? 28 : 42) : -4;
+  const centerZ = riverDef.enabled ? riverDef.baseZ - riverDef.halfWidth - (isVillage ? 28 : isCity ? 58 : 42) : -4;
   const peaks: PopPeak[] = [
     { x: centerX, z: centerZ, radius: maxRadius * 0.58, weight: 1.0 },
-    { x: centerX - maxRadius * 0.44, z: centerZ + (rng() - 0.5) * 20, radius: maxRadius * 0.38, weight: 0.76 },
-    { x: centerX + maxRadius * 0.46, z: centerZ + (rng() - 0.5) * 20, radius: maxRadius * 0.38, weight: 0.76 },
+    { x: centerX - maxRadius * 0.44, z: centerZ + (rng() - 0.5) * 24, radius: maxRadius * 0.40, weight: 0.78 },
+    { x: centerX + maxRadius * 0.46, z: centerZ + (rng() - 0.5) * 24, radius: maxRadius * 0.40, weight: 0.78 },
   ];
+  if (isCity) {
+    peaks.push({ x: centerX + (rng() - 0.5) * 30, z: centerZ - maxRadius * 0.42, radius: maxRadius * 0.36, weight: 0.74 });
+  }
   if (riverDef.enabled) {
     peaks.push({
-      x: centerX + (rng() - 0.5) * 16,
-      z: riverDef.baseZ + riverDef.halfWidth + (isVillage ? 24 : 36),
-      radius: maxRadius * 0.46,
-      weight: 0.85,
+      x: centerX + (rng() - 0.5) * 18,
+      z: riverDef.baseZ + riverDef.halfWidth + (isVillage ? 24 : isCity ? 48 : 36),
+      radius: maxRadius * 0.48,
+      weight: 0.88,
     });
   }
 
@@ -146,10 +150,10 @@ export function generateParishMullerRoadGraph(
   const edges: RoadEdge[] = [];
   const bridges: BridgeDef[] = [];
 
-  const hwWidth = isVillage ? 5.2 : 6.6;
-  const stWidth = isVillage ? 3.8 : 4.6;
-  const hwSegLen = clampedBlock * (isVillage ? 0.92 : 1.08);
-  const stSegLen = clampedBlock * (isVillage ? 0.84 : 0.96);
+  const hwWidth = isVillage ? 5.2 : isCity ? 8.2 : 6.6;
+  const stWidth = isVillage ? 3.8 : isCity ? 5.4 : 4.6;
+  const hwSegLen = clampedBlock * (isVillage ? 0.92 : isCity ? 1.15 : 1.08);
+  const stSegLen = clampedBlock * (isVillage ? 0.84 : isCity ? 1.02 : 0.96);
   const snapDist = clampedBlock * 0.42;
   const minEdgeAngle = 0.52; // ~30° avoids narrow unbuildable wedges
 
@@ -323,7 +327,11 @@ export function generateParishMullerRoadGraph(
   };
 
   // === 5. LOCAL CONSTRAINTS LOOP (Parish & Müller Section 3.3, Fig. 8) ===
-  const maxEdges = isVillage ? (size === 'Compact' ? 42 : size === 'Sprawling' ? 78 : 58) : size === 'Compact' ? 85 : size === 'Sprawling' ? 165 : 120;
+  const maxEdges = isVillage
+    ? size === 'Compact' ? 42 : size === 'Sprawling' ? 78 : 58
+    : isCity
+      ? size === 'Compact' ? 165 : size === 'Sprawling' ? 280 : 220
+      : size === 'Compact' ? 85 : size === 'Sprawling' ? 165 : 120;
 
   while (queue.length > 0 && edges.length < maxEdges) {
     // Pop lowest-delay proposal (highways run before streets)
@@ -349,7 +357,7 @@ export function generateParishMullerRoadGraph(
       const canBridge =
         prop.tier === 'highway' &&
         Math.abs(Math.sin(ang)) > 0.55 &&
-        bridges.length < (isVillage ? 1 : 2) &&
+        bridges.length < (isVillage ? 1 : isCity ? 3 : 2) &&
         bridges.every((b) => Math.hypot((b.x0 + b.x1) * 0.5 - startNode.x, (b.z0 + b.z1) * 0.5 - startNode.z) > 36);
 
       if (canBridge) {

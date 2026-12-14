@@ -248,6 +248,7 @@ function buildParcelSpec(
   heightScale = 100
 ): BuildingSpec {
   const isVillage = scale === 'Village';
+  const isCity = scale === 'City';
 
   let type: BuildingType;
   if (forceHotel) {
@@ -271,16 +272,18 @@ function buildParcelSpec(
     type =
       zone === 'core'
         ? pickWeighted(rng, [
-            ['Mixed-use', 4.4],
+            ['Mixed-use', 4.0],
+            ['Office', isCity ? 2.6 : 0.4],
             ['Apartment', 2.4],
-            ['Townhouse', 2.0],
-            ['Hotel', 0.4],
+            ['Townhouse', isCity ? 0.6 : 2.0],
+            ['Hotel', 0.55],
           ])
         : zone === 'commercial' || zone === 'riverside'
           ? pickWeighted(rng, [
               ['Mixed-use', 3.8],
               ['Apartment', 2.4],
-              ['Townhouse', 2.2],
+              ['Office', isCity ? 1.4 : 0.2],
+              ['Townhouse', 2.0],
             ])
           : pickWeighted(rng, [
               ['Townhouse', 3.2],
@@ -308,9 +311,21 @@ function buildParcelSpec(
 
   let minF = 1;
   let maxF = 2;
+  const isHistoricLowRise = style === 'style-a' || style === 'style-h';
   if (isVillage) {
     minF = zone === 'core' ? 2 : 1;
     maxF = zone === 'core' ? 3 : 2;
+  } else if (isCity) {
+    if (zone === 'core') {
+      minF = isHistoricLowRise ? 5 : style === 'style-e' ? 4 : 7;
+      maxF = isHistoricLowRise ? 7 : style === 'style-e' ? 8 : style === 'style-d' || style === 'style-c' || style === 'style-g' ? 16 : 12;
+    } else if (zone === 'commercial' || zone === 'riverside') {
+      minF = isHistoricLowRise ? 4 : 4;
+      maxF = isHistoricLowRise ? 6 : style === 'style-d' || style === 'style-g' ? 9 : 7;
+    } else {
+      minF = 2;
+      maxF = isHistoricLowRise ? 5 : 5;
+    }
   } else {
     if (zone === 'core') {
       minF = style === 'style-e' ? 2 : 4;
@@ -324,7 +339,7 @@ function buildParcelSpec(
     }
   }
   const rawFloors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
-  const floors = isSingleStory(type) ? 1 : clamp(Math.round(rawFloors * (heightScale / 100)), 1, 9);
+  const floors = isSingleStory(type) ? 1 : clamp(Math.round(rawFloors * (heightScale / 100)), 1, isCity ? 20 : 9);
 
   const minW = minFrontage(type, groundFloor);
   const width = snapHalf(clamp(targetW, minW, Math.max(minW, isVillage ? 10.0 : 12.5)));
@@ -388,16 +403,17 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   const weathering = Math.round(clamp(params.weathering, 0, 100));
   const rng = seeded(seed ^ 0x4b91d7);
   const isVillage = params.scale === 'Village';
+  const isCity = params.scale === 'City';
 
   const riverDef: RiverDef = {
     enabled: params.river,
-    baseZ: isVillage ? 16 : 22,
-    amplitude: isVillage ? 5.5 : 8.0,
-    frequency: isVillage ? 0.028 : 0.020,
+    baseZ: isVillage ? 16 : isCity ? 30 : 22,
+    amplitude: isVillage ? 5.5 : isCity ? 10.5 : 8.0,
+    frequency: isVillage ? 0.028 : isCity ? 0.015 : 0.020,
     phase: rng() * Math.PI * 2,
-    halfWidth: isVillage ? 5.5 : 8.2,
-    xMin: -320,
-    xMax: 320,
+    halfWidth: isVillage ? 5.5 : isCity ? 10.5 : 8.2,
+    xMin: -420,
+    xMax: 420,
   };
 
   const densityNorm = clamp(params.density ?? 80, 20, 100) / 100;
@@ -431,7 +447,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   minX -= 14; maxX += 14; minZ -= 14; maxZ += 14;
 
   // === 2. INSET PLANAR CYCLES INTO ORGANIC URBAN BLOCKS ===
-  const blockInset = isVillage ? 2.4 : 2.9;
+  const blockInset = isVillage ? 2.4 : isCity ? 3.4 : 2.9;
   const blocks: UrbanBlock[] = [];
   for (const cyc of graph.cycles) {
     const poly = insetPolygon(cyc, blockInset);
@@ -445,11 +461,11 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     const distCenter = Math.hypot(cx - centerX, cz - centerZ);
     const nearRiver = riverDef.enabled && Math.abs(cz - sampleRiverCenterZ(riverDef, cx)) < riverDef.halfWidth + 24;
     const zone: ParcelZone =
-      distCenter < (isVillage ? 28 : 44)
+      distCenter < (isVillage ? 28 : isCity ? 64 : 44)
         ? 'core'
         : nearRiver
           ? 'riverside'
-          : distCenter < (isVillage ? 52 : 78)
+          : distCenter < (isVillage ? 52 : isCity ? 115 : 78)
             ? 'commercial'
             : 'residential';
 

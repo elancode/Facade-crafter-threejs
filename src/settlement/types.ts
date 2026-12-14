@@ -1,7 +1,7 @@
 import type { BuildingSpec } from '../project/procedural';
 import type { StreetNeonMode } from '../project/street';
 
-export const SETTLEMENT_SCALES = ['Village', 'Town'] as const;
+export const SETTLEMENT_SCALES = ['Village', 'Town', 'City'] as const;
 export type SettlementScale = (typeof SETTLEMENT_SCALES)[number];
 
 export const SETTLEMENT_SIZES = ['Compact', 'Standard', 'Sprawling'] as const;

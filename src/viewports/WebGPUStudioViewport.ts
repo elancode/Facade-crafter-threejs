@@ -282,6 +282,27 @@ export class WebGPUStudioViewport {
   private weaponExplodeAmount = 0;
   private lastSocketProjectionMs = 0;
   private tempProjVec = new THREE.Vector3();
+  private pressedKeys = new Set<string>();
+  private walkFwd = new THREE.Vector3();
+  private walkRight = new THREE.Vector3();
+  private walkDelta = new THREE.Vector3();
+
+  private onWalkKeyDown = (e: KeyboardEvent): void => {
+    if (!this.isSettlementActive || this.studioMode !== 'architecture') return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+    const k = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+      this.pressedKeys.add(k);
+    }
+  };
+
+  private onWalkKeyUp = (e: KeyboardEvent): void => {
+    this.pressedKeys.delete(e.key.toLowerCase());
+  };
+
+  private onWalkBlur = (): void => {
+    this.pressedKeys.clear();
+  };
 
   private resizeObserver: ResizeObserver;
   private initialized = false;
@@ -408,6 +429,9 @@ export class WebGPUStudioViewport {
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
+    window.addEventListener('keydown', this.onWalkKeyDown);
+    window.addEventListener('keyup', this.onWalkKeyUp);
+    window.addEventListener('blur', this.onWalkBlur);
 
     void this.renderer.init().then(() => {
       if (this.disposed) {
@@ -1277,6 +1301,28 @@ export class WebGPUStudioViewport {
       }
     }
 
+    if (this.studioMode === 'architecture' && this.isSettlementActive && this.pressedKeys.size > 0) {
+      const speed = (this.pressedKeys.has('shift') ? 48 : 18) * dt;
+      this.camera.getWorldDirection(this.walkFwd);
+      this.walkFwd.y = 0;
+      if (this.walkFwd.lengthSq() > 1e-5) this.walkFwd.normalize();
+      this.walkRight.crossVectors(this.walkFwd, this.camera.up).normalize();
+      this.walkDelta.set(0, 0, 0);
+
+      if (this.pressedKeys.has('w') || this.pressedKeys.has('arrowup')) this.walkDelta.addScaledVector(this.walkFwd, speed);
+      if (this.pressedKeys.has('s') || this.pressedKeys.has('arrowdown')) this.walkDelta.addScaledVector(this.walkFwd, -speed);
+      if (this.pressedKeys.has('d') || this.pressedKeys.has('arrowright')) this.walkDelta.addScaledVector(this.walkRight, speed);
+      if (this.pressedKeys.has('a') || this.pressedKeys.has('arrowleft')) this.walkDelta.addScaledVector(this.walkRight, -speed);
+      if (this.pressedKeys.has('e')) this.walkDelta.y += speed * 0.75;
+      if (this.pressedKeys.has('q')) this.walkDelta.y -= speed * 0.75;
+
+      if (this.camera.position.y + this.walkDelta.y < 1.65) {
+        this.walkDelta.y = Math.max(0, 1.65 - this.camera.position.y);
+      }
+      this.camera.position.add(this.walkDelta);
+      this.controls.target.add(this.walkDelta);
+    }
+
     this.controls.update();
     if (this.studioMode === 'architecture') {
       this.currentTick?.(dt, this.elapsed);
@@ -1325,6 +1371,9 @@ export class WebGPUStudioViewport {
 
   public dispose(): void {
     this.disposed = true;
+    window.removeEventListener('keydown', this.onWalkKeyDown);
+    window.removeEventListener('keyup', this.onWalkKeyUp);
+    window.removeEventListener('blur', this.onWalkBlur);
     this.resizeObserver.disconnect();
     while (this.contentRoot.children.length > 0) {
       const child = this.contentRoot.children[0];

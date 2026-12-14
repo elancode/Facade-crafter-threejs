@@ -524,6 +524,25 @@ export const App: React.FC = () => {
     syncRef.current?.resetBoth(target, pos);
   }, []);
 
+  const frameSettlementWalk = useCallback((settlement: SettlementSpec) => {
+    // Drop right onto a main highway near the central hub at pedestrian eye level (2.4m)!
+    const mainEdge = settlement.edges.find((e) => !e.isBridge && e.tier === 'highway') ?? settlement.edges[0];
+    if (mainEdge) {
+      const a = settlement.nodes[mainEdge.a];
+      const b = settlement.nodes[mainEdge.b];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const pos = new THREE.Vector3(a.x, 2.5, a.z);
+      const target = new THREE.Vector3(a.x + (dx / len) * 18, 4.2, a.z + (dz / len) * 18);
+      syncRef.current?.resetBoth(target, pos);
+    } else {
+      const target = new THREE.Vector3(0, 3.8, -12);
+      const pos = new THREE.Vector3(0, 2.5, 10);
+      syncRef.current?.resetBoth(target, pos);
+    }
+  }, []);
+
   const frameSettlementParcel = useCallback((parcel: SettlementParcel) => {
     setSelectedParcelId(parcel.id);
     const dirX = Math.sin(parcel.rotY);
@@ -818,7 +837,7 @@ export const App: React.FC = () => {
   ]);
 
   useEffect(() => {
-    if (appMode !== 'architecture') return;
+    if (appMode !== 'architecture' || settlementSpec) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       const key = e.key.toLowerCase();
@@ -837,7 +856,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [appMode, handleRedo, handleUndo]);
+  }, [appMode, settlementSpec, handleRedo, handleUndo]);
 
   const activeStyleAccent =
     config.styles.find((s) => s.id === style)?.accent ?? '#e2c08d';
@@ -899,6 +918,7 @@ export const App: React.FC = () => {
           onFrameSettlementAerial={() => settlementSpec && frameSettlementAerial(settlementSpec)}
           onFrameSettlementSquare={() => settlementSpec && frameSettlementSquare(settlementSpec)}
           onFrameSettlementRiver={() => settlementSpec && frameSettlementRiver(settlementSpec)}
+          onWalkSettlement={() => settlementSpec && frameSettlementWalk(settlementSpec)}
         />
       </div>
 
