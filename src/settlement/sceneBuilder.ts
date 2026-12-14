@@ -426,68 +426,99 @@ function addLod2Building(
   batcher.addRotatedBox('cornice', x, GROUND_STORY_H + 0.14, z, w + 0.28, 0.28, d + 0.28, 0, rotY, 0, 1.8);
 
   // 2. Main upper shaft
+  const crownRoll = spec.seed % 4;
+  const hasSetback = isTallTower && (crownRoll === 1 || crownRoll === 3);
   const shaftBot = GROUND_STORY_H + 0.28;
-  const setbackH = isTallTower ? shaftBot + (totalH - shaftBot) * 0.68 : totalH;
+  const setbackH = hasSetback ? shaftBot + (totalH - shaftBot) * 0.72 : totalH;
   const shaftH = Math.max(1.5, setbackH - shaftBot);
   batcher.addRotatedBox('upperWall', x, shaftBot + shaftH * 0.5, z, w - 0.12, shaftH, d - 0.12, 0, rotY, 0, 2.6);
 
-  // 3. Real individual dark-backed architectural window bays on front, back, and sides
-  const stepF = floors > 12 ? 2 : 1;
-  const baysX = Math.max(2, Math.min(5, Math.floor((w - 0.8) / 2.1)));
-  const pitchX = (w - 1.1) / baysX;
-  const startX = -((baysX - 1) * pitchX) * 0.5;
+  // Helper to stamp real spaced individual window bays on a box tier (never a giant solid black slab!)
+  const stampWindowTier = (
+    tierW: number,
+    tierD: number,
+    yStart: number,
+    yEnd: number,
+    ribbonMode: boolean,
+    seedOff: number
+  ) => {
+    const baysX = Math.max(2, Math.min(5, Math.floor((tierW - 0.8) / 2.1)));
+    const pitchX = (tierW - 1.1) / baysX;
+    const startX = -((baysX - 1) * pitchX) * 0.5;
+    const baysZ = Math.max(1, Math.min(4, Math.floor((tierD - 0.8) / 2.3)));
+    const pitchZ = (tierD - 1.1) / baysZ;
+    const startZ = -((baysZ - 1) * pitchZ) * 0.5;
 
-  const baysZ = Math.max(1, Math.min(4, Math.floor((d - 0.8) / 2.3)));
-  const pitchZ = (d - 1.1) / baysZ;
-  const startZ = -((baysZ - 1) * pitchZ) * 0.5;
-
-  for (let f = 1; f < floors; f += stepF) {
-    const fy = GROUND_STORY_H + (f - 0.5) * UPPER_STORY_H + 0.14;
-    if (fy > setbackH - 0.75) break;
-
-    // Front (+Z) and Back (-Z) window bays (textured dark/warm interior rooms)
-    for (let bi = 0; bi < baysX; bi++) {
-      const lx = startX + bi * pitchX;
-      const winMat: ShopMatKey = (spec.seed + f * 17 + bi * 11) % 6 === 0 ? 'upperRoomWarm' : 'upperRoomDim';
-      for (const sgn of [-1, 1]) {
-        const [wx, wz] = toWorld(lx, sgn * (d * 0.5 - 0.02));
-        batcher.addRotatedBox(winMat, wx, fy, wz, 1.06, 1.58, 0.10, 0, rotY, 0, 1.2);
+    for (let fy = yStart + UPPER_STORY_H * 0.5 + 0.12; fy < yEnd - 0.65; fy += UPPER_STORY_H) {
+      const fIdx = Math.round(fy / UPPER_STORY_H);
+      if (ribbonMode) {
+        // Horizontal office ribbon window band separated by crisp stone floor spandrels
+        const winMat: ShopMatKey = (spec.seed + seedOff + fIdx * 17) % 5 === 0 ? 'upperRoomWarm' : 'upperRoomDim';
+        for (const sgn of [-1, 1]) {
+          const [wx, wz] = toWorld(0, sgn * (tierD * 0.5 - 0.02));
+          batcher.addRotatedBox(winMat, wx, fy, wz, Math.max(1.2, tierW - 1.0), 1.38, 0.10, 0, rotY, 0, 1.4);
+          const [sx, sz] = toWorld(sgn * (tierW * 0.5 - 0.02), 0);
+          batcher.addRotatedBox(winMat, sx, fy, sz, 0.10, 1.38, Math.max(1.2, tierD - 1.0), 0, rotY, 0, 1.4);
+        }
+      } else {
+        for (let bi = 0; bi < baysX; bi++) {
+          const lx = startX + bi * pitchX;
+          const winMat: ShopMatKey = (spec.seed + seedOff + fIdx * 17 + bi * 11) % 6 === 0 ? 'upperRoomWarm' : 'upperRoomDim';
+          for (const sgn of [-1, 1]) {
+            const [wx, wz] = toWorld(lx, sgn * (tierD * 0.5 - 0.02));
+            batcher.addRotatedBox(winMat, wx, fy, wz, 1.06, 1.56, 0.10, 0, rotY, 0, 1.2);
+          }
+        }
+        for (let bi = 0; bi < baysZ; bi++) {
+          const lz = startZ + bi * pitchZ;
+          const winMat: ShopMatKey = (spec.seed + seedOff + fIdx * 23 + bi * 13) % 7 === 0 ? 'upperRoomWarm' : 'upperRoomDim';
+          for (const sgn of [-1, 1]) {
+            const [wx, wz] = toWorld(sgn * (tierW * 0.5 - 0.02), lz);
+            batcher.addRotatedBox(winMat, wx, fy, wz, 0.10, 1.56, 1.06, 0, rotY, 0, 1.2);
+          }
+        }
       }
     }
+  };
 
-    // Left (-X) and Right (+X) window bays
-    for (let bi = 0; bi < baysZ; bi++) {
-      const lz = startZ + bi * pitchZ;
-      const winMat: ShopMatKey = (spec.seed + f * 23 + bi * 13) % 7 === 0 ? 'upperRoomWarm' : 'upperRoomDim';
-      for (const sgn of [-1, 1]) {
-        const [wx, wz] = toWorld(sgn * (w * 0.5 - 0.02), lz);
-        batcher.addRotatedBox(winMat, wx, fy, wz, 0.10, 1.56, 1.04, 0, rotY, 0, 1.2);
-      }
-    }
-  }
+  // 3. Window bays on main shaft
+  const isRibbonOffice = isTallTower && crownRoll === 2;
+  stampWindowTier(w, d, shaftBot, setbackH, isRibbonOffice, 0);
 
-  // 4. Top cornice
-  batcher.addRotatedBox('cornice', x, setbackH + 0.16, z, w + 0.30, 0.32, d + 0.30, 0, rotY, 0, 1.8);
+  // 4. Cornice at main shaft top
+  batcher.addRotatedBox('cornice', x, setbackH + 0.16, z, w + 0.26, 0.30, d + 0.26, 0, rotY, 0, 1.8);
 
   if (isTallTower) {
-    // Stepped skyscraper upper tier with dark opaque curtain-wall backing + crown + spire
-    const upperH = Math.max(3.4, totalH - setbackH);
-    const uw = w * 0.74;
-    const ud = d * 0.74;
-    batcher.addRotatedBox('upperWall', x, setbackH + upperH * 0.5, z, uw, upperH, ud, 0, rotY, 0, 2.6);
-    batcher.addRotatedBox('upperRoomDim', x, setbackH + upperH * 0.5, z, uw + 0.05, upperH * 0.76, ud * 0.78, 0, rotY, 0, 2.0);
-    batcher.addRotatedBox('upperRoomDim', x, setbackH + upperH * 0.5, z, uw * 0.78, upperH * 0.76, ud + 0.05, 0, rotY, 0, 2.0);
-    batcher.addRotatedBox('cornice', x, totalH + 0.2, z, uw + 0.3, 0.4, ud + 0.3, 0, rotY, 0, 1.6);
-    batcher.addRotatedBox('steel', x, totalH + 1.4, z, uw * 0.46, 2.0, ud * 0.46, 0, rotY, 0, 1.5);
-    if (floors >= 11) {
-      batcher.addCylinder('steel', x, totalH + 2.4, totalH + 6.8, z, 0.14, 0.03, 6);
+    if (hasSetback) {
+      // Stepped architectural upper tier with real spaced window bays (NO giant black box!)
+      const upperH = Math.max(3.4, totalH - setbackH);
+      const shrink = crownRoll === 1 ? 0.78 : 0.84;
+      const uw = Math.max(3.6, w * shrink);
+      const ud = Math.max(3.6, d * shrink);
+      batcher.addRotatedBox('upperWall', x, setbackH + upperH * 0.5, z, uw - 0.08, upperH, ud - 0.08, 0, rotY, 0, 2.6);
+      stampWindowTier(uw, ud, setbackH, totalH, false, 31);
+      batcher.addRotatedBox('cornice', x, totalH + 0.16, z, uw + 0.24, 0.30, ud + 0.24, 0, rotY, 0, 1.6);
+      // Modest recessed rooftop bulkhead; slender spire ONLY on tallest 14F+ landmark towers
+      batcher.addRotatedBox('upperWall', x, totalH + 0.95, z, uw * 0.38, 1.3, ud * 0.38, 0, rotY, 0, 1.8);
+      if (floors >= 14 && spec.seed % 3 === 0) {
+        batcher.addCylinder('steel', x, totalH + 1.6, totalH + 6.4, z, 0.12, 0.025, 6);
+      }
+    } else {
+      // Flat high-rise parapet + modest rooftop HVAC / stair bulkhead (clean, realistic urban high-rise)
+      batcher.addRotatedBox('roof', x, totalH + 0.32, z, w - 0.22, 0.42, d - 0.22, 0, rotY, 0, 2.2);
+      const [bx, bz] = toWorld(w * 0.18, -d * 0.16);
+      batcher.addRotatedBox('upperWall', bx, totalH + 1.05, bz, Math.min(2.6, w * 0.32), 1.4, Math.min(2.2, d * 0.30), 0, rotY, 0, 1.8);
+      const [hx, hz] = toWorld(-w * 0.18, d * 0.14);
+      batcher.addRotatedBox('steel', hx, totalH + 0.78, hz, Math.min(1.6, w * 0.22), 0.75, Math.min(1.4, d * 0.20), 0, rotY, 0, 1.4);
     }
   } else if (isHistoric) {
+    const baysX = Math.max(2, Math.min(5, Math.floor((w - 0.8) / 2.1)));
+    const pitchX = (w - 1.1) / baysX;
+    const startX = -((baysX - 1) * pitchX) * 0.5;
     // Stepped Parisian mansard roof with dormers + chimney stack (matches detailed core!)
     const roofMat: ShopMatKey = isParis ? 'mansardZinc' : 'roof';
     batcher.addRotatedBox(roofMat, x, totalH + 0.72, z, w - 0.36, 1.12, d - 0.36, 0, rotY, 0, 2.0);
     batcher.addRotatedBox(roofMat, x, totalH + 1.50, z, w - 1.15, 0.62, d - 1.15, 0, rotY, 0, 2.0);
-    // Small stone dormer accents along front & back eaves
     for (let bi = 0; bi < Math.min(3, baysX); bi++) {
       const lx = startX + bi * pitchX;
       for (const sgn of [-1, 1]) {
@@ -496,7 +527,6 @@ function addLod2Building(
         batcher.addRotatedBox('upperRoomDim', dx, totalH + 0.86, dz, 0.64, 0.68, 0.46, 0, rotY, 0, 1.0);
       }
     }
-    // Classic Parisian chimney stack
     const [chx, chz] = toWorld(w * 0.28, 0);
     batcher.addRotatedBox('upperWall', chx, totalH + 2.15, chz, 0.75, 1.1, 1.2, 0, rotY, 0, 1.5);
 
