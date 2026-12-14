@@ -73,6 +73,16 @@ function addPolygonCap<K extends string>(
   }
 }
 
+function polySignedArea2(poly: Pt2[]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    a += x0 * z1 - x1 * z0;
+  }
+  return a * 0.5;
+}
+
 function addPolygonWalls<K extends string>(
   batcher: MaterialGeometryBatcher<K>,
   mat: K,
@@ -81,18 +91,185 @@ function addPolygonWalls<K extends string>(
   yTop: number,
   uvScale = 1.5
 ): void {
+  const ccw = polySignedArea2(poly) >= 0;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i];
     const b = poly[(i + 1) % poly.length];
+    const p0 = ccw ? b : a;
+    const p1 = ccw ? a : b;
     batcher.addQuad(
       mat,
-      [a[0], yBot, a[1]],
-      [b[0], yBot, b[1]],
-      [b[0], yTop, b[1]],
-      [a[0], yTop, a[1]],
+      [p0[0], yBot, p0[1]],
+      [p1[0], yBot, p1[1]],
+      [p1[0], yTop, p1[1]],
+      [p0[0], yTop, p0[1]],
       uvScale,
       Math.max(0.2, yTop - yBot)
     );
+  }
+}
+
+/** Shrink or expand a simple polygon radially around its centroid */
+function scalePolyFromCenter(poly: Pt2[], factor: number): Pt2[] {
+  let cx = 0;
+  let cz = 0;
+  for (const [x, z] of poly) {
+    cx += x;
+    cz += z;
+  }
+  cx /= Math.max(1, poly.length);
+  cz /= Math.max(1, poly.length);
+  return poly.map(([x, z]) => [cx + (x - cx) * factor, cz + (z - cz) * factor]);
+}
+
+/**
+ * Custom polygonal Haussmann / urban "pan coupé" corner building that fits the exact street angle
+ * at any block vertex (60° prow, 90° corner, 120° Parisian star) with chamfered entrance,
+ * ground-floor shopfront, upper windows, cornice, mansard/regional roof, and optional Paris rotunda dome.
+ */
+function addPanCoupeCornerBuilding(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  footprint: Pt2[],
+  streetEdgeIndices: number[],
+  floors: number,
+  style: StyleKey,
+  seed: number,
+  showAwnings: boolean
+): void {
+  if (footprint.length < 4) return;
+  const totalH = GROUND_STORY_H + Math.max(1, floors - 1) * UPPER_STORY_H;
+  const isParis = style === 'style-a';
+  const isHistoric = isParis || style === 'style-h';
+
+  // 1. Ground-floor shopfront volume + belt cornice
+  addPolygonWalls(batcher, 'shopfront', footprint, 0.0, GROUND_STORY_H, 2.2);
+  const beltPoly = scalePolyFromCenter(footprint, 1.028);
+  addPolygonWalls(batcher, 'cornice', beltPoly, GROUND_STORY_H - 0.04, GROUND_STORY_H + 0.24, 1.6);
+  addPolygonCap(batcher, 'cornice', beltPoly, GROUND_STORY_H + 0.24, 1.8);
+
+  // 2. Upper stone/brick shaft + top cornice
+  addPolygonWalls(batcher, 'upperWall', footprint, GROUND_STORY_H + 0.24, totalH, 2.6);
+  const topCornicePoly = scalePolyFromCenter(footprint, 1.035);
+  addPolygonWalls(batcher, 'cornice', topCornicePoly, totalH - 0.05, totalH + 0.30, 1.6);
+  addPolygonCap(batcher, 'cornice', topCornicePoly, totalH + 0.30, 1.8);
+
+  // 3. Street-facing architectural bays: ground vitrines, corner awning, upper windows & pilasters
+  const ccw = polySignedArea2(footprint) >= 0;
+  for (const ei of streetEdgeIndices) {
+    const a = footprint[ei];
+    const b = footprint[(ei + 1) % footprint.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 1.5) continue;
+    const tx = dx / len;
+    const tz = dz / len;
+    // Outward normal for this street face
+    const ox = ccw ? dz / len : -dz / len;
+    const oz = ccw ? -dx / len : dx / len;
+    const rotY = Math.atan2(ox, oz);
+    const mx = (a[0] + b[0]) * 0.5;
+    const mz = (a[1] + b[1]) * 0.5;
+
+    // Ground-floor vitrine glazing + warm interior glow
+    const vitW = Math.max(1.1, len - 0.85);
+    batcher.addRotatedBox(
+      'upperRoomWarm',
+      mx + ox * 0.04,
+      GROUND_STORY_H * 0.46,
+      mz + oz * 0.04,
+      vitW,
+      GROUND_STORY_H * 0.64,
+      0.08,
+      0,
+      rotY,
+      0,
+      1.4
+    );
+    batcher.addRotatedBox(
+      'vitrineGlass',
+      mx + ox * 0.09,
+      GROUND_STORY_H * 0.46,
+      mz + oz * 0.09,
+      vitW + 0.04,
+      GROUND_STORY_H * 0.66,
+      0.04,
+      0,
+      rotY,
+      0,
+      1.4
+    );
+    if (showAwnings && len >= 2.2) {
+      batcher.addRotatedBox(
+        'awning',
+        mx + ox * 0.56,
+        GROUND_STORY_H - 0.62,
+        mz + oz * 0.56,
+        vitW + 0.12,
+        0.14,
+        1.05,
+        0.28,
+        rotY,
+        0,
+        1.2
+      );
+    }
+
+    // Upper-story windows spaced cleanly across the facade
+    const bayCount = Math.max(1, Math.min(3, Math.floor((len - 0.5) / 1.95)));
+    const bayPitch = len / (bayCount + 0.35);
+    const startOff = -((bayCount - 1) * bayPitch) * 0.5;
+    for (let f = 1; f < floors; f++) {
+      const fy = GROUND_STORY_H + (f - 0.5) * UPPER_STORY_H + 0.18;
+      for (let bi = 0; bi < bayCount; bi++) {
+        const off = startOff + bi * bayPitch;
+        const wx = mx + tx * off + ox * 0.06;
+        const wz = mz + tz * off + oz * 0.06;
+        const winMat: ShopMatKey = (seed + f * 13 + bi * 7) % 5 === 0 ? 'upperRoomWarm' : 'upperGlass';
+        batcher.addRotatedBox(winMat, wx, fy, wz, 1.02, 1.62, 0.08, 0, rotY, 0, 1.2);
+        // Subtle stone sill + iron Juliette railing
+        batcher.addRotatedBox('trim', wx + ox * 0.06, fy - 0.86, wz + oz * 0.06, 1.16, 0.12, 0.14, 0, rotY, 0, 1.0);
+        if (isParis) {
+          batcher.addRotatedBox('iron', wx + ox * 0.10, fy - 0.52, wz + oz * 0.10, 1.08, 0.58, 0.06, 0, rotY, 0, 1.0);
+        }
+      }
+    }
+  }
+
+  // 4. Roof + optional Parisian corner rotunda dome right behind the chamfered prow
+  const roofBase = totalH + 0.30;
+  if (isHistoric) {
+    const roofMat: ShopMatKey = isParis ? 'mansardZinc' : 'roof';
+    const mansardPoly = scalePolyFromCenter(footprint, 0.88);
+    addPolygonWalls(batcher, roofMat, mansardPoly, roofBase, roofBase + 1.65, 2.0);
+    addPolygonCap(batcher, roofMat, mansardPoly, roofBase + 1.65, 2.0);
+
+    // Iconic Parisian Haussmann corner cupola / rotunda on prominent corners
+    if (isParis && floors >= 4 && seed % 2 === 0 && streetEdgeIndices.length >= 2) {
+      const chamfIdx = streetEdgeIndices[1];
+      const ca = footprint[chamfIdx];
+      const cb = footprint[(chamfIdx + 1) % footprint.length];
+      let cx = 0;
+      let cz = 0;
+      for (const [x, z] of footprint) {
+        cx += x;
+        cz += z;
+      }
+      cx /= footprint.length;
+      cz /= footprint.length;
+      const midX = (ca[0] + cb[0]) * 0.5;
+      const midZ = (ca[1] + cb[1]) * 0.5;
+      const domeX = midX + (cx - midX) * 0.42;
+      const domeZ = midZ + (cz - midZ) * 0.42;
+      const rDome = Math.min(2.05, Math.max(1.15, Math.hypot(cb[0] - ca[0], cb[1] - ca[1]) * 0.48));
+      batcher.addCylinder('mansardZinc', domeX, roofBase + 1.4, roofBase + 2.55, domeZ, rDome, rDome * 0.88, 12);
+      batcher.addSphere(seed % 4 === 0 ? 'mint' : 'mansardZinc', domeX, roofBase + 2.55, domeZ, rDome * 0.86, 12, 8);
+      batcher.addCylinder('brass', domeX, roofBase + 2.55 + rDome * 0.78, roofBase + 3.65 + rDome * 0.78, domeZ, 0.05, 0.015, 6);
+    }
+  } else {
+    const parapetPoly = scalePolyFromCenter(footprint, 0.96);
+    addPolygonWalls(batcher, 'roof', parapetPoly, roofBase, roofBase + 0.55, 2.0);
+    addPolygonCap(batcher, 'roof', parapetPoly, roofBase + 0.55, 2.2);
   }
 }
 
@@ -721,13 +898,46 @@ export function generateSettlementScene(
 
   const nodeDegree = new Int32Array(nodes.length);
   const nodeMaxWidth = new Float32Array(nodes.length);
+  const nodeEdgeAngles: { ang: number; width: number }[][] = Array.from({ length: nodes.length }, () => []);
   for (const e of edges) {
     if (e.isBridge) continue;
     nodeDegree[e.a]++;
     nodeDegree[e.b]++;
     if (e.width > nodeMaxWidth[e.a]) nodeMaxWidth[e.a] = e.width;
     if (e.width > nodeMaxWidth[e.b]) nodeMaxWidth[e.b] = e.width;
+    const na = nodes[e.a];
+    const nb = nodes[e.b];
+    nodeEdgeAngles[e.a].push({ ang: Math.atan2(nb.z - na.z, nb.x - na.x), width: e.width });
+    nodeEdgeAngles[e.b].push({ ang: Math.atan2(na.z - nb.z, na.x - nb.x), width: e.width });
   }
+
+  /** Compute exact geometric setback along an edge leaving nodeId so crosswalks NEVER overlap at acute junctions */
+  const crosswalkSetback = (nodeId: number, edgeAng: number, edgeWidth: number): number => {
+    const list = nodeEdgeAngles[nodeId];
+    let minDiff = Math.PI;
+    let neighborW = edgeWidth;
+    for (const item of list) {
+      let diff = Math.abs(item.ang - edgeAng);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      if (diff > 0.05 && diff < minDiff) {
+        minDiff = diff;
+        neighborW = item.width;
+      }
+    }
+    const halfAng = Math.max(0.28, Math.min(Math.PI * 0.5, minDiff * 0.5));
+    const sepDist = (edgeWidth * 0.5 + neighborW * 0.5 + 1.2) / Math.tan(halfAng);
+    return Math.max(nodeMaxWidth[nodeId] * 0.5 + 2.4, sepDist + 1.5);
+  };
+
+  const placedCrosswalks: [number, number, number][] = [];
+  const tryAddCrosswalk = (cx: number, cz: number, width: number, rotY: number) => {
+    const r = width * 0.5 + 1.35;
+    for (const [ox, oz, or] of placedCrosswalks) {
+      if (Math.hypot(cx - ox, cz - oz) < r + or) return;
+    }
+    placedCrosswalks.push([cx, cz, r]);
+    addCrosswalk(batcher, cx, cz, width, rotY);
+  };
 
   for (const e of edges) {
     if (e.isBridge) continue;
@@ -754,10 +964,15 @@ export function generateSettlementScene(
       settlement.scale === 'Village' ? 2.4 : 4.2
     );
 
+    const angA = Math.atan2(dz, dx);
+    const angB = Math.atan2(-dz, -dx);
+    const cwDistA = nodeDegree[e.a] >= 3 ? crosswalkSetback(e.a, angA, e.width) : nodeMaxWidth[e.a] * 0.5 + 2.4;
+    const cwDistB = nodeDegree[e.b] >= 3 ? crosswalkSetback(e.b, angB, e.width) : nodeMaxWidth[e.b] * 0.5 + 2.4;
+
     // Dashed centerlines on wide avenues/highways (non-Village)
-    if (settlement.scale !== 'Village' && e.tier === 'highway' && len > 14) {
-      const startOff = nodeMaxWidth[e.a] * 0.5 + 4.5;
-      const endOff = len - (nodeMaxWidth[e.b] * 0.5 + 4.5);
+    if (settlement.scale !== 'Village' && e.tier === 'highway' && len > cwDistA + cwDistB + 6.0) {
+      const startOff = cwDistA + 2.4;
+      const endOff = len - (cwDistB + 2.4);
       for (let d = startOff; d + 2.2 < endOff; d += 5.4) {
         const cx = na.x + tx * (d + 1.1);
         const cz = na.z + tz * (d + 1.1);
@@ -765,15 +980,13 @@ export function generateSettlementScene(
       }
     }
 
-    // Zebra crosswalks at major multi-way junctions
-    if (settlement.scale !== 'Village' && len > 14) {
+    // Angle-aware non-overlapping zebra crosswalks at major multi-way junctions
+    if (settlement.scale !== 'Village' && len > cwDistA + cwDistB + 4.8) {
       if (nodeDegree[e.a] >= 3) {
-        const cwDist = nodeMaxWidth[e.a] * 0.5 + 2.2;
-        addCrosswalk(batcher, na.x + tx * cwDist, na.z + tz * cwDist, e.width, rotY);
+        tryAddCrosswalk(na.x + tx * cwDistA, na.z + tz * cwDistA, e.width, rotY);
       }
       if (nodeDegree[e.b] >= 3) {
-        const cwDist = nodeMaxWidth[e.b] * 0.5 + 2.2;
-        addCrosswalk(batcher, nb.x - tx * cwDist, nb.z - tz * cwDist, e.width, rotY);
+        tryAddCrosswalk(nb.x - tx * cwDistB, nb.z - tz * cwDistB, e.width, rotY);
       }
     }
   }
@@ -797,21 +1010,42 @@ export function generateSettlementScene(
     }
   }
 
-  // === 3. RAISED POLYGONAL URBAN BLOCKS, CORNER ACCENTS, SQUARES, PARKS & PARKED CARS ===
+  // === 3. RAISED POLYGONAL URBAN BLOCKS, TRAFFIC ISLANDS, PAN-COUPÉ CORNER BUILDINGS, SQUARES & PARKS ===
   let treeSeed = 911 + (settlement.seed % 997);
   let streetLampLights = 6;
   const carPaints: ShopMatKey[] = ['iron', 'steel', 'denim', 'shopfront', 'trim'];
   const accentRng = seeded(settlement.seed ^ 0x39e2a1);
 
+  const cornerOccupied: [number, number, number][] = [];
   const nearAnyParcel = (px: number, pz: number, margin: number): boolean => {
     for (const p of settlement.parcels) {
       const r = Math.hypot(p.width, p.depth) * 0.5 + margin;
       if (Math.hypot(px - p.x, pz - p.z) < r) return true;
     }
+    for (const [cx, cz, cr] of cornerOccupied) {
+      if (Math.hypot(px - cx, pz - cz) < cr + margin) return true;
+    }
     return false;
   };
 
   for (const blk of blocks) {
+    if (blk.kind === 'island') {
+      // Always pave the intersection cycle with road asphalt so no bare green triangles appear between roads
+      addPolygonCap(batcher, roadMat, blk.outerPoly, roadY - 0.004, settlement.scale === 'Village' ? 2.4 : 4.2);
+      if (blk.poly.length >= 3 && blk.area >= 16) {
+        // Raised stone traffic island with curb + civic accent
+        addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
+        addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
+        if (blk.area >= 32) {
+          addTreePitGrate(batcher, blk.cx, 0.0, blk.cz);
+          foliage.addArchitecturalTree(blk.cx, 0.02, blk.cz, 0.95, treeSeed++, foliagePalette);
+        } else if (showTerrace) {
+          addMorrisColumn(batcher, blk.cx, blk.cz);
+        }
+      }
+      continue;
+    }
+
     if (blk.kind === 'park') {
       addPolygonCap(envBatcher, 'grass', blk.poly, -0.01, 6.0);
       addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
@@ -887,6 +1121,81 @@ export function generateSettlementScene(
       addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
       addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.015, 1.5);
 
+      // Custom pan-coupé architectural corner buildings that wrap every street corner angle cleanly!
+      if (settlement.scale !== 'Village' && (settlement.density ?? 80) >= 55) {
+        const rawPoly = blk.rawInsetPoly ?? blk.poly;
+        const blkParcels = settlement.parcels.filter((p) => p.blockId === blk.id);
+        const avgFloors =
+          blkParcels.length > 0
+            ? Math.round(blkParcels.reduce((s, p) => s + p.spec.floors, 0) / blkParcels.length)
+            : settlement.scale === 'City'
+              ? 6
+              : 4;
+
+        for (let vi = 0; vi < rawPoly.length; vi++) {
+          const prev = rawPoly[(vi - 1 + rawPoly.length) % rawPoly.length];
+          const curr = rawPoly[vi];
+          const next = rawPoly[(vi + 1) % rawPoly.length];
+
+          const d1x = prev[0] - curr[0];
+          const d1z = prev[1] - curr[1];
+          const l1 = Math.hypot(d1x, d1z);
+          const d2x = next[0] - curr[0];
+          const d2z = next[1] - curr[1];
+          const l2 = Math.hypot(d2x, d2z);
+          if (l1 < 5.5 || l2 < 5.5) continue;
+
+          const u1x = d1x / l1;
+          const u1z = d1z / l1;
+          const u2x = d2x / l2;
+          const u2z = d2z / l2;
+          const dot = Math.max(-0.98, Math.min(0.98, u1x * u2x + u1z * u2z));
+          const theta = Math.acos(dot);
+          if (theta < 0.45 || theta > 2.65) continue;
+
+          const bx = u1x + u2x;
+          const bz = u1z + u2z;
+          const bLen = Math.hypot(bx, bz);
+          if (bLen < 1e-3) continue;
+          const setback = 0.95;
+          const vShift = Math.min(3.4, setback / Math.max(0.25, Math.sin(theta * 0.5)));
+          const vinX = curr[0] + (bx / bLen) * vShift;
+          const vinZ = curr[1] + (bz / bLen) * vShift;
+
+          const chamfer = Math.max(1.3, Math.min(2.3, 1.3 / Math.max(0.35, Math.tan(theta * 0.5))));
+          const maxW1 = Math.min(7.6, l1 * 0.40);
+          const maxW2 = Math.min(7.6, l2 * 0.40);
+
+          let w1 = chamfer + 1.4;
+          while (w1 + 0.6 <= maxW1 && !nearAnyParcel(vinX + u1x * (w1 + 0.6), vinZ + u1z * (w1 + 0.6), 0.35)) {
+            w1 += 0.6;
+          }
+          let w2 = chamfer + 1.4;
+          while (w2 + 0.6 <= maxW2 && !nearAnyParcel(vinX + u2x * (w2 + 0.6), vinZ + u2z * (w2 + 0.6), 0.35)) {
+            w2 += 0.6;
+          }
+
+          if (w1 < chamfer + 1.6 || w2 < chamfer + 1.6) continue;
+
+          const ptE: Pt2 = [vinX + u1x * w1, vinZ + u1z * w1];
+          const ptA: Pt2 = [vinX + u1x * chamfer, vinZ + u1z * chamfer];
+          const ptB: Pt2 = [vinX + u2x * chamfer, vinZ + u2z * chamfer];
+          const ptC: Pt2 = [vinX + u2x * w2, vinZ + u2z * w2];
+          const ptD: Pt2 = [vinX + u1x * (w1 * 0.72) + u2x * (w2 * 0.72), vinZ + u1z * (w1 * 0.72) + u2z * (w2 * 0.72)];
+          const fp: Pt2[] = [ptE, ptA, ptB, ptC, ptD];
+          const fpArea = Math.abs(polySignedArea2(fp));
+          if (fpArea < 14) continue;
+
+          const fcx = (ptE[0] + ptA[0] + ptB[0] + ptC[0] + ptD[0]) / 5;
+          const fcz = (ptE[1] + ptA[1] + ptB[1] + ptC[1] + ptD[1]) / 5;
+          if (nearAnyParcel(fcx, fcz, 0.55) || nearAnyParcel(ptD[0], ptD[1], 0.35)) continue;
+
+          const cornerFloors = Math.max(2, Math.min(settlement.scale === 'City' ? 9 : 6, avgFloors + (vi % 3 === 0 ? 1 : 0)));
+          addPanCoupeCornerBuilding(batcher, fp, [0, 1, 2], cornerFloors, style, settlement.seed + vi * 71 + blocks.indexOf(blk) * 19, showAwnings);
+          cornerOccupied.push([fcx, fcz, Math.sqrt(fpArea) * 0.58]);
+        }
+      }
+
       // Fill interior urban block courtyards with lush garden lawns, trees, low walls & mews outbuildings
       if (blk.area > 220) {
         if (!nearAnyParcel(blk.cx, blk.cz, 2.4)) {
@@ -922,9 +1231,10 @@ export function generateSettlementScene(
       }
 
       if (showTerrace) {
-        // Populate open triangular radial corner tips with Morris columns, café tables, or corner plane trees!
-        for (let vi = 0; vi < blk.poly.length; vi++) {
-          const [vx, vz] = blk.poly[vi];
+        // Populate any remaining open sidewalk corner plazas with Morris columns, café tables, or corner plane trees
+        const rawCorners = blk.rawInsetPoly ?? blk.poly;
+        for (let vi = 0; vi < rawCorners.length; vi++) {
+          const [vx, vz] = rawCorners[vi];
           const toCenterX = blk.cx - vx;
           const toCenterZ = blk.cz - vz;
           const dC = Math.hypot(toCenterX, toCenterZ);
@@ -944,10 +1254,11 @@ export function generateSettlementScene(
           }
         }
 
-        // Vintage streetlamps + curbside parked cars along block edges
-        for (let e = 0; e < blk.poly.length; e++) {
-          const a = blk.poly[e];
-          const b = blk.poly[(e + 1) % blk.poly.length];
+        // Vintage streetlamps + curbside parked cars along straight block edges
+        const edgePoly = blk.rawInsetPoly ?? blk.poly;
+        for (let e = 0; e < edgePoly.length; e++) {
+          const a = edgePoly[e];
+          const b = edgePoly[(e + 1) % edgePoly.length];
           const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
           if (len < 11) continue;
           const tx = (b[0] - a[0]) / len;

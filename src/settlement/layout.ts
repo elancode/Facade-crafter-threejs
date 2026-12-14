@@ -66,7 +66,7 @@ function polyCentroid(poly: Pt2[]): Pt2 {
 }
 
 /** General polygon inset (works for convex & mildly concave CCW polygons) */
-function insetPolygon(poly: Pt2[], inset: number): Pt2[] {
+function insetPolygon(poly: Pt2[], inset: number, minArea = 8): Pt2[] {
   const n = poly.length;
   if (n < 3) return [];
   const out: Pt2[] = [];
@@ -112,8 +112,38 @@ function insetPolygon(poly: Pt2[], inset: number): Pt2[] {
       }
     }
   }
-  if (polySignedArea(out) < 80) return [];
+  if (polySignedArea(out) < minArea) return [];
   return out;
+}
+
+/** Bevel/chamfer sharp polygon corners so street sidewalks have realistic rounded/chamfered curbs */
+function chamferPolygon(poly: Pt2[], chamferDist: number): Pt2[] {
+  const n = poly.length;
+  if (n < 3) return poly;
+  const out: Pt2[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = poly[(i - 1 + n) % n];
+    const curr = poly[i];
+    const next = poly[(i + 1) % n];
+
+    const v1x = prev[0] - curr[0];
+    const v1z = prev[1] - curr[1];
+    const l1 = Math.hypot(v1x, v1z);
+    const v2x = next[0] - curr[0];
+    const v2z = next[1] - curr[1];
+    const l2 = Math.hypot(v2x, v2z);
+
+    if (l1 < 1.2 || l2 < 1.2) {
+      out.push(curr);
+      continue;
+    }
+
+    const d = Math.min(chamferDist, l1 * 0.24, l2 * 0.24);
+    const pA: Pt2 = [curr[0] + (v1x / l1) * d, curr[1] + (v1z / l1) * d];
+    const pB: Pt2 = [curr[0] + (v2x / l2) * d, curr[1] + (v2z / l2) * d];
+    out.push(pA, pB);
+  }
+  return out.length >= 3 ? out : poly;
 }
 
 /** Ray-casting point-in-polygon test (works for both convex & concave polygons) */
@@ -452,18 +482,41 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   }
   minX -= 14; maxX += 14; minZ -= 14; maxZ += 14;
 
-  // === 2. INSET PLANAR CYCLES INTO ORGANIC URBAN BLOCKS ===
+  // === 2. INSET PLANAR CYCLES INTO ORGANIC URBAN BLOCKS + TRAFFIC ISLANDS ===
   const blockInset = isVillage ? 2.4 : isCity ? 3.4 : 2.9;
+  const cornerChamfer = isVillage ? 1.5 : isCity ? 2.2 : 1.9;
   const blocks: UrbanBlock[] = [];
   for (const cyc of graph.cycles) {
-    const poly = insetPolygon(cyc, blockInset);
-    if (poly.length < 3) continue;
-    const area = Math.abs(polySignedArea(poly));
-    if (area < 95) continue;
-    if (riverDef.enabled && poly.some(([x, z]) => Math.abs(z - sampleRiverCenterZ(riverDef, x)) < riverDef.halfWidth + 1.5)) {
+    if (riverDef.enabled && cyc.some(([x, z]) => Math.abs(z - sampleRiverCenterZ(riverDef, x)) < riverDef.halfWidth + 1.0)) {
       continue;
     }
-    const [cx, cz] = polyCentroid(poly);
+    const rawInset = insetPolygon(cyc, blockInset, 10);
+    const rawArea = rawInset.length >= 3 ? Math.abs(polySignedArea(rawInset)) : 0;
+
+    if (rawArea < 95) {
+      // Small triangular intersection island — NEVER leave a bare green hole in the middle of roads!
+      const islandPoly = rawArea >= 14 ? chamferPolygon(rawInset, 1.1) : [];
+      const [cx, cz] = polyCentroid(islandPoly.length >= 3 ? islandPoly : cyc);
+      blocks.push({
+        id: `blk_${blocks.length + 1}`,
+        poly: islandPoly,
+        rawInsetPoly: rawInset.length >= 3 ? rawInset : undefined,
+        outerPoly: cyc,
+        cx,
+        cz,
+        area: rawArea,
+        kind: 'island',
+        zone: 'civic',
+      });
+      continue;
+    }
+
+    if (riverDef.enabled && rawInset.some(([x, z]) => Math.abs(z - sampleRiverCenterZ(riverDef, x)) < riverDef.halfWidth + 1.5)) {
+      continue;
+    }
+    const chamfered = chamferPolygon(rawInset, cornerChamfer);
+    const area = Math.abs(polySignedArea(chamfered));
+    const [cx, cz] = polyCentroid(chamfered);
     const distCenter = Math.hypot(cx - centerX, cz - centerZ);
     const nearRiver = riverDef.enabled && Math.abs(cz - sampleRiverCenterZ(riverDef, cx)) < riverDef.halfWidth + 24;
     const zone: ParcelZone =
@@ -477,7 +530,8 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
 
     blocks.push({
       id: `blk_${blocks.length + 1}`,
-      poly,
+      poly: chamfered,
+      rawInsetPoly: rawInset,
       outerPoly: cyc,
       cx,
       cz,
@@ -487,16 +541,16 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     });
   }
 
-  // Pick 1 central block as Market Square / Place and 1 outer/riverside block as Park
-  const sortedByCenter = [...blocks].sort(
-    (a, b) => Math.hypot(a.cx - centerX, a.cz - centerZ) - Math.hypot(b.cx - centerX, b.cz - centerZ)
-  );
-  const squareBlock = sortedByCenter.find((b) => b.area >= 240) ?? sortedByCenter[0];
+  // Pick 1 central urban block as Market Square / Place and 1 outer/riverside urban block as Park
+  const urbanCandidates = blocks
+    .filter((b) => b.kind === 'urban')
+    .sort((a, b) => Math.hypot(a.cx - centerX, a.cz - centerZ) - Math.hypot(b.cx - centerX, b.cz - centerZ));
+  const squareBlock = urbanCandidates.find((b) => b.area >= 240) ?? urbanCandidates[0];
   if (squareBlock) {
     squareBlock.kind = 'square';
     squareBlock.hasFountain = true;
   }
-  const parkBlock = sortedByCenter.find((b) => b !== squareBlock && b.area >= 280 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 26);
+  const parkBlock = urbanCandidates.find((b) => b !== squareBlock && b.area >= 280 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 26);
   if (parkBlock) {
     parkBlock.kind = 'park';
   }
@@ -556,7 +610,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
 
   for (const blk of blocks) {
     if (blk.kind !== 'urban') continue;
-    const poly = blk.poly;
+    const poly = blk.rawInsetPoly ?? blk.poly;
     const n = poly.length;
     const sidewalkSetback = isVillage ? 0.8 : 0.95;
 
@@ -629,7 +683,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
           const obb = makeOBB(cx, cz, spec.width, spec.depth, rotY);
 
           const corners = obbCorners(obb);
-          const insideBlock = corners.every(([qx, qz]) => pointInPoly(poly, qx, qz));
+          const insideBlock = corners.every(([qx, qz]) => pointInPoly(blk.poly, qx, qz));
           const collides =
             !insideBlock ||
             !isClearOfRoadsAndRiver(obb, 0.2) ||

@@ -56,12 +56,14 @@ export interface RoadEdge {
   isBridge: boolean;
 }
 
-export type BlockKind = 'urban' | 'square' | 'park';
+export type BlockKind = 'urban' | 'square' | 'park' | 'island';
 
 export interface UrbanBlock {
   id: string;
-  /** Inset raised sidewalk/block polygon in CCW order (world X, Z) */
+  /** Inset & corner-chamfered raised sidewalk/block polygon in CCW order (world X, Z) */
   poly: [number, number][];
+  /** Un-chamfered inset polygon (used to compute exact street-corner vertices for corner buildings) */
+  rawInsetPoly?: [number, number][];
   /** Raw road-centerline cycle polygon */
   outerPoly: [number, number][];
   cx: number;
