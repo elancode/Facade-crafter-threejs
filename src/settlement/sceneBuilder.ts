@@ -15,6 +15,7 @@ import {
   UPPER_STORY_H,
   ShopfrontBuildResult,
   addBistroTableSet,
+  addPalmTree,
   addSidewalkBollard,
   addTreePitGrate,
   addVintageStreetlamp,
@@ -2043,7 +2044,7 @@ function addRiverMarina(
   batcher.addRotatedBox('upperRoomWarm', bhX, 1.45, bhZ + 1.52, 2.2, 1.25, 0.08, 0, rotY, 0, 1.0);
 }
 
-/** Cyberpunk Neo-Metro City-Wide Elevated Monorail Viaduct Loop & High-Altitude Glass Skybridges between Megatowers */
+/** Cyberpunk Neo-Metro: Tubular Ribbed Monorail Loop, Elevated Highway Overpass with Cyber-Vans & Steel Arch Span, and Multi-Altitude VIVARIUM Skybridges */
 function addCyberpunkSkyways(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
   settlement: SettlementSpec
@@ -2051,12 +2052,12 @@ function addCyberpunkSkyways(
   const { bounds, parcels, riverDef } = settlement;
   const cx = (bounds.minX + bounds.maxX) * 0.5;
   const cz = (bounds.minZ + bounds.maxZ) * 0.5;
-  const rx = Math.max(36, (bounds.maxX - bounds.minX) * 0.34);
-  const rz = Math.max(28, (bounds.maxZ - bounds.minZ) * 0.32);
+  const rx = Math.max(38, (bounds.maxX - bounds.minX) * 0.34);
+  const rz = Math.max(30, (bounds.maxZ - bounds.minZ) * 0.32);
 
-  // 1. Sweeping 48-segment Elevated Monorail / Skyway Loop curving high across the city & river!
-  const segs = 48;
-  const monoY = settlement.scale === 'City' ? 15.2 : 11.4;
+  // 1. Sweeping 52-segment Tubular Ribbed Monorail Loop curving high across the city & river!
+  const segs = 52;
+  const monoY = settlement.scale === 'City' ? 16.4 : 11.8;
   for (let i = 0; i < segs; i++) {
     const a0 = (i / segs) * Math.PI * 2;
     const a1 = ((i + 1) / segs) * Math.PI * 2;
@@ -2070,36 +2071,108 @@ function addCyberpunkSkyways(
     const mz = (z0 + z1) * 0.5;
     const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.18;
     const rotY = -Math.atan2(z1 - z0, x1 - x0);
-
-    // Heavy dark-steel monorail viaduct girder + bronze belly + twin side guardrails + underside LED strips
-    batcher.addRotatedBox('iron', mx, monoY, mz, segLen, 1.45, 3.6, 0, rotY, 0, 2.2);
-    batcher.addRotatedBox('accentWood', mx, monoY - 0.62, mz, segLen, 0.36, 3.85, 0, rotY, 0, 2.0);
     const nx = Math.sin(rotY);
     const nz = Math.cos(rotY);
-    batcher.addRotatedBox('trim', mx + nx * 1.65, monoY + 0.95, mz + nz * 1.65, segLen, 0.68, 0.24, 0, rotY, 0, 1.6);
-    batcher.addRotatedBox('trim', mx - nx * 1.65, monoY + 0.95, mz - nz * 1.65, segLen, 0.68, 0.24, 0, rotY, 0, 1.6);
+
+    // Cylindrical dark-steel monorail tube + metallic structural hoop ribs + warm LED belly
+    batcher.addOrientedCylinder('iron', [x0, monoY, z0], [x1, monoY, z1], 1.48, 1.48, 10);
+    batcher.addOrientedCylinder('trim', [x0, monoY, z0], [x0 + (x1 - x0) * 0.16, monoY, z0 + (z1 - z0) * 0.16], 1.66, 1.66, 10);
+    batcher.addRotatedBox('accentWood', mx, monoY - 1.25, mz, segLen, 0.34, 2.3, 0, rotY, 0, 1.8);
     if (i % 2 === 0) {
-      batcher.addRotatedBox('warmGlow', mx, monoY - 0.82, mz, segLen * 0.6, 0.10, 0.48, 0, rotY, 0, 1.0);
+      batcher.addRotatedBox('warmGlow', mx, monoY - 1.44, mz, segLen * 0.58, 0.10, 0.48, 0, rotY, 0, 1.0);
     }
 
     // Massive concrete & steel Y-pylons every 4 segments (skipping mid-river piers)
     if (i % 4 === 0) {
       const inRiver = riverDef.enabled && Math.abs(mz - sampleRiverCenterZ(riverDef, mx)) < riverDef.halfWidth + 2.0;
       if (!inRiver) {
-        batcher.addCylinder('cornice', mx, -0.25, monoY - 2.6, mz, 0.72, 0.54, 10);
-        batcher.addOrientedCylinder('iron', [mx, monoY - 2.8, mz], [mx + nx * 1.4, monoY - 0.4, mz + nz * 1.4], 0.34, 0.28, 6);
-        batcher.addOrientedCylinder('iron', [mx, monoY - 2.8, mz], [mx - nx * 1.4, monoY - 0.4, mz - nz * 1.4], 0.34, 0.28, 6);
+        batcher.addCylinder('cornice', mx, -0.25, monoY - 3.2, mz, 0.78, 0.58, 10);
+        batcher.addOrientedCylinder('iron', [mx, monoY - 3.4, mz], [mx + nx * 1.45, monoY - 0.9, mz + nz * 1.45], 0.36, 0.28, 6);
+        batcher.addOrientedCylinder('iron', [mx, monoY - 3.4, mz], [mx - nx * 1.45, monoY - 0.9, mz - nz * 1.45], 0.36, 0.28, 6);
       }
     }
   }
 
-  // 2. High-Altitude Enclosed Glass Skybridges ("VIVARIUM" / "ZAZI" style) linking tall neighboring megatowers
+  // 2. Elevated Cyberpunk Highway Overpass sweeping across the river/city with concrete deck, guardrails, steel arch span & boxy white cyber-vans (matches reference #2!)
+  if (settlement.scale !== 'Village') {
+    const hwY = 9.4;
+    const hwStartX = bounds.minX - 18;
+    const hwEndX = bounds.maxX + 18;
+    const hwSpan = hwEndX - hwStartX;
+    const hwSegs = 28;
+    const hwZAt = (x: number): number => {
+      const t = (x - hwStartX) / Math.max(1, hwSpan);
+      const riverBase = riverDef.enabled ? sampleRiverCenterZ(riverDef, x) + riverDef.halfWidth * 0.55 : cz;
+      return riverBase + Math.sin(t * Math.PI * 1.4 - 0.3) * 14.0;
+    };
+    for (let i = 0; i < hwSegs; i++) {
+      const x0 = hwStartX + (i / hwSegs) * hwSpan;
+      const x1 = hwStartX + ((i + 1) / hwSegs) * hwSpan;
+      const z0 = hwZAt(x0);
+      const z1 = hwZAt(x1);
+      const mx = (x0 + x1) * 0.5;
+      const mz = (z0 + z1) * 0.5;
+      const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.25;
+      const rotY = -Math.atan2(z1 - z0, x1 - x0);
+      const nx = Math.sin(rotY);
+      const nz = Math.cos(rotY);
+
+      // Wide elevated concrete highway deck + dark asphalt surface + white lane dashes + steel side barriers
+      batcher.addRotatedBox('cornice', mx, hwY - 0.48, mz, segLen, 0.92, 6.8, 0, rotY, 0, 2.4);
+      batcher.addRotatedBox('street', mx, hwY + 0.02, mz, segLen, 0.12, 6.0, 0, rotY, 0, 2.6);
+      if (i % 2 === 0) {
+        batcher.addRotatedBox('crosswalk', mx, hwY + 0.09, mz, segLen * 0.45, 0.03, 0.16, 0, rotY, 0, 1.0);
+      }
+      batcher.addRotatedBox('trim', mx + nx * 3.25, hwY + 0.45, mz + nz * 3.25, segLen, 0.82, 0.34, 0, rotY, 0, 1.6);
+      batcher.addRotatedBox('trim', mx - nx * 3.25, hwY + 0.45, mz - nz * 3.25, segLen, 0.82, 0.34, 0, rotY, 0, 1.6);
+
+      // Massive concrete viaduct piers every 4 segments
+      if (i % 4 === 2) {
+        batcher.addCylinder('cornice', mx, -1.2, hwY - 1.1, mz, 0.95, 0.82, 10);
+        batcher.addRotatedBox('cornice', mx, hwY - 1.25, mz, 1.4, 0.95, 6.2, 0, rotY, 0, 1.8);
+      }
+
+      // Futuristic boxy white Cyber-Vans & sleek low coupes cruising along the elevated highway!
+      if (i === 7 || i === 14 || i === 21) {
+        const laneOff = i % 2 === 0 ? 1.55 : -1.55;
+        const vx = mx + nx * laneOff;
+        const vz = mz + nz * laneOff;
+        // Boxy white cyber-van (straight from screenshot #2!)
+        batcher.addRotatedBox('trim', vx, hwY + 0.95, vz, 3.8, 1.55, 1.78, 0, rotY, 0, 1.2);
+        batcher.addRotatedBox('upperGlass', vx + Math.cos(rotY) * 1.45, hwY + 1.12, vz - Math.sin(rotY) * 1.45, 0.95, 0.62, 1.62, 0, rotY, 0, 1.0);
+        batcher.addRotatedBox('warmGlow', vx + Math.cos(rotY) * 1.92, hwY + 0.62, vz - Math.sin(rotY) * 1.92, 0.08, 0.18, 1.4, 0, rotY, 0, 1.0);
+      }
+    }
+
+    // Iconic Sweeping Steel Arch Span crowning the center section of the elevated highway (matches screenshot #2!)
+    const archStart = Math.floor(hwSegs * 0.32);
+    const archEnd = Math.floor(hwSegs * 0.68);
+    const archSteps = archEnd - archStart;
+    for (let k = 0; k < archSteps; k++) {
+      const t0 = (k / archSteps) * 2 - 1;
+      const t1 = ((k + 1) / archSteps) * 2 - 1;
+      const x0 = hwStartX + ((archStart + k) / hwSegs) * hwSpan;
+      const x1 = hwStartX + ((archStart + k + 1) / hwSegs) * hwSpan;
+      const z0 = hwZAt(x0);
+      const z1 = hwZAt(x1);
+      const y0 = hwY + 0.4 + (1 - t0 * t0) * 12.5;
+      const y1 = hwY + 0.4 + (1 - t1 * t1) * 12.5;
+      batcher.addOrientedCylinder('trim', [x0, y0, z0 - 3.3], [x1, y1, z1 - 3.3], 0.42, 0.42, 8);
+      batcher.addOrientedCylinder('trim', [x0, y0, z0 + 3.3], [x1, y1, z1 + 3.3], 0.42, 0.42, 8);
+      if (k > 1 && k < archSteps - 1) {
+        batcher.addCylinder('steel', x0, hwY + 0.5, y0, z0 - 3.3, 0.06, 0.06, 5);
+        batcher.addCylinder('steel', x0, hwY + 0.5, y0, z0 + 3.3, 0.06, 0.06, 5);
+      }
+    }
+  }
+
+  // 3. Multi-Altitude Arch-Ribbed Glass Skybridges ("VIVARIUM" / "ZAZI" style) linking tall neighboring megatowers
   const tallParcels = parcels
     .filter((p) => p.spec.floors >= (settlement.scale === 'City' ? 6 : 4))
-    .slice(0, 60);
+    .slice(0, 70);
   const used = new Set<string>();
   let bridgeCount = 0;
-  const maxBridges = settlement.scale === 'City' ? 14 : 7;
+  const maxBridges = settlement.scale === 'City' ? 18 : 8;
 
   for (let i = 0; i < tallParcels.length && bridgeCount < maxBridges; i++) {
     const a = tallParcels[i];
@@ -2110,7 +2183,7 @@ function addCyberpunkSkyways(
       const b = tallParcels[j];
       if (used.has(b.id)) continue;
       const dist = Math.hypot(b.x - a.x, b.z - a.z);
-      if (dist >= 12 && dist <= 32 && dist < bestDist) {
+      if (dist >= 12 && dist <= 34 && dist < bestDist) {
         bestDist = dist;
         best = b;
       }
@@ -2121,22 +2194,24 @@ function addCyberpunkSkyways(
 
     const hA = GROUND_STORY_H + (a.spec.floors - 1) * UPPER_STORY_H;
     const hB = GROUND_STORY_H + (best.spec.floors - 1) * UPPER_STORY_H;
-    const by = Math.max(9.5, Math.min(hA, hB) * (0.62 + (bridgeCount % 3) * 0.10));
+    const by = Math.max(10.5, Math.min(hA, hB) * (0.55 + (bridgeCount % 3) * 0.14));
     const mx = (a.x + best.x) * 0.5;
     const mz = (a.z + best.z) * 0.5;
     const rotY = -Math.atan2(best.z - a.z, best.x - a.x);
     const len = bestDist;
 
-    // Enclosed dark-steel & glass skybridge tube + glowing bottom trim + mounted billboard!
-    batcher.addRotatedBox('iron', mx, by - 0.35, mz, len, 0.45, 2.8, 0, rotY, 0, 2.0);
-    batcher.addRotatedBox('upperGlass', mx, by + 1.05, mz, len, 2.35, 2.4, 0, rotY, 0, 2.0);
-    batcher.addRotatedBox('iron', mx, by + 2.38, mz, len, 0.38, 2.85, 0, rotY, 0, 2.0);
-    batcher.addRotatedBox('warmGlow', mx, by - 0.10, mz, len * 0.88, 0.14, 2.92, 0, rotY, 0, 1.0);
+    // Enclosed dark-steel & glass skybridge tube + lush interior green strip + glowing amber trim + billboard!
+    batcher.addRotatedBox('iron', mx, by - 0.35, mz, len, 0.45, 2.9, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('upperGlass', mx, by + 1.05, mz, len, 2.4, 2.5, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('bottleGreen', mx, by + 0.35, mz, len * 0.92, 0.6, 2.1, 0, rotY, 0, 1.4);
+    batcher.addRotatedBox('iron', mx, by + 2.42, mz, len, 0.38, 2.95, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('pastryGold', mx, by - 0.10, mz, len * 0.90, 0.12, 3.02, 0, rotY, 0, 1.0);
+    batcher.addRotatedBox('warmGlow', mx, by + 2.26, mz, len * 0.90, 0.10, 3.02, 0, rotY, 0, 1.0);
     // Glowing billboard mounted at center of skybridge (ZAZI / VULP style)
     const bMat: ShopMatKey = bridgeCount % 2 === 0 ? 'projSignA' : 'projSignB';
     const nx = Math.sin(rotY);
     const nz = Math.cos(rotY);
-    batcher.addRotatedBox(bMat, mx + nx * 1.52, by + 1.15, mz + nz * 1.52, Math.min(5.2, len * 0.35), 2.15, 0.10, 0, rotY, 0, 1.0);
+    batcher.addRotatedBox(bMat, mx + nx * 1.56, by + 1.15, mz + nz * 1.56, Math.min(5.4, len * 0.36), 2.25, 0.10, 0, rotY, 0, 1.0);
     bridgeCount++;
   }
 }
@@ -2517,8 +2592,12 @@ export function generateSettlementScene(
         const tz = blk.cz + (vz - blk.cz) * 0.72;
         if (!isClearOfLandmarks(tx, tz, 2.2)) continue;
         if (fountainClear && Math.hypot(tx - fx, tz - fz) < 3.4) continue;
-        addTreePitGrate(batcher, tx, 0.0, tz);
-        foliage.addArchitecturalTree(tx, 0.02, tz, 1.0, treeSeed++, foliagePalette);
+        if (style === 'style-i') {
+          addPalmTree(batcher, foliage, tx, 0.0, tz, 1.0, treeSeed++, true);
+        } else {
+          addTreePitGrate(batcher, tx, 0.0, tz);
+          foliage.addArchitecturalTree(tx, 0.02, tz, 1.0, treeSeed++, foliagePalette);
+        }
       }
       if (showTerrace && fountainClear) {
         if (isClearOfLandmarks(fx - 4.4, fz, 1.6)) addParkBench(batcher, fx - 4.4, fz, Math.PI * 0.5);
@@ -2793,10 +2872,18 @@ export function generateSettlementScene(
       if (nearBridge) continue;
       const rz = sampleRiverCenterZ(riverDef, tx);
       if (rng() < 0.86) {
-        foliage.addArchitecturalTree(tx, -0.02, rz - riverDef.halfWidth - 1.5, 0.90 + rng() * 0.45, treeSeed++, foliagePalette);
+        if (style === 'style-i') {
+          addPalmTree(batcher, foliage, tx, -0.02, rz - riverDef.halfWidth - 1.5, 0.90 + rng() * 0.35, treeSeed++, true);
+        } else {
+          foliage.addArchitecturalTree(tx, -0.02, rz - riverDef.halfWidth - 1.5, 0.90 + rng() * 0.45, treeSeed++, foliagePalette);
+        }
       }
       if (rng() < 0.86) {
-        foliage.addArchitecturalTree(tx + 3.5, -0.02, rz + riverDef.halfWidth + 1.5, 0.90 + rng() * 0.45, treeSeed++, foliagePalette);
+        if (style === 'style-i') {
+          addPalmTree(batcher, foliage, tx + 3.5, -0.02, rz + riverDef.halfWidth + 1.5, 0.90 + rng() * 0.35, treeSeed++, true);
+        } else {
+          foliage.addArchitecturalTree(tx + 3.5, -0.02, rz + riverDef.halfWidth + 1.5, 0.90 + rng() * 0.45, treeSeed++, foliagePalette);
+        }
       }
     }
   }

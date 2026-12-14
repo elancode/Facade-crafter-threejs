@@ -574,6 +574,84 @@ function addCornerAwareCornice(
   frame.addBox(b, mat, sA, y0, dBack, sB, y1, proj, uvScale);
 }
 
+/** Sculpted tropical Palm Tree in an optional dark-steel octagonal cyberpunk street planter */
+export function addPalmTree(
+  b: MaterialGeometryBatcher<ShopMatKey>,
+  foliage: BotanicalFoliageBatcher,
+  cx: number,
+  y0: number,
+  cz: number,
+  scale = 1.0,
+  seed = 101,
+  withPlanter = true
+): void {
+  const r = seeded(seed ^ 0x2c91a3);
+  let baseY = y0;
+  if (withPlanter) {
+    // Sculpted dark-steel ribbed octagonal planter (Cyberpunk sunlit promenade style)
+    const pr = 0.78 * scale;
+    b.addCylinder('iron', cx, y0, y0 + 0.56 * scale, cz, pr * 0.94, pr, 8);
+    b.addCylinder('trim', cx, y0 + 0.52 * scale, y0 + 0.62 * scale, cz, pr * 1.04, pr * 1.04, 8);
+    b.addCylinder('soil', cx, y0 + 0.50 * scale, y0 + 0.58 * scale, cz, pr * 0.88, pr * 0.88, 8);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + 0.4;
+      foliage.addPottedPlant(cx + Math.cos(a) * pr * 0.52, y0 + 0.58 * scale, cz + Math.sin(a) * pr * 0.52, 0.38 * scale, seed + k * 17, 'emerald');
+    }
+    baseY = y0 + 0.52 * scale;
+  }
+
+  // Gently curving ringed palm trunk (7 tapered segments)
+  const trunkH = (5.4 + r() * 2.1) * scale;
+  const leanAng = r() * Math.PI * 2;
+  const leanAmt = (0.35 + r() * 0.42) * scale;
+  const segs = 7;
+  let px = cx;
+  let py = baseY;
+  let pz = cz;
+  for (let i = 0; i < segs; i++) {
+    const t1 = (i + 1) / segs;
+    const curve = t1 * t1 * leanAmt;
+    const nx = cx + Math.cos(leanAng) * curve;
+    const ny = baseY + t1 * trunkH;
+    const nz = cz + Math.sin(leanAng) * curve;
+    const r0 = (0.23 - (i / segs) * 0.09) * scale;
+    const r1 = (0.23 - t1 * 0.09) * scale;
+    b.addOrientedCylinder('accentWood', [px, py, pz], [nx, ny, nz], r0, r1, 7);
+    px = nx;
+    py = ny;
+    pz = nz;
+  }
+
+  // Lush radiating crown of 10 arched tropical palm fronds
+  const frondCount = 10;
+  for (let fi = 0; fi < frondCount; fi++) {
+    const a = (fi / frondCount) * Math.PI * 2 + (r() - 0.5) * 0.25;
+    const frondLen = (1.85 + r() * 0.65) * scale;
+    const rise = (0.55 + (fi % 2) * 0.45) * scale;
+    const droop = -(0.55 + r() * 0.45) * scale;
+    const mx = px + Math.cos(a) * (frondLen * 0.55);
+    const my = py + rise;
+    const mz = pz + Math.sin(a) * (frondLen * 0.55);
+    const ex = px + Math.cos(a) * frondLen;
+    const ey = py + rise + droop;
+    const ez = pz + Math.sin(a) * frondLen;
+    // Arched frond rib + clustered tropical green leaflets along the arch
+    b.addOrientedCylinder('bottleGreen', [px, py, pz], [mx, my, mz], 0.045 * scale, 0.032 * scale, 5);
+    b.addOrientedCylinder('bottleGreen', [mx, my, mz], [ex, ey, ez], 0.032 * scale, 0.014 * scale, 5);
+    foliage.addPottedPlant(mx, my - 0.08 * scale, mz, 0.62 * scale, seed + fi * 31 + 5, 'emerald');
+    foliage.addPottedPlant(
+      (mx + ex) * 0.5,
+      (my + ey) * 0.5 - 0.12 * scale,
+      (mz + ez) * 0.5,
+      0.52 * scale,
+      seed + fi * 31 + 19,
+      'fern'
+    );
+  }
+  // Crown heart foliage tuft
+  foliage.addPottedPlant(px, py + 0.12 * scale, pz, 0.72 * scale, seed + 999, 'emerald');
+}
+
 export function addVintageStreetlamp(
   b: MaterialGeometryBatcher<ShopMatKey>,
   cx: number,
@@ -583,6 +661,30 @@ export function addVintageStreetlamp(
   dynamicLights: DynamicShopLight[],
   addLight = true
 ): void {
+  if (style === 'style-i') {
+    // Sleek Cyberpunk curved gooseneck dark-steel streetlamp with slatted warm-amber LED luminaire head!
+    b.addCylinder('iron', cx, y0, y0 + 0.55, cz, 0.18, 0.13, 8);
+    b.addCylinder('trim', cx, y0 + 0.55, y0 + 0.65, cz, 0.15, 0.14, 8);
+    b.addCylinder('iron', cx, y0 + 0.65, y0 + 4.35, cz, 0.085, 0.055, 8);
+    const armPts: [number, number, number][] = [
+      [cx, y0 + 4.30, cz],
+      [cx, y0 + 4.82, cz + 0.28],
+      [cx, y0 + 4.92, cz + 0.85],
+      [cx, y0 + 4.82, cz + 1.38],
+    ];
+    b.addTube('iron', armPts, 0.042, 10, 6);
+    // Flat slatted aerodynamic LED head glowing warm amber underneath
+    b.addBeveledBox('iron', cx - 0.22, y0 + 4.76, cz + 1.15, cx + 0.22, y0 + 4.90, cz + 1.88, 0.015, 0.8);
+    b.addBox('warmGlow', cx - 0.17, y0 + 4.72, cz + 1.22, cx + 0.17, y0 + 4.77, cz + 1.82, 0.5);
+    if (addLight) {
+      addPoleStreetSignBlades(b, cx, y0 + 3.45, cz);
+      const ptLight = new THREE.PointLight('#ffca78', 0, 14.0, 1.65);
+      ptLight.position.set(cx, y0 + 4.65, cz + 1.52);
+      dynamicLights.push({ light: ptLight, kind: 'lamp' });
+    }
+    return;
+  }
+
   if (style === 'style-c') {
     // Sleek contemporary Tokyo Aoyama dark-bronze architectural streetlamp with warm vertical lantern head
     b.addBeveledBox('iron', cx - 0.14, y0, cz - 0.14, cx + 0.14, y0 + 0.14, cz + 0.14, 0.014, 0.6);

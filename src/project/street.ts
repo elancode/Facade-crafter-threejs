@@ -30,6 +30,7 @@ import {
   addBistroTableSet,
   addChalkboardEasel,
   addFireHydrant,
+  addPalmTree,
   addParkedBicycle,
   addParkedScooter,
   addPottedLaurel,
@@ -997,79 +998,163 @@ export function generateStreetScene(
     }
   }
 
-  // === CYBERPUNK NEO-METRO OVERHEAD SKYWAYS, GLASS SKYBRIDGES & VERTICAL BILLBOARDS ===
+  // === CYBERPUNK NEO-METRO: TUBULAR RIBBED MONORAIL, VIVARIUM SKYBRIDGE, STACKED BILLBOARDS, INFINITY SCULPTURE & MEGATOWER SKYLINE ===
   if (style === 'style-i') {
     const spanX = swMaxX - swMinX;
-    const monoY = 10.6;
-    const monoSegs = Math.max(12, Math.round(spanX / 3.5));
+    // 0. Yellow tactile braille paving strips along both sunlit terracotta sidewalks (matches reference #1)
+    streetBatcher.addBox('pastryGold', swMinX + 0.5, 0.002, roadMinZ - 0.52, swMaxX - 0.5, 0.014, roadMinZ - 0.24, 1.0);
+    if (bothSides) {
+      streetBatcher.addBox('pastryGold', swMinX + 0.5, 0.002, roadMaxZ + 0.24, swMaxX - 0.5, 0.014, roadMaxZ + 0.52, 1.0);
+    }
+
+    // 1. Sweeping Curved Tubular Ribbed Monorail / Skyway Tube overhead (matches references #1, #2, #3)
+    const monoY = 12.2;
+    const monoSegs = Math.max(16, Math.round(spanX / 2.8));
     const monoZAt = (x: number): number => {
       const t = (x - swMinX) / Math.max(1, spanX);
-      return roadMidZ + Math.sin(t * Math.PI * 1.15 - 0.35) * (roadWidth * 0.32);
+      return roadMidZ + Math.sin(t * Math.PI * 1.25 - 0.45) * (roadWidth * 0.42);
     };
-
-    // 1. Sweeping Elevated Monorail / Skyway Viaduct curving overhead down the avenue
     for (let i = 0; i < monoSegs; i++) {
-      const x0 = swMinX - 6 + (i / monoSegs) * (spanX + 12);
-      const x1 = swMinX - 6 + ((i + 1) / monoSegs) * (spanX + 12);
+      const x0 = swMinX - 8 + (i / monoSegs) * (spanX + 16);
+      const x1 = swMinX - 8 + ((i + 1) / monoSegs) * (spanX + 16);
       const z0 = monoZAt(x0);
       const z1 = monoZAt(x1);
       const mx = (x0 + x1) * 0.5;
       const mz = (z0 + z1) * 0.5;
-      const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.14;
+      const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.16;
       const rotY = -Math.atan2(z1 - z0, x1 - x0);
-      // Heavy steel box-girder spine + sleek dark-bronze underside cladding + twin guide rails + recessed LED strips
-      streetBatcher.addRotatedBox('iron', mx, monoY, mz, segLen, 1.35, 3.4, 0, rotY, 0, 2.2);
-      streetBatcher.addRotatedBox('accentWood', mx, monoY - 0.55, mz, segLen, 0.36, 3.65, 0, rotY, 0, 2.0);
-      streetBatcher.addRotatedBox('trim', mx, monoY + 0.95, mz + Math.cos(rotY) * 1.55, segLen, 0.65, 0.22, 0, rotY, 0, 1.6);
-      streetBatcher.addRotatedBox('trim', mx, monoY + 0.95, mz - Math.cos(rotY) * 1.55, segLen, 0.65, 0.22, 0, rotY, 0, 1.6);
+
+      // Segmented cylindrical dark-steel monorail tube + external structural hoop ribs + warm LED belly
+      streetBatcher.addOrientedCylinder('iron', [x0, monoY, z0], [x1, monoY, z1], 1.38, 1.38, 10);
+      streetBatcher.addRotatedBox('accentWood', mx, monoY - 1.18, mz, segLen, 0.34, 2.2, 0, rotY, 0, 1.8);
+      // Protruding metallic hoop rib ring at each joint
+      streetBatcher.addOrientedCylinder('trim', [x0, monoY, z0], [x0 + (x1 - x0) * 0.16, monoY, z0 + (z1 - z0) * 0.16], 1.56, 1.56, 10);
       if (i % 2 === 0) {
-        streetBatcher.addRotatedBox('warmGlow', mx, monoY - 0.74, mz, segLen * 0.65, 0.08, 0.42, 0, rotY, 0, 1.0);
+        streetBatcher.addRotatedBox('warmGlow', mx, monoY - 1.36, mz, segLen * 0.58, 0.08, 0.42, 0, rotY, 0, 1.0);
       }
-      // Massive Y-shaped concrete & steel viaduct support pylons every ~18m
-      if (i > 1 && i < monoSegs - 1 && i % 5 === 0) {
-        const pyZ = mz > roadMidZ ? roadMaxZ + 0.45 : roadMinZ - 0.45;
-        streetBatcher.addCylinder('cornice', mx, -0.14, monoY - 2.6, pyZ, 0.58, 0.46, 10);
-        streetBatcher.addOrientedCylinder('iron', [mx, monoY - 2.7, pyZ], [mx, monoY - 0.4, mz], 0.42, 0.36, 8);
-        streetBatcher.addOrientedCylinder('steel', [mx - 1.4, monoY - 2.2, pyZ], [mx, monoY - 0.4, mz], 0.22, 0.22, 6);
-        streetBatcher.addOrientedCylinder('steel', [mx + 1.4, monoY - 2.2, pyZ], [mx, monoY - 0.4, mz], 0.22, 0.22, 6);
+      // Massive Y-shaped concrete & steel viaduct support pylons
+      if (i > 1 && i < monoSegs - 1 && i % 6 === 0) {
+        const pyZ = mz > roadMidZ ? roadMaxZ + 0.55 : roadMinZ - 0.55;
+        streetBatcher.addCylinder('cornice', mx, -0.14, monoY - 3.2, pyZ, 0.62, 0.48, 10);
+        streetBatcher.addOrientedCylinder('iron', [mx, monoY - 3.3, pyZ], [mx, monoY - 1.0, mz], 0.44, 0.36, 8);
+        streetBatcher.addOrientedCylinder('steel', [mx - 1.5, monoY - 2.6, pyZ], [mx, monoY - 1.0, mz], 0.22, 0.22, 6);
+        streetBatcher.addOrientedCylinder('steel', [mx + 1.5, monoY - 2.6, pyZ], [mx, monoY - 1.0, mz], 0.22, 0.22, 6);
       }
     }
 
-    // 2. Enclosed Glass-and-Steel Skybridges ("VIVARIUM" style) spanning across the street between towers
+    // 2. Arch-Ribbed Enclosed Glass Skybridges ("VIVARIUM" style with internal greenery & glowing amber trim)
     if (bothSides) {
-      const bridgeXs = spanX > 28 ? [swMinX + spanX * 0.30, swMinX + spanX * 0.72] : [swMinX + spanX * 0.5];
+      const bridgeXs = spanX > 26 ? [swMinX + spanX * 0.32, swMinX + spanX * 0.72] : [swMinX + spanX * 0.5];
       for (let bi = 0; bi < bridgeXs.length; bi++) {
         const bx = bridgeXs[bi];
-        const by = bi % 2 === 0 ? 7.8 : 13.8;
-        const zSpan = (roadMaxZ - roadMinZ) + 4.2;
-        // Dark steel floor girder + glowing cyan/amber bottom trim
-        streetBatcher.addBox('iron', bx - 1.45, by - 0.45, roadMidZ - zSpan * 0.5, bx + 1.45, by + 0.15, roadMidZ + zSpan * 0.5, 2.0);
-        streetBatcher.addBox('warmGlow', bx - 1.50, by - 0.12, roadMidZ - zSpan * 0.46, bx + 1.50, by + 0.04, roadMidZ + zSpan * 0.46, 1.0);
-        // Glass tunnel walls + curved steel structural rib hoops every 2.2m
-        streetBatcher.addBox('upperGlass', bx - 1.32, by + 0.15, roadMidZ - zSpan * 0.48, bx + 1.32, by + 2.65, roadMidZ + zSpan * 0.48, 2.0);
-        streetBatcher.addBox('iron', bx - 1.48, by + 2.65, roadMidZ - zSpan * 0.5, bx + 1.48, by + 2.98, roadMidZ + zSpan * 0.5, 2.0);
-        for (let rz = roadMidZ - zSpan * 0.45; rz <= roadMidZ + zSpan * 0.45; rz += 2.1) {
-          streetBatcher.addBox('steel', bx - 1.54, by - 0.1, rz - 0.10, bx - 1.34, by + 2.95, rz + 0.10, 1.0);
-          streetBatcher.addBox('steel', bx + 1.34, by - 0.1, rz - 0.10, bx + 1.54, by + 2.95, rz + 0.10, 1.0);
-          streetBatcher.addBox('steel', bx - 1.54, by + 2.88, rz - 0.10, bx + 1.54, by + 3.08, rz + 0.10, 1.0);
+        const by = bi % 2 === 0 ? 7.6 : 15.2;
+        const zSpan = roadMaxZ - roadMinZ + 4.4;
+        // Dark steel floor deck + glowing thin amber-gold top & bottom trim lines
+        streetBatcher.addBox('iron', bx - 1.55, by - 0.45, roadMidZ - zSpan * 0.5, bx + 1.55, by + 0.14, roadMidZ + zSpan * 0.5, 2.0);
+        streetBatcher.addBox('pastryGold', bx - 1.62, by - 0.14, roadMidZ - zSpan * 0.48, bx + 1.62, by - 0.02, roadMidZ + zSpan * 0.48, 1.0);
+        streetBatcher.addBox('warmGlow', bx - 1.62, by + 2.74, roadMidZ - zSpan * 0.48, bx + 1.62, by + 2.86, roadMidZ + zSpan * 0.48, 1.0);
+        // Glass tunnel walls + lush green interior planter strip + curved steel arch ribs every 1.9m
+        streetBatcher.addBox('upperGlass', bx - 1.38, by + 0.14, roadMidZ - zSpan * 0.48, bx + 1.38, by + 2.74, roadMidZ + zSpan * 0.48, 2.0);
+        streetBatcher.addBox('bottleGreen', bx - 1.24, by + 0.16, roadMidZ - zSpan * 0.44, bx + 1.24, by + 0.78, roadMidZ + zSpan * 0.44, 1.4);
+        streetBatcher.addBox('iron', bx - 1.52, by + 2.74, roadMidZ - zSpan * 0.5, bx + 1.52, by + 3.04, roadMidZ + zSpan * 0.5, 2.0);
+        for (let rz = roadMidZ - zSpan * 0.46; rz <= roadMidZ + zSpan * 0.46; rz += 1.9) {
+          streetBatcher.addBox('steel', bx - 1.60, by - 0.1, rz - 0.09, bx - 1.38, by + 3.02, rz + 0.09, 1.0);
+          streetBatcher.addBox('steel', bx + 1.38, by - 0.1, rz - 0.09, bx + 1.60, by + 3.02, rz + 0.09, 1.0);
+          streetBatcher.addBox('steel', bx - 1.60, by + 2.94, rz - 0.09, bx + 1.60, by + 3.16, rz + 0.09, 1.0);
         }
-        // Mounted glowing billboard on side of skybridge (ZAZ! / VIVARIUM)
+        // Mounted glowing side billboard ("VIVARIUM" / "ZAZ!")
         const bMat: ShopMatKey = bi % 2 === 0 ? 'projSignB' : 'projSignA';
-        streetBatcher.addBox('iron', bx + 1.50, by + 0.25, roadMidZ - 2.3, bx + 1.66, by + 2.35, roadMidZ + 2.3, 1.0);
-        streetBatcher.addQuad(bMat, [bx + 1.68, by + 0.35, roadMidZ + 2.2], [bx + 1.68, by + 0.35, roadMidZ - 2.2], [bx + 1.68, by + 2.25, roadMidZ - 2.2], [bx + 1.68, by + 2.25, roadMidZ + 2.2], 1, 1);
+        streetBatcher.addBox('iron', bx + 1.56, by + 0.25, roadMidZ - 2.5, bx + 1.72, by + 2.45, roadMidZ + 2.5, 1.0);
+        streetBatcher.addQuad(bMat, [bx + 1.74, by + 0.35, roadMidZ + 2.4], [bx + 1.74, by + 0.35, roadMidZ - 2.4], [bx + 1.74, by + 2.35, roadMidZ - 2.4], [bx + 1.74, by + 2.35, roadMidZ + 2.4], 1, 1);
       }
     }
 
-    // 3. Tall Glowing Vertical Street Billboard Totems along the sunlit terracotta promenade
-    const totemXs = [swMinX + 4.5, swMaxX - 5.2];
-    for (let ti = 0; ti < totemXs.length; ti++) {
-      const tx = totemXs[ti];
-      const tz = ti === 0 ? roadMinZ - 1.15 : roadMaxZ + 1.15;
-      const bMat: ShopMatKey = ti === 0 ? 'projSignA' : 'projSignB';
-      streetBatcher.addBox('iron', tx - 0.95, 0.0, tz - 0.24, tx + 0.95, 0.55, tz + 0.24, 1.0);
-      streetBatcher.addBox('iron', tx - 1.05, 0.55, tz - 0.18, tx + 1.05, 5.4, tz + 0.18, 1.4);
-      streetBatcher.addQuad(bMat, [tx - 0.98, 0.70, tz + 0.20], [tx + 0.98, 0.70, tz + 0.20], [tx + 0.98, 5.25, tz + 0.20], [tx - 0.98, 5.25, tz + 0.20], 1, 1);
-      streetBatcher.addQuad(bMat, [tx + 0.98, 0.70, tz - 0.20], [tx - 0.98, 0.70, tz - 0.20], [tx - 0.98, 5.25, tz - 0.20], [tx + 0.98, 5.25, tz - 0.20], 1, 1);
+    // 3. Towering Stacked "ZAZ! YUZU" Vertical Billboard Monolith on sidewalk corner (matches reference #3!)
+    {
+      const tx = swMinX + 4.8;
+      const tz = roadMinZ - 1.35;
+      // Lower 5.8m glowing orange/yellow billboard
+      streetBatcher.addBox('iron', tx - 1.35, 0.0, tz - 0.26, tx + 1.35, 0.55, tz + 0.26, 1.0);
+      streetBatcher.addBox('iron', tx - 1.48, 0.55, tz - 0.20, tx + 1.48, 6.2, tz + 0.20, 1.4);
+      streetBatcher.addQuad('projSignA', [tx - 1.40, 0.72, tz + 0.22], [tx + 1.40, 0.72, tz + 0.22], [tx + 1.40, 6.05, tz + 0.22], [tx - 1.40, 6.05, tz + 0.22], 1, 1);
+      streetBatcher.addQuad('projSignA', [tx + 1.40, 0.72, tz - 0.22], [tx - 1.40, 0.72, tz - 0.22], [tx - 1.40, 6.05, tz - 0.22], [tx + 1.40, 6.05, tz - 0.22], 1, 1);
+      // Upper stacked angled billboard ("ZAZI") rising to 9.6m!
+      streetBatcher.addCylinder('steel', tx, 6.2, 6.75, tz, 0.16, 0.16, 8);
+      streetBatcher.addBox('iron', tx - 1.32, 6.75, tz - 0.18, tx + 1.32, 9.65, tz + 0.18, 1.2);
+      streetBatcher.addQuad('projSignB', [tx - 1.24, 6.88, tz + 0.20], [tx + 1.24, 6.88, tz + 0.20], [tx + 1.24, 9.52, tz + 0.20], [tx - 1.24, 9.52, tz + 0.20], 1, 1);
+      streetBatcher.addQuad('projSignB', [tx + 1.24, 6.88, tz - 0.20], [tx - 1.24, 6.88, tz - 0.20], [tx - 1.24, 9.52, tz - 0.20], [tx + 1.24, 9.52, tz - 0.20], 1, 1);
+    }
+
+    // 4. Iconic Interlocking Metallic Infinity-Ring Street Sculpture on opposite corner (matches reference #1!)
+    {
+      const sx = swMaxX - 5.2;
+      const sz = bothSides ? roadMaxZ + 1.35 : roadMinZ - 1.35;
+      streetBatcher.addCylinder('iron', sx, 0.0, 0.42, sz, 0.85, 0.78, 12);
+      const ringSegs = 20;
+      for (const tilt of [-0.42, 0.42]) {
+        const pts: [number, number, number][] = [];
+        for (let k = 0; k <= ringSegs; k++) {
+          const a = (k / ringSegs) * Math.PI * 2;
+          const rx = Math.cos(a) * 1.45;
+          const ry = Math.sin(a) * 1.15;
+          pts.push([sx + rx, 1.95 + ry * Math.cos(tilt), sz + ry * Math.sin(tilt)]);
+        }
+        streetBatcher.addTube('trim', pts, 0.12, 24, 6);
+        const goldPts = pts.map(([px, py, pz]): [number, number, number] => [px, py + 0.06, pz + 0.04]);
+        streetBatcher.addTube('pastryGold', goldPts, 0.035, 24, 5);
+      }
+    }
+
+    // 5. Towering Brutalist Background Megatower Skyline (30–56m tall!) framing the sky behind the street (matches references #1, #2, #3!)
+    const bgRng = seeded(street.seed ^ 0x2077c9);
+    const towerCount = 8;
+    for (let ti = 0; ti < towerCount; ti++) {
+      const side = ti % 2 === 0 ? -1 : 1;
+      const tx = swMinX - 10 + (ti / (towerCount - 1)) * (spanX + 20) + (bgRng() - 0.5) * 4;
+      const tz = side < 0 ? northBackZ - 16 - bgRng() * 14 : (bothSides ? southBackZ + 16 + bgRng() * 14 : northBackZ - 26 - bgRng() * 12);
+      const tw = 9.5 + bgRng() * 7.5;
+      const td = 9.0 + bgRng() * 6.5;
+      const th = 28 + bgRng() * 26; // Soaring 28–54m megatowers!
+      // Main dark gunmetal brutalist shaft
+      streetBatcher.addBox('upperWall', tx - tw * 0.5, 0.0, tz - td * 0.5, tx + tw * 0.5, th, tz + td * 0.5, 3.2);
+      // Heavy dark-steel exterior exoskeleton corner columns
+      for (const cx of [-tw * 0.5, tw * 0.5]) {
+        for (const cz of [-td * 0.5, td * 0.5]) {
+          streetBatcher.addBox('iron', tx + cx - 0.45, 0.0, tz + cz - 0.45, tx + cx + 0.45, th + 1.2, tz + cz + 0.45, 2.0);
+        }
+      }
+      // Dense horizontal lit window bands + recessed dark mechanical sky-notches every 4 floors
+      for (let fy = 4.2; fy < th - 2.0; fy += 2.6) {
+        const isNotch = Math.round(fy / 2.6) % 5 === 0;
+        if (isNotch) {
+          streetBatcher.addBox('iron', tx - tw * 0.52, fy - 0.5, tz - td * 0.52, tx + tw * 0.52, fy + 0.7, tz + td * 0.52, 2.0);
+        } else {
+          const wMat: ShopMatKey = bgRng() < 0.42 ? 'upperRoomWarm' : 'upperRoomDim';
+          const fz = side < 0 ? tz + td * 0.5 + 0.04 : tz - td * 0.5 - 0.04;
+          streetBatcher.addBox(wMat, tx - tw * 0.42, fy, fz - 0.04, tx + tw * 0.42, fy + 1.45, fz + 0.04, 1.4);
+        }
+      }
+      // Glowing vertical mega-billboard ("VULP" / "ZAZ!" / "NISHI") mounted high on the tower flank
+      const bMat: ShopMatKey = ti % 2 === 0 ? 'projSignA' : 'projSignB';
+      const by = th * (0.48 + bgRng() * 0.24);
+      const fz = side < 0 ? tz + td * 0.5 + 0.22 : tz - td * 0.5 - 0.22;
+      streetBatcher.addBox('iron', tx - 2.3, by - 3.6, fz - 0.14, tx + 2.3, by + 3.6, fz + 0.14, 1.4);
+      streetBatcher.addBox(bMat, tx - 2.1, by - 3.3, fz + (side < 0 ? 0.12 : -0.16), tx + 2.1, by + 3.3, fz + (side < 0 ? 0.18 : -0.10), 1.0);
+      // Twin industrial rooftop exhaust stacks + soaring comms spire
+      streetBatcher.addCylinder('iron', tx - 1.6, th, th + 5.5, tz, 0.55, 0.42, 8);
+      streetBatcher.addCylinder('iron', tx + 1.2, th, th + 4.4, tz + 0.5, 0.45, 0.35, 8);
+      streetBatcher.addCylinder('steel', tx, th, th + 10.5, tz - 1.2, 0.14, 0.03, 6);
+      streetBatcher.addBox('warmGlow', tx - 0.18, th + 10.2, tz - 1.38, tx + 0.18, th + 10.7, tz - 1.02, 0.5);
+
+      // High-altitude background skybridge connecting adjacent background towers across the sky!
+      if (ti >= 2 && ti % 2 === 0) {
+        const prevTx = swMinX - 10 + ((ti - 2) / (towerCount - 1)) * (spanX + 20);
+        const skyY = Math.min(th, 32) * 0.72;
+        const midX = (tx + prevTx) * 0.5;
+        const span = Math.abs(tx - prevTx);
+        streetBatcher.addBox('iron', midX - span * 0.5, skyY, tz - 1.4, midX + span * 0.5, skyY + 2.8, tz + 1.4, 2.2);
+        streetBatcher.addBox('warmGlow', midX - span * 0.44, skyY + 0.4, tz + 1.38, midX + span * 0.44, skyY + 0.7, tz + 1.46, 1.0);
+      }
     }
   }
 
@@ -1158,8 +1243,8 @@ export function generateStreetScene(
       }
     }
 
-    // Boulevard trees in flush iron tree-pit grates (fuller varied silhouettes, staggered between lamps)
-    const treeStep = 14.5;
+    // Boulevard trees (tropical palm trees in dark-steel octagonal planters for Cyberpunk, deciduous trees for other regions)
+    const treeStep = style === 'style-i' ? 11.5 : 14.5;
     const northTreeZ = roadMinZ - 0.92;
     const southTreeZ = roadMaxZ + 0.92;
     let treeSeed = 709 + (street.seed % 997);
@@ -1168,15 +1253,23 @@ export function generateStreetScene(
       const tScale = 0.94 + (treeIdx % 3) * 0.09;
       treeIdx++;
       if (canPlace(tx, northTreeZ, 0.68, 1.65)) {
-        addTreePitGrate(streetBatcher, tx, -0.004, northTreeZ);
-        streetFoliage.addArchitecturalTree(tx, 0.04, northTreeZ, tScale, treeSeed++, foliagePalette);
+        if (style === 'style-i') {
+          addPalmTree(streetBatcher, streetFoliage, tx, -0.004, northTreeZ, tScale * 1.05, treeSeed++, true);
+        } else {
+          addTreePitGrate(streetBatcher, tx, -0.004, northTreeZ);
+          streetFoliage.addArchitecturalTree(tx, 0.04, northTreeZ, tScale, treeSeed++, foliagePalette);
+        }
         reserve(tx, northTreeZ, 1.05);
       }
       if (bothSides) {
         const stx = tx + treeStep * 0.5;
         if (stx <= swMaxX - 3.5 && canPlace(stx, southTreeZ, 0.68, 1.65)) {
-          addTreePitGrate(streetBatcher, stx, -0.004, southTreeZ);
-          streetFoliage.addArchitecturalTree(stx, 0.04, southTreeZ, tScale * 0.96, treeSeed++, foliagePalette);
+          if (style === 'style-i') {
+            addPalmTree(streetBatcher, streetFoliage, stx, -0.004, southTreeZ, tScale, treeSeed++, true);
+          } else {
+            addTreePitGrate(streetBatcher, stx, -0.004, southTreeZ);
+            streetFoliage.addArchitecturalTree(stx, 0.04, southTreeZ, tScale * 0.96, treeSeed++, foliagePalette);
+          }
           reserve(stx, southTreeZ, 1.05);
         }
       }
