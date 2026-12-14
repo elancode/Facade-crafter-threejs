@@ -426,13 +426,6 @@ function buildParcelSpec(
   });
 }
 
-function landmarkKindForStyle(style: StyleKey, isVillage: boolean): { kind: LandmarkDef['kind']; label: string } {
-  if (style === 'style-a' || style === 'style-h') {
-    return { kind: 'bell_tower', label: isVillage ? 'Campanile' : 'Civic Belfry' };
-  }
-  return { kind: 'clock_tower', label: isVillage ? 'Village Clock Tower' : 'Civic Clock Tower' };
-}
-
 function religiousLandmarkForStyle(style: StyleKey, isVillage: boolean): { kind: LandmarkDef['kind']; label: string } {
   if (style === 'style-a') return { kind: 'cathedral', label: isVillage ? 'Parish Church' : 'Gothic Cathedral' };
   if (style === 'style-h') return { kind: 'cathedral', label: isVillage ? 'Chiesa' : 'Basilica Cathedral' };
@@ -586,21 +579,32 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     usedCivic.add(parkBlock);
   }
 
-  // Municipal Sports Stadium on largest available block (Town mode; City gets a massive Super Bowl Mega-Stadium!)
+  // Municipal Sports Stadium on the outskirts (farthest large block from center; City gets the outskirt Super Bowl Mega-Stadium)
+  const distFromCenter = (b: { cx: number; cz: number }) => Math.hypot(b.cx - centerX, b.cz - centerZ);
+  const maxBlockDist = urbanCandidates.reduce((m, b) => Math.max(m, distFromCenter(b)), 0);
+  const outskirtMinDist = maxBlockDist * 0.55;
+
   const stadiumBlock = !isVillage && !isCity
     ? [...urbanCandidates]
+        .filter((b) => !usedCivic.has(b) && b.area >= 320 && distFromCenter(b) >= outskirtMinDist)
+        .sort((a, b) => distFromCenter(b) - distFromCenter(a) || b.area - a.area)[0] ??
+      [...urbanCandidates]
         .filter((b) => !usedCivic.has(b) && b.area >= 320)
-        .sort((a, b) => b.area - a.area)[0]
+        .sort((a, b) => distFromCenter(b) - distFromCenter(a))[0]
     : undefined;
   if (stadiumBlock) {
     stadiumBlock.kind = 'stadium';
     usedCivic.add(stadiumBlock);
   }
 
-  // Tennis Club (2-court clay/hardcourt complex) on a medium available block
-  const tennisBlock = urbanCandidates.find(
-    (b) => !usedCivic.has(b) && b.area >= 200 && Math.hypot(b.cx - centerX, b.cz - centerZ) > 18
-  );
+  // Tennis Club (2-court clay/hardcourt complex) pushed to the outskirts, never in the downtown core
+  const tennisBlock =
+    [...urbanCandidates]
+      .filter((b) => !usedCivic.has(b) && b.area >= 200 && distFromCenter(b) >= outskirtMinDist)
+      .sort((a, b) => distFromCenter(b) - distFromCenter(a))[0] ??
+    [...urbanCandidates]
+      .filter((b) => !usedCivic.has(b) && b.area >= 200)
+      .sort((a, b) => distFromCenter(b) - distFromCenter(a))[0];
   if (tennisBlock) {
     tennisBlock.kind = 'tennis';
     usedCivic.add(tennisBlock);
@@ -615,7 +619,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   if (isCity) {
     const rx = 34;
     const rz = 26;
-    const sx = maxX + rx + 14;
+    const sx = maxX + rx + 18;
     const northZ = minZ + (maxZ - minZ) * 0.22;
     const southZ = maxZ - (maxZ - minZ) * 0.22;
     let sz = northZ;
@@ -632,10 +636,10 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     minZ = Math.min(minZ, superStadium.z - rz - 10);
     maxZ = Math.max(maxZ, superStadium.z + rz + 10);
   }
-  if (squareBlock) {
-    // In Village, put the regional religious landmark right in the village square; in Town/City put the Civic Campanile here
-    const lm = isVillage ? religiousLandmarkForStyle(style, true) : landmarkKindForStyle(style, false);
-    const lmW = isVillage ? 7.4 : 8.6;
+  if (squareBlock && isVillage) {
+    // In Village, place the regional religious landmark in the village square; Town/City squares stay open civic plazas (no standalone clock tower)
+    const lm = religiousLandmarkForStyle(style, true);
+    const lmW = 7.4;
     const lmD = lm.kind === 'cathedral' || lm.kind === 'church' ? lmW * 1.35 : lmW;
     landmarks.push({
       id: 'lm_main',
@@ -644,7 +648,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
       rotY: 0,
       width: lmW,
       depth: lmD,
-      height: style === 'style-c' ? (isVillage ? 11.5 : 15.0) : isVillage ? 15.5 : 21.0,
+      height: style === 'style-c' ? 11.5 : 15.5,
       kind: lm.kind,
       label: lm.label,
     });
