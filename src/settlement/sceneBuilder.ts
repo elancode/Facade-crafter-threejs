@@ -871,6 +871,88 @@ function addConnectedBridge(
   }
 }
 
+/** Solid 3D pitched gable roof with thick sloped slabs, ridge beam, and closed triangular gable end walls */
+function addPitchedGableRoof(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  roofMat: ShopMatKey,
+  wallMat: ShopMatKey,
+  cx: number,
+  yBase: number,
+  cz: number,
+  halfW: number,
+  halfD: number,
+  peakH: number,
+  axis: 'z' | 'x' = 'z'
+): void {
+  const oh = 0.32;
+  const thick = 0.24;
+  if (axis === 'z') {
+    const slopeRatio = peakH / Math.max(0.1, halfW);
+    const run = halfW + oh;
+    const rise = run * slopeRatio;
+    const slopeLen = Math.hypot(run, rise);
+    const ang = Math.atan2(peakH, halfW);
+    const lenZ = halfD * 2 + oh * 2;
+    for (const side of [-1, 1]) {
+      const mx = cx + side * (run * 0.5);
+      const my = yBase + peakH - rise * 0.5 + thick * 0.35;
+      batcher.addRotatedBox(roofMat, mx, my, cz, slopeLen, thick, lenZ, 0, 0, side < 0 ? ang : -ang, 2.0);
+    }
+    batcher.addBox('trim', cx - 0.14, yBase + peakH - 0.04, cz - halfD - oh, cx + 0.14, yBase + peakH + 0.22, cz + halfD + oh, 1.4);
+    // Solid triangular stone gable end walls (+Z and -Z)
+    batcher.addQuad(
+      wallMat,
+      [cx - halfW, yBase, cz + halfD],
+      [cx + halfW, yBase, cz + halfD],
+      [cx, yBase + peakH, cz + halfD],
+      [cx, yBase + peakH, cz + halfD],
+      2.2,
+      2.2
+    );
+    batcher.addQuad(
+      wallMat,
+      [cx + halfW, yBase, cz - halfD],
+      [cx - halfW, yBase, cz - halfD],
+      [cx, yBase + peakH, cz - halfD],
+      [cx, yBase + peakH, cz - halfD],
+      2.2,
+      2.2
+    );
+  } else {
+    const slopeRatio = peakH / Math.max(0.1, halfD);
+    const run = halfD + oh;
+    const rise = run * slopeRatio;
+    const slopeLen = Math.hypot(run, rise);
+    const ang = Math.atan2(peakH, halfD);
+    const lenX = halfW * 2 + oh * 2;
+    for (const side of [-1, 1]) {
+      const mz = cz + side * (run * 0.5);
+      const my = yBase + peakH - rise * 0.5 + thick * 0.35;
+      batcher.addRotatedBox(roofMat, cx, my, mz, lenX, thick, slopeLen, side < 0 ? -ang : ang, 0, 0, 2.0);
+    }
+    batcher.addBox('trim', cx - halfW - oh, yBase + peakH - 0.04, cz - 0.14, cx + halfW + oh, yBase + peakH + 0.22, cz + 0.14, 1.4);
+    // Solid triangular stone gable end walls (+X and -X)
+    batcher.addQuad(
+      wallMat,
+      [cx + halfW, yBase, cz + halfD],
+      [cx + halfW, yBase, cz - halfD],
+      [cx + halfW, yBase + peakH, cz],
+      [cx + halfW, yBase + peakH, cz],
+      2.2,
+      2.2
+    );
+    batcher.addQuad(
+      wallMat,
+      [cx - halfW, yBase, cz - halfD],
+      [cx - halfW, yBase, cz + halfD],
+      [cx - halfW, yBase + peakH, cz],
+      [cx - halfW, yBase + peakH, cz],
+      2.2,
+      2.2
+    );
+  }
+}
+
 function addLandmark(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
   lm: LandmarkDef,
@@ -885,25 +967,56 @@ function addLandmark(
   batcher.addBeveledBox('sidewalk', cx - hw - 0.6, 0.22, cz - hd - 0.6, cx + hw + 0.6, 0.46, cz + hd + 0.6, 0.03, 1.5);
 
   if (lm.kind === 'cathedral') {
-    // Gothic / Renaissance Cathedral: cruciform nave, flying buttresses, twin rose-window bell towers & crossing spire
+    // Gothic / Renaissance Cathedral: cruciform nave, flying buttresses, semicircular apse, twin bell towers & crossing spire
     const naveW = hw * 0.68;
+    const naveD = hd * 0.84;
     const naveH = 9.2;
+    const trW = hw * 1.05;
+    const trD = hd * 0.24;
+    const trH = naveH - 0.5;
     const roofMat: ShopMatKey = style === 'style-a' ? 'mansardZinc' : 'roof';
-    // Main nave + transept cross arms
-    batcher.addBox('upperWall', cx - naveW, 0.46, cz - hd * 0.85, cx + naveW, naveH, cz + hd * 0.85, 2.4);
-    batcher.addBox('upperWall', cx - hw * 1.05, 0.46, cz - hd * 0.22, cx + hw * 1.05, naveH - 0.5, cz + hd * 0.22, 2.4);
-    // Pitched nave & transept roofs
-    const rPeak = naveH + 3.4;
-    batcher.addQuad(roofMat, [cx - naveW - 0.2, naveH, cz - hd * 0.85], [cx - naveW - 0.2, naveH, cz + hd * 0.85], [cx, rPeak, cz + hd * 0.85], [cx, rPeak, cz - hd * 0.85], 2.0, 2.0);
-    batcher.addQuad(roofMat, [cx + naveW + 0.2, naveH, cz + hd * 0.85], [cx + naveW + 0.2, naveH, cz - hd * 0.85], [cx, rPeak, cz - hd * 0.85], [cx, rPeak, cz + hd * 0.85], 2.0, 2.0);
+
+    // Main nave + eaves cornice + solid 3D pitched roof with closed stone gables
+    batcher.addBox('upperWall', cx - naveW, 0.46, cz - naveD, cx + naveW, naveH, cz + naveD, 2.4);
+    batcher.addBeveledBox('cornice', cx - naveW - 0.16, naveH - 0.22, cz - naveD - 0.12, cx + naveW + 0.16, naveH + 0.08, cz + naveD + 0.12, 0.03, 1.5);
+    const peakH = 3.4;
+    const rPeak = naveH + peakH;
+    addPitchedGableRoof(batcher, roofMat, 'upperWall', cx, naveH, cz, naveW, naveD, peakH, 'z');
+
+    // Transept cross arms + eaves cornice + solid 3D pitched roof with closed stone gables
+    batcher.addBox('upperWall', cx - trW, 0.46, cz - trD, cx + trW, trH, cz + trD, 2.4);
+    batcher.addBeveledBox('cornice', cx - trW - 0.14, trH - 0.22, cz - trD - 0.14, cx + trW + 0.14, trH + 0.08, cz + trD + 0.14, 0.03, 1.5);
+    addPitchedGableRoof(batcher, roofMat, 'upperWall', cx, trH, cz, trW, trD, 2.6, 'x');
+    // Transept rose windows on both +X and -X gable facades
+    for (const side of [-1, 1]) {
+      const ex = cx + side * trW;
+      batcher.addOrientedCylinder('trim', [ex - side * 0.06, 6.2, cz], [ex + side * 0.12, 6.2, cz], 1.15, 1.15, 14);
+      batcher.addOrientedCylinder('upperRoomWarm', [ex + side * 0.08, 6.2, cz], [ex + side * 0.15, 6.2, cz], 0.92, 0.92, 14);
+    }
+
+    // Semicircular Gothic Apse at the rear (-Z) with conical zinc roof & radiating lancet windows
+    const apseR = naveW * 0.78;
+    const apseZ = cz - naveD;
+    const apseH = naveH - 0.7;
+    batcher.addCylinder('upperWall', cx, 0.46, apseH, apseZ, apseR, apseR, 12);
+    batcher.addCylinder('cornice', cx, apseH - 0.18, apseH + 0.12, apseZ, apseR + 0.18, apseR + 0.18, 12);
+    batcher.addCylinder(roofMat, cx, apseH + 0.12, naveH + peakH * 0.62, apseZ, apseR + 0.24, 0.08, 12);
+    for (const aDeg of [-145, -180, -215]) {
+      const rad = (aDeg * Math.PI) / 180;
+      const wx = cx + Math.sin(rad) * (apseR + 0.02);
+      const wz = apseZ + Math.cos(rad) * (apseR + 0.02);
+      batcher.addRotatedBox('upperRoomWarm', wx, 4.9, wz, 0.72, 3.6, 0.14, 0, rad, 0, 1.0);
+    }
+
     // Clerestory stained-glass windows + stone buttress piers along nave flanks
     for (let zOff = -hd * 0.62; zOff <= hd * 0.52; zOff += 2.4) {
-      if (Math.abs(zOff) < hd * 0.25) continue;
+      if (Math.abs(zOff) < hd * 0.28) continue;
       for (const side of [-1, 1]) {
         batcher.addBox('trim', cx + side * (naveW + 0.12) - 0.22, 0.46, cz + zOff - 0.24, cx + side * (naveW + 0.12) + 0.22, naveH - 0.4, cz + zOff + 0.24, 1.4);
         batcher.addBox('upperRoomWarm', cx + side * naveW - 0.04, 3.6, cz + zOff - 0.45, cx + side * naveW + 0.06, 7.6, cz + zOff + 0.45, 1.0);
       }
     }
+
     // Grand twin westwork bell towers flanking sculpted portal & circular rose window
     const tw = hw * 0.36;
     const towerH = Math.max(16.5, lm.height - 4.5);
@@ -911,10 +1024,17 @@ function addLandmark(
       const tx = cx + side * (hw * 0.62);
       const tz = cz + hd * 0.72;
       batcher.addBox('upperWall', tx - tw, 0.46, tz - tw, tx + tw, towerH, tz + tw, 2.2);
+      // Mid-tower stringcourse bands to break up tall stonework
+      for (const bandY of [naveH, towerH - 4.8]) {
+        batcher.addBeveledBox('cornice', tx - tw - 0.14, bandY - 0.12, tz - tw - 0.14, tx + tw + 0.14, bandY + 0.14, tz + tw + 0.14, 0.02, 1.4);
+      }
       batcher.addBeveledBox('cornice', tx - tw - 0.22, towerH - 0.1, tz - tw - 0.22, tx + tw + 0.22, towerH + 0.32, tz + tw + 0.22, 0.04, 1.4);
-      // Tall louvered Gothic belfry lancets
-      batcher.addBox('upperRoomDim', tx - tw * 0.42, towerH - 4.2, tz + tw - 0.02, tx + tw * 0.42, towerH - 0.8, tz + tw + 0.06, 1.0);
-      // Tower corner pinnacles + tapered copper/zinc spire
+      // Tall louvered Gothic belfry lancets on all 4 sides of each tower
+      batcher.addBox('upperRoomDim', tx - tw * 0.40, towerH - 4.2, tz + tw - 0.02, tx + tw * 0.40, towerH - 0.8, tz + tw + 0.06, 1.0);
+      batcher.addBox('upperRoomDim', tx - tw * 0.40, towerH - 4.2, tz - tw - 0.06, tx + tw * 0.40, towerH - 0.8, tz - tw + 0.02, 1.0);
+      batcher.addBox('upperRoomDim', tx + tw - 0.02, towerH - 4.2, tz - tw * 0.40, tx + tw + 0.06, towerH - 0.8, tz + tw * 0.40, 1.0);
+      batcher.addBox('upperRoomDim', tx - tw - 0.06, towerH - 4.2, tz - tw * 0.40, tx - tw + 0.02, towerH - 0.8, tz + tw * 0.40, 1.0);
+      // Tower corner pinnacles + tapered slate-zinc spire
       for (const px of [-tw * 0.85, tw * 0.85]) {
         for (const pz of [-tw * 0.85, tw * 0.85]) {
           batcher.addCylinder('trim', tx + px, towerH + 0.32, towerH + 1.85, tz + pz, 0.22, 0.04, 6);
@@ -923,8 +1043,9 @@ function addLandmark(
       batcher.addCylinder('mansardZinc', tx, towerH + 0.32, towerH + 3.8, tz, tw * 0.82, 0.08, 8);
       batcher.addCylinder('brass', tx, towerH + 3.7, towerH + 4.9, tz, 0.05, 0.02, 6);
     }
+
     // Sculpted recessed portal + glowing circular Rose Window on front facade
-    const frontZ = cz + hd * 0.85;
+    const frontZ = cz + naveD;
     batcher.addBox('accentWood', cx - 1.35, 0.46, frontZ - 0.12, cx + 1.35, 4.1, frontZ + 0.12, 1.2);
     batcher.addBeveledBox('cornice', cx - 1.75, 4.1, frontZ - 0.12, cx + 1.75, 4.55, frontZ + 0.28, 0.04, 1.2);
     const roseY = 6.8;
@@ -932,6 +1053,7 @@ function addLandmark(
     batcher.addOrientedCylinder('trim', [cx, roseY, frontZ - 0.05], [cx, roseY, frontZ + 0.16], roseR + 0.22, roseR + 0.22, 18);
     batcher.addOrientedCylinder('upperRoomWarm', [cx, roseY, frontZ + 0.14], [cx, roseY, frontZ + 0.20], roseR, roseR, 18);
     batcher.addOrientedCylinder('brass', [cx, roseY, frontZ + 0.18], [cx, roseY, frontZ + 0.23], roseR * 0.36, roseR * 0.36, 12);
+
     // Central crossing lantern & weathered zinc spire/dome
     if (style === 'style-h') {
       batcher.addCylinder('trim', cx, rPeak - 0.5, rPeak + 2.2, cz, naveW * 0.72, naveW * 0.68, 16);
@@ -946,20 +1068,24 @@ function addLandmark(
 
   if (lm.kind === 'church') {
     const naveW = hw * 0.72;
+    const naveD = hd * 0.84;
     const naveH = 7.4;
     const isMission = style === 'style-e';
     const roofMat: ShopMatKey = isMission ? 'roof' : 'mansardZinc';
-    batcher.addBox('upperWall', cx - naveW, 0.46, cz - hd * 0.84, cx + naveW, naveH, cz + hd * 0.84, 2.2);
-    const rPeak = naveH + 2.8;
-    batcher.addQuad(roofMat, [cx - naveW - 0.3, naveH, cz - hd * 0.84], [cx - naveW - 0.3, naveH, cz + hd * 0.84], [cx, rPeak, cz + hd * 0.84], [cx, rPeak, cz - hd * 0.84], 2.0, 2.0);
-    batcher.addQuad(roofMat, [cx + naveW + 0.3, naveH, cz + hd * 0.84], [cx + naveW + 0.3, naveH, cz - hd * 0.84], [cx, rPeak, cz - hd * 0.84], [cx, rPeak, cz + hd * 0.84], 2.0, 2.0);
-    // Warm stained-glass side windows
+    batcher.addBox('upperWall', cx - naveW, 0.46, cz - naveD, cx + naveW, naveH, cz + naveD, 2.2);
+    batcher.addBeveledBox('cornice', cx - naveW - 0.14, naveH - 0.20, cz - naveD - 0.12, cx + naveW + 0.14, naveH + 0.08, cz + naveD + 0.12, 0.03, 1.4);
+    const peakH = 2.8;
+    const rPeak = naveH + peakH;
+    addPitchedGableRoof(batcher, roofMat, 'upperWall', cx, naveH, cz, naveW, naveD, peakH, 'z');
+
+    // Warm stained-glass side windows + rear choir lancet
     for (let zOff = -hd * 0.56; zOff <= hd * 0.56; zOff += 2.3) {
       for (const side of [-1, 1]) {
         batcher.addBox('upperRoomWarm', cx + side * naveW - 0.04, 2.6, cz + zOff - 0.42, cx + side * naveW + 0.06, 5.8, cz + zOff + 0.42, 1.0);
       }
     }
-    const frontZ = cz + hd * 0.84;
+    batcher.addBox('upperRoomWarm', cx - 0.65, 2.8, cz - naveD - 0.06, cx + 0.65, 6.2, cz - naveD + 0.04, 1.0);
+    const frontZ = cz + naveD;
     batcher.addBox('accentWood', cx - 1.15, 0.46, frontZ - 0.10, cx + 1.15, 3.6, frontZ + 0.12, 1.2);
 
     if (isMission) {
