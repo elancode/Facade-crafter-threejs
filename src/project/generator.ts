@@ -2300,13 +2300,113 @@ function buildUpperFacade(
         frame.addBox(b, 'iron', w1 + 0.01, winBot + 0.02, 0.075, w1 + 0.04, winBot + 0.27, 0.10, 0.5);
       }
 
+      // === REGIONAL PER-BAY 3D RELIEF & LIVED-IN VARIETY (breaks up uniform facades across ALL styles!) ===
+      const reliefRoll = hash2(baySeed, 131);
+      if (style === 'style-a' && frame.dir === '+z') {
+        // Paris: retractable upper-floor window canopies (stores bannes) + occasional painted louvered shutters
+        if (reliefRoll < 0.26) {
+          const awD = 0.56;
+          frame.addBox(b, 'awning', w0 - 0.04, winTop - 0.16, 0.02, w1 + 0.04, winTop + 0.06, awD, 0.9);
+          frame.addBox(b, 'iron', w0 - 0.04, winTop - 0.26, 0.01, w0 - 0.01, winTop - 0.14, awD * 0.85, 0.4);
+          frame.addBox(b, 'iron', w1 + 0.01, winTop - 0.26, 0.01, w1 + 0.04, winTop - 0.14, awD * 0.85, 0.4);
+        } else if (reliefRoll < 0.62) {
+          const shutW = Math.min(0.32, (bayW - winW) * 0.38);
+          if (shutW >= 0.14) {
+            const shutMat: ShopMatKey = hash2(baySeed, 137) < 0.5 ? 'trim' : 'mint';
+            frame.addBox(b, shutMat, w0 - shutW - 0.04, winBot + 0.02, 0.015, w0 - 0.04, winTop - 0.02, 0.062, 0.7);
+            frame.addBox(b, shutMat, w1 + 0.04, winBot + 0.02, 0.015, w1 + shutW + 0.04, winTop - 0.02, 0.062, 0.7);
+          }
+        }
+      } else if (style === 'style-h' && frame.dir === '+z') {
+        // Rome Trastevere: sunny upper canvas window awnings + iconic hanging courtyard/street laundry
+        if (reliefRoll < 0.24) {
+          const awD = 0.58;
+          frame.addBox(b, 'pastryGold', w0 - 0.04, winTop - 0.18, 0.02, w1 + 0.04, winTop + 0.04, awD, 0.9);
+          frame.addBox(b, 'iron', w0 - 0.04, winTop - 0.28, 0.01, w0 - 0.01, winTop - 0.16, awD * 0.85, 0.4);
+          frame.addBox(b, 'iron', w1 + 0.01, winTop - 0.28, 0.01, w1 + 0.04, winTop - 0.16, awD * 0.85, 0.4);
+        } else if (reliefRoll < 0.44 && resDensity > 0.2) {
+          addHangingLaundryLine(b, frame, w0 + 0.06, w1 - 0.06, winBot + 0.58, 0.22, baySeed + 149);
+        }
+      } else if ((style === 'style-b' || style === 'style-d') && frame.dir === '+z') {
+        // NYC SoHo & Midtown: window-mounted AC boxes, upper fabric canopies, or projecting bay-window oriels
+        if (reliefRoll < 0.28 && resDensity > 0.15) {
+          // Window-sill mounted AC box sitting right in the lower sash
+          const acW = Math.min(0.56, winW * 0.44);
+          const acX = w1 - acW * 0.5 - 0.08;
+          frame.addBox(b, 'trim', acX - acW * 0.5, winBot + 0.02, -0.04, acX + acW * 0.5, winBot + 0.38, 0.34, 0.7);
+          frame.addBox(b, 'iron', acX - acW * 0.38, winBot + 0.07, 0.33, acX + acW * 0.38, winBot + 0.33, 0.36, 0.5);
+        } else if (reliefRoll < 0.52) {
+          // Classic NYC upper-floor fabric window canopy
+          const awD = 0.50;
+          frame.addBox(b, 'awning', w0 - 0.04, winTop - 0.16, 0.02, w1 + 0.04, winTop + 0.04, awD, 0.9);
+          frame.addBox(b, 'iron', w0 - 0.04, winTop - 0.24, 0.01, w0 - 0.01, winTop - 0.14, awD * 0.85, 0.4);
+          frame.addBox(b, 'iron', w1 + 0.01, winTop - 0.24, 0.01, w1 + 0.04, winTop - 0.14, awD * 0.85, 0.4);
+        } else if (reliefRoll < 0.68 && !hasFireEscapeFacade && leftEnd !== 'concave' && rightEnd !== 'concave') {
+          // Projecting 3D stone/cast-iron bay-window oriel (0.50m deep relief!)
+          const orD = 0.50;
+          frame.addBeveledBox(b, 'cornice', w0 - 0.10, winBot - 0.12, 0.0, w1 + 0.10, winBot + 0.02, orD + 0.04, 0.014, 0.9);
+          frame.addBeveledBox(b, 'cornice', w0 - 0.12, winTop, 0.0, w1 + 0.12, winTop + 0.16, orD + 0.06, 0.014, 0.9);
+          frame.addBox(b, 'upperWall', w0 - 0.08, winBot + 0.02, 0.0, w0 + 0.06, winTop, orD, 1.0);
+          frame.addBox(b, 'upperWall', w1 - 0.06, winBot + 0.02, 0.0, w1 + 0.08, winTop, orD, 1.0);
+          frame.addBox(b, 'iron', wm - 0.025, winBot + 0.02, orD - 0.04, wm + 0.025, winTop, orD + 0.01, 0.5);
+          frame.addQuad(b, 'upperGlass', w0 + 0.06, winBot + 0.04, w1 - 0.06, winTop - 0.02, orD - 0.02);
+        } else if (reliefRoll < 0.84 && resDensity > 0.2) {
+          // Window sill terracotta plant pot
+          const pPt = frame.pt(wm, winBot + 0.03, 0.09);
+          b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.18, pPt[2], 0.08, 0.10, 7);
+          foliage.addPottedPlant(pPt[0], pPt[1] + 0.18, pPt[2], 0.26, baySeed + 163, 'emerald');
+        }
+      } else if (style === 'style-f' && frame.dir === '+z') {
+        // Mumbai: cantilevered monsoon chajja rain hoods + roll-down ochre/mint bamboo chick sunblinds + laundry!
+        if (reliefRoll < 0.62) {
+          const chD = 0.56;
+          frame.addBeveledBox(b, 'cornice', w0 - 0.14, winTop + 0.02, 0.0, w1 + 0.14, winTop + 0.14, chD, 0.016, 0.9);
+          frame.addBox(b, 'cornice', w0 - 0.12, winTop - 0.16, 0.0, w0 - 0.04, winTop + 0.02, chD * 0.65, 0.7);
+          frame.addBox(b, 'cornice', w1 + 0.04, winTop - 0.16, 0.0, w1 + 0.12, winTop + 0.02, chD * 0.65, 0.7);
+          if (hash2(baySeed, 173) < 0.55) {
+            // Half-lowered woven bamboo/ochre/mint chick sunblind under chajja
+            const blindMat: ShopMatKey = hash2(baySeed, 179) < 0.55 ? 'pastryGold' : 'mint';
+            const dropH = (winTop - winBot) * (0.38 + hash2(baySeed, 181) * 0.24);
+            frame.addBox(b, blindMat, w0 - 0.04, winTop - dropH, chD - 0.08, w1 + 0.04, winTop + 0.02, chD - 0.03, 0.7);
+          }
+        }
+        if (hash2(baySeed, 191) < 0.28 && resDensity > 0.2) {
+          addHangingLaundryLine(b, frame, w0 + 0.08, w1 - 0.08, winBot + 0.65, 0.56, baySeed + 193);
+        }
+      } else if (style === 'style-e' && frame.dir === '+z') {
+        // California: Spanish Mission timber/fabric window awnings, louvered shutters & wrought-iron pot-shelves!
+        if (reliefRoll < 0.36) {
+          const awD = 0.58;
+          frame.addBox(b, 'awning', w0 - 0.06, winTop - 0.16, 0.02, w1 + 0.06, winTop + 0.06, awD, 0.9);
+          frame.addBox(b, 'iron', w0 - 0.05, winTop - 0.28, 0.01, w0 - 0.02, winTop - 0.14, awD * 0.85, 0.4);
+          frame.addBox(b, 'iron', w1 + 0.02, winTop - 0.28, 0.01, w1 + 0.05, winTop - 0.14, awD * 0.85, 0.4);
+        } else if (reliefRoll < 0.72) {
+          const shutW = Math.min(0.32, (bayW - winW) * 0.38);
+          if (shutW >= 0.14) {
+            const shutMat: ShopMatKey = hash2(baySeed, 197) < 0.6 ? 'accentWood' : 'denim';
+            frame.addBox(b, shutMat, w0 - shutW - 0.04, winBot + 0.02, 0.015, w0 - 0.04, winTop - 0.02, 0.065, 0.7);
+            frame.addBox(b, shutMat, w1 + 0.04, winBot + 0.02, 0.015, w1 + shutW + 0.04, winTop - 0.02, 0.065, 0.7);
+          }
+        }
+        if (hash2(baySeed, 211) < 0.48) {
+          // Wrought-iron terracotta pot shelf with bright bougainvillea blooms
+          frame.addBox(b, 'iron', w0 - 0.04, winBot - 0.04, 0.02, w1 + 0.04, winBot + 0.01, 0.24, 0.5);
+          for (const ox of [-0.24, 0.24]) {
+            const pPt = frame.pt(wm + ox, winBot + 0.01, 0.13);
+            b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.18, pPt[2], 0.08, 0.10, 7);
+            foliage.addPottedPlant(pPt[0], pPt[1] + 0.18, pPt[2], 0.25, baySeed + 223 + Math.round(ox * 10), 'olive');
+            b.addSphere(ox < 0 ? 'rose' : 'flowerRed', pPt[0], pPt[1] + 0.26, pPt[2] + 0.04, 0.05, 6, 6);
+          }
+        }
+      }
+
       // === SEED-SCATTERED WALL-MOUNTED SPLIT AC CONDENSER UNITS (Residents' Additions!) ===
       const allowAC =
         resDensity > 0.05 &&
         (style === 'style-g' || style === 'style-b' || style === 'style-c' || style === 'style-f' || style === 'style-d');
       if (allowAC) {
         const acChance =
-          style === 'style-g' ? 0.52 * resDensity : style === 'style-b' || style === 'style-f' ? 0.28 * resDensity : 0.16 * resDensity;
+          style === 'style-g' ? 0.52 * resDensity : style === 'style-b' || style === 'style-f' || style === 'style-c' ? 0.34 * resDensity : 0.22 * resDensity;
         if (hash2(baySeed, 97) < acChance) {
           // Place neatly on pier beside window if wide enough, else below sill
           const pierGap = bayW - winW;
@@ -3660,28 +3760,71 @@ function buildTokyoUpper(
 
       f.addBox(b, 'steel', l - 0.06, sill - 0.035, -0.03, rr + 0.06, sill, 0.095);
 
-      // Lived-in balcony details: potted plants, compact AC units, small patio chair, or subtle draped laundry!
+      // Lived-in per-bay Japanese residential variety (no two units identical!):
+      // glass sunroom veranda, slatted cedar privacy screen, draped futon + hisashi rain hood, or laundry + plants!
       if (balcony) {
-        const lifeRoll = hash2(cellSeed, 83);
-        if (lifeRoll < 0.26 && foliage) {
-          const px = l + 0.35 + hash2(cellSeed, 89) * Math.max(0.2, ww - 0.7);
-          const pPt = f.pt(px, lo + 0.16, 0.48);
-          b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.26, pPt[2], 0.12, 0.15, 8);
-          foliage.addPottedPlant(pPt[0], pPt[1] + 0.25, pPt[2], 0.34, cellSeed + 17, 'fern');
-        } else if (lifeRoll < 0.40) {
-          // Compact AC outdoor condenser tucked neatly on the balcony corner
-          tokyoAC(b, f, rr - 0.35, lo + 0.18);
-        } else if (lifeRoll < 0.52) {
-          // Natural draped laundry line on occasional apartment balconies
-          addHangingLaundryLine(b, f, l + 0.22, rr - 0.22, lo + 1.52, 0.54, cellSeed + 31);
-        } else if (lifeRoll < 0.62) {
-          // Small balcony bistro chair & side table silhouette
-          const cx = (l + rr) * 0.5;
-          f.addBox(b, 'accentWood', cx - 0.22, lo + 0.16, 0.34, cx + 0.22, lo + 0.58, 0.72, 0.5);
-          f.addBox(b, 'iron', cx - 0.20, lo + 0.58, 0.34, cx + 0.20, lo + 0.94, 0.38, 0.4);
+        const bayStyle = hash2(cellSeed, 83);
+        const encTop = Math.min(hi - 0.12, head + 0.18);
+        if (bayStyle < 0.24) {
+          // 1. Frosted aluminum glass-enclosed sunroom veranda (breaks up the open balcony rhythm!)
+          const b0 = Math.max(a + 0.08, l - 0.18);
+          const b1 = Math.min(z - 0.08, rr + 0.18);
+          f.addBox(b, 'cornice', b0, encTop, 0.0, b1, encTop + 0.09, 0.96, 0.9);
+          for (const frac of [0, 0.34, 0.67, 1]) {
+            const px = b0 + (b1 - b0) * frac;
+            f.addBox(b, 'steel', px - 0.022, lo + 0.98, 0.88, px + 0.022, encTop, 0.94, 0.5);
+          }
+          f.addBox(b, 'steel', b0, lo + 0.98, 0.88, b1, lo + 1.03, 0.94, 0.5);
+          f.addBox(b, 'steel', b0, encTop - 0.05, 0.88, b1, encTop, 0.94, 0.5);
+          f.addQuad(b, 'upperGlass', b0 + 0.04, lo + 1.03, b1 - 0.04, encTop - 0.05, 0.91);
+          addHangingLaundryLine(b, f, b0 + 0.16, b1 - 0.16, encTop - 0.18, 0.62, cellSeed + 11);
+        } else if (bayStyle < 0.48) {
+          // 2. Warm vertical slatted cedar privacy louver screen + floor AC + potted fern
+          const scr0 = l - 0.08;
+          const scr1 = l + Math.min(0.95, ww * 0.48);
+          const slats = Math.max(4, Math.round((scr1 - scr0) / 0.13));
+          for (let sl = 0; sl <= slats; sl++) {
+            const sx = scr0 + ((scr1 - scr0) * sl) / slats;
+            f.addBox(b, 'accentWood', sx - 0.022, lo + 0.96, 0.86, sx + 0.022, encTop - 0.06, 0.93, 0.6);
+          }
+          f.addBox(b, 'iron', scr0 - 0.02, encTop - 0.08, 0.85, scr1 + 0.02, encTop - 0.04, 0.94, 0.5);
+          tokyoAC(b, f, rr - 0.34, lo + 0.18);
+          if (foliage) {
+            const pPt = f.pt((scr1 + rr) * 0.5, lo + 0.16, 0.54);
+            b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.24, pPt[2], 0.11, 0.14, 8);
+            foliage.addPottedPlant(pPt[0], pPt[1] + 0.23, pPt[2], 0.34, cellSeed + 17, 'fern');
+          }
+        } else if (bayStyle < 0.72) {
+          // 3. Iconic Japanese air-drying futon blanket draped over the balcony rail + metal hisashi rain hood!
+          const futonMat: ShopMatKey = hash2(cellSeed, 91) < 0.38 ? 'denim' : hash2(cellSeed, 91) < 0.72 ? 'trim' : 'rose';
+          const fx0 = l + ww * 0.18;
+          const fx1 = Math.min(rr - 0.12, fx0 + 1.05);
+          f.addBeveledBox(b, futonMat, fx0, lo + 0.52, 0.86, fx1, lo + 1.12, 1.03, 0.025, 0.8);
+          // Angled corrugated metal hisashi sun/rain visor over the sliding door
+          f.addBox(b, 'iron', l - 0.12, head + 0.06, 0.0, rr + 0.12, head + 0.13, 0.58, 0.7);
+          f.addBox(b, 'steel', l - 0.10, head + 0.02, 0.02, l - 0.06, head + 0.08, 0.50, 0.5);
+          f.addBox(b, 'steel', rr + 0.06, head + 0.02, 0.02, rr + 0.10, head + 0.08, 0.50, 0.5);
+        } else {
+          // 4. Open veranda with steel laundry drying poles, hanging garments, potted plant & patio chair
+          f.addBox(b, 'steel', l + 0.10, lo + 0.96, 0.76, l + 0.13, lo + 1.66, 0.79, 0.4);
+          f.addBox(b, 'steel', rr - 0.13, lo + 0.96, 0.76, rr - 0.10, lo + 1.66, 0.79, 0.4);
+          addHangingLaundryLine(b, f, l + 0.12, rr - 0.12, lo + 1.56, 0.77, cellSeed + 31);
+          if (foliage) {
+            const pPt = f.pt(l + 0.34, lo + 0.16, 0.48);
+            b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.24, pPt[2], 0.11, 0.14, 8);
+            foliage.addPottedPlant(pPt[0], pPt[1] + 0.23, pPt[2], 0.32, cellSeed + 23, 'fern');
+          }
+          const cx = rr - 0.38;
+          f.addBox(b, 'accentWood', cx - 0.20, lo + 0.16, 0.34, cx + 0.20, lo + 0.56, 0.70, 0.5);
         }
-      } else if (front && bw >= 2.35 && r() > 0.52) {
-        tokyoAC(b, f, (a + z) * 0.5, sill - 0.72);
+      } else if (front) {
+        // Flush Japanese front window: cantilevered hisashi metal rain visor + occasional AC unit
+        if (hash2(cellSeed, 77) < 0.65) {
+          f.addBox(b, 'iron', l - 0.10, head + 0.04, 0.0, rr + 0.10, head + 0.11, 0.42, 0.6);
+        }
+        if (bw >= 2.1 && r() > 0.45) {
+          tokyoAC(b, f, (a + z) * 0.5, sill - 0.72);
+        }
       }
     }
 
