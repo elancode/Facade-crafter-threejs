@@ -212,6 +212,40 @@ export const UrbanMapCanvas: React.FC<Props> = ({
         }
       }
 
+      // Super Bowl Mega-Stadium (City scale)
+      if (settlement.superStadium) {
+        const st = settlement.superStadium;
+        const [sx, sy] = toScreen(st.x, st.z);
+        const rx = Math.max(10, st.rx * scale);
+        const rz = Math.max(8, st.rz * scale);
+        ctx.save();
+        ctx.translate(sx, sy);
+        // Outer oval bowl shell
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, rz, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fill();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        // Inner green turf field
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 0.58, rz * 0.44, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#5f9e52';
+        ctx.fill();
+        // White midfield & yard stripes
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(0, -rz * 0.34);
+        ctx.lineTo(0, rz * 0.34);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(2, rz * 0.14), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Connected Angled Bridges
       for (const br of settlement.bridges) {
         const [sx0, sy0] = toScreen(br.x0, br.z0);

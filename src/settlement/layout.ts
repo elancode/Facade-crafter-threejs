@@ -20,6 +20,7 @@ import {
   SettlementParams,
   SettlementParcel,
   SettlementSpec,
+  SuperStadiumDef,
   UrbanBlock,
   sampleRiverCenterZ,
 } from './types';
@@ -584,8 +585,8 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     usedCivic.add(parkBlock);
   }
 
-  // Sports Stadium on largest available outer/mid-ring block (Town & City)
-  const stadiumBlock = !isVillage
+  // Municipal Sports Stadium on largest available block (Town mode; City gets a massive Super Bowl Mega-Stadium!)
+  const stadiumBlock = !isVillage && !isCity
     ? [...urbanCandidates]
         .filter((b) => !usedCivic.has(b) && b.area >= 320)
         .sort((a, b) => b.area - a.area)[0]
@@ -607,6 +608,29 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
   // === 3. CIVIC & REGIONAL RELIGIOUS LANDMARKS ===
   const landmarks: LandmarkDef[] = [];
   const occupiedOBBs: OBB2[] = [];
+
+  // Super Bowl Mega-Stadium District for City scale (monumental 68m x 52m elliptical bowl on the city edge)
+  let superStadium: SuperStadiumDef | undefined;
+  if (isCity) {
+    const rx = 34;
+    const rz = 26;
+    const sx = maxX + rx + 14;
+    const northZ = minZ + (maxZ - minZ) * 0.22;
+    const southZ = maxZ - (maxZ - minZ) * 0.22;
+    let sz = northZ;
+    if (riverDef.enabled) {
+      const rZ = sampleRiverCenterZ(riverDef, sx);
+      const dNorth = Math.abs(northZ - rZ);
+      const dSouth = Math.abs(southZ - rZ);
+      sz = dNorth >= dSouth ? Math.min(northZ, rZ - riverDef.halfWidth - rz - 18) : Math.max(southZ, rZ + riverDef.halfWidth + rz + 18);
+    }
+    superStadium = { x: Math.round(sx * 10) / 10, z: Math.round(sz * 10) / 10, rotY: 0, rx, rz };
+    occupiedOBBs.push(makeOBB(superStadium.x, superStadium.z, rx * 2 + 12, rz * 2 + 12, 0));
+    // Expand settlement bounds so camera, 2D map & distant hills frame the stadium cleanly
+    maxX = Math.max(maxX, superStadium.x + rx + 10);
+    minZ = Math.min(minZ, superStadium.z - rz - 10);
+    maxZ = Math.max(maxZ, superStadium.z + rz + 10);
+  }
   if (squareBlock) {
     // In Village, put the regional religious landmark right in the village square; in Town/City put the Civic Campanile here
     const lm = isVillage ? religiousLandmarkForStyle(style, true) : landmarkKindForStyle(style, false);
@@ -896,6 +920,7 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
     riverDef,
     bridges: graph.bridges,
     landmarks,
+    superStadium,
     parcels,
   };
 }

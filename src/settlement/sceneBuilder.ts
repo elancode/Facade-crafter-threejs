@@ -25,6 +25,7 @@ import {
   LandmarkDef,
   SettlementParcel,
   SettlementSpec,
+  SuperStadiumDef,
   sampleRiverCenterZ,
 } from './types';
 
@@ -1524,6 +1525,204 @@ function addSportsStadium(
   }
 }
 
+/** Monumental City-Scale Super Bowl Mega-Stadium: 360° dual-tier elliptical bowl, club suites, NFL turf & goalposts, cantilevered oculus canopy, twin soaring parabolic arches & dual jumbotrons */
+function addSuperBowlStadium(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  envBatcher: MaterialGeometryBatcher<EnvMatKey>,
+  st: SuperStadiumDef,
+  style: StyleKey
+): void {
+  const { x: cx, z: cz, rx, rz } = st;
+  const homeMat: ShopMatKey = style === 'style-a' || style === 'style-b' || style === 'style-d' ? 'denim' : 'flowerRed';
+  const awayMat: ShopMatKey = homeMat === 'denim' ? 'flowerRed' : 'denim';
+  const canopyMat: ShopMatKey = style === 'style-a' || style === 'style-h' ? 'mansardZinc' : 'steel';
+
+  // 1. Grand oval paved concourse apron & stepped plaza ring (36 smooth oval facets)
+  const segs = 36;
+  const apronRx = rx + 6.5;
+  const apronRz = rz + 6.5;
+  const apronPoly: [number, number][] = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    apronPoly.push([cx + Math.cos(a) * apronRx, cz + Math.sin(a) * apronRz]);
+  }
+  addPolygonCap(batcher, 'sidewalk', apronPoly, 0.06, 2.6);
+  addPolygonWalls(batcher, 'curb', apronPoly, -0.26, 0.08, 2.0);
+
+  // 2. Regulation American Football / Super Bowl Field (36m x 18.4m oriented along X)
+  const fieldL = rx * 1.04; // ~35.4m total including both end zones
+  const fieldW = rz * 0.72; // ~18.7m
+  const ezDepth = fieldL * 0.11; // painted end zones
+  const playL = fieldL - ezDepth * 2;
+  const lineY = 0.135;
+
+  // Emerald turf floor filling the inner bowl
+  envBatcher.addBox('grass', cx - fieldL * 0.58, -0.02, cz - fieldW * 0.62, cx + fieldL * 0.58, 0.11, cz + fieldW * 0.62, 6.0);
+  // Painted Team End Zones
+  batcher.addBox(homeMat, cx - fieldL * 0.5, 0.112, cz - fieldW * 0.5, cx - playL * 0.5, 0.128, cz + fieldW * 0.5, 2.0);
+  batcher.addBox(awayMat, cx + playL * 0.5, 0.112, cz - fieldW * 0.5, cx + fieldL * 0.5, 0.128, cz + fieldW * 0.5, 2.0);
+
+  // Crisp white sidelines & end lines
+  for (const sz of [-fieldW * 0.5, fieldW * 0.5]) {
+    batcher.addBox('crosswalk', cx - fieldL * 0.5, lineY - 0.01, cz + sz - 0.10, cx + fieldL * 0.5, lineY + 0.01, cz + sz + 0.10, 1.0);
+  }
+  for (const sx of [-fieldL * 0.5, fieldL * 0.5]) {
+    batcher.addBox('crosswalk', cx + sx - 0.10, lineY - 0.01, cz - fieldW * 0.5, cx + sx + 0.10, lineY + 0.01, cz + fieldW * 0.5, 1.0);
+  }
+  // Yard lines every 10 yards (Goal line, 10, 20, 30, 40, 50, 40, 30, 20, 10, Goal line)
+  for (let yi = 0; yi <= 10; yi++) {
+    const yx = cx - playL * 0.5 + (yi / 10) * playL;
+    const lw = yi === 5 || yi === 0 || yi === 10 ? 0.14 : 0.085;
+    batcher.addBox('crosswalk', yx - lw, lineY - 0.008, cz - fieldW * 0.5, yx + lw, lineY + 0.01, cz + fieldW * 0.5, 1.0);
+  }
+  // Midfield 50-yard championship emblem
+  batcher.addCylinder('pastryGold', cx, lineY - 0.004, lineY + 0.014, cz, 2.15, 2.15, 20);
+  batcher.addCylinder(homeMat, cx, lineY - 0.002, lineY + 0.018, cz, 1.55, 1.55, 20);
+
+  // Iconic bright gold NFL Y-shaped Goalpost Uprights at back of both end zones
+  for (const sgn of [-1, 1]) {
+    const gx = cx + sgn * (fieldL * 0.495);
+    batcher.addCylinder('pastryGold', gx, 0.11, 2.05, cz, 0.09, 0.08, 8);
+    batcher.addBox('pastryGold', gx - 0.08, 1.98, cz - 2.05, gx + 0.08, 2.14, cz + 2.05, 0.6);
+    batcher.addCylinder('pastryGold', gx, 2.05, 5.2, cz - 2.0, 0.065, 0.055, 6);
+    batcher.addCylinder('pastryGold', gx, 2.05, 5.2, cz + 2.0, 0.065, 0.055, 6);
+  }
+
+  // 3. 360° Multi-Tier Elliptical Seating Bowl, Luxury Club Suite Ribbon, Sculpted Exterior Ribs & Cantilevered Oculus Roof
+  for (let i = 0; i < segs; i++) {
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    const am = (a0 + a1) * 0.5;
+    const cosM = Math.cos(am);
+    const sinM = Math.sin(am);
+
+    // Outward normal & tangent along the ellipse at angle am
+    const tx = -rx * Math.sin(am);
+    const tz = rz * Math.cos(am);
+    const rotY = Math.atan2(-tz, tx);
+
+    const segWidthAt = (s: number): number => {
+      const dx = Math.cos(a1) * rx * s - Math.cos(a0) * rx * s;
+      const dz = Math.sin(a1) * rz * s - Math.sin(a0) * rz * s;
+      return Math.hypot(dx, dz) + 0.22;
+    };
+
+    // Lower Bowl (6 steep tiered rows)
+    for (let t = 0; t < 6; t++) {
+      const s = 0.56 + t * 0.030;
+      const yTop = 0.85 + t * 0.84;
+      const px = cx + cosM * rx * s;
+      const pz = cz + sinM * rz * s;
+      const sw = segWidthAt(s);
+      batcher.addRotatedBox('curb', px, yTop * 0.5, pz, sw, yTop, 1.05, 0, rotY, 0, 1.8);
+      batcher.addRotatedBox(t % 2 === 0 ? homeMat : awayMat, px, yTop + 0.08, pz, sw - 0.14, 0.16, 0.65, 0, rotY, 0, 1.4);
+    }
+
+    // Club / VIP Skybox Suite Ribbon (glowing wrap-around glass ring between lower & upper decks)
+    {
+      const s = 0.76;
+      const px = cx + cosM * rx * s;
+      const pz = cz + sinM * rz * s;
+      const sw = segWidthAt(s);
+      batcher.addRotatedBox('trim', px, 6.05, pz, sw, 0.45, 1.35, 0, rotY, 0, 1.6);
+      batcher.addRotatedBox('warmGlow', px, 7.15, pz, sw * 0.94, 1.75, 0.85, 0, rotY, 0, 1.2);
+      batcher.addRotatedBox('upperGlass', px, 7.15, pz, sw, 1.85, 1.05, 0, rotY, 0, 1.2);
+      batcher.addRotatedBox('trim', px, 8.25, pz, sw, 0.48, 1.55, 0, rotY, 0, 1.6);
+    }
+
+    // Upper Deck (5 steep overhanging seating tiers)
+    for (let t = 0; t < 5; t++) {
+      const s = 0.76 + t * 0.040;
+      const yBot = 8.4 + t * 1.12;
+      const yTop = yBot + 1.15;
+      const px = cx + cosM * rx * s;
+      const pz = cz + sinM * rz * s;
+      const sw = segWidthAt(s);
+      batcher.addRotatedBox('curb', px, (yBot + yTop) * 0.5, pz, sw, 1.25, 1.35, 0, rotY, 0, 1.8);
+      batcher.addRotatedBox(homeMat, px, yTop + 0.09, pz, sw - 0.16, 0.18, 0.82, 0, rotY, 0, 1.4);
+    }
+
+    // Exterior Architectural Concrete Shell + Glowing Stadium Rim Band
+    {
+      const s = 0.975;
+      const px = cx + cosM * rx * s;
+      const pz = cz + sinM * rz * s;
+      const sw = segWidthAt(s);
+      const isGate = i % 9 === 0;
+      if (isGate) {
+        // Grand illuminated entrance portal at N/S/E/W
+        batcher.addRotatedBox('upperWall', px, 10.8, pz, sw, 10.6, 1.45, 0, rotY, 0, 2.4);
+        batcher.addRotatedBox('warmGlow', px, 2.8, pz, sw * 0.78, 5.2, 1.15, 0, rotY, 0, 1.2);
+      } else {
+        batcher.addRotatedBox('upperWall', px, 8.0, pz, sw, 16.0, 1.35, 0, rotY, 0, 2.6);
+      }
+      // Glowing stadium exterior LED marquee ribbon
+      batcher.addRotatedBox('warmGlow', px, 15.2, pz, sw, 0.72, 1.58, 0, rotY, 0, 1.2);
+    }
+
+    // Sweeping Exterior Structural Steel/Concrete Ribs (every segment -> dramatic sculpted stadium silhouette)
+    {
+      const xBot = cx + Math.cos(a0) * (rx * 1.03);
+      const zBot = cz + Math.sin(a0) * (rz * 1.03);
+      const xTop = cx + Math.cos(a0) * (rx * 1.01);
+      const zTop = cz + Math.sin(a0) * (rz * 1.01);
+      batcher.addOrientedCylinder('trim', [xBot, 0.06, zBot], [xTop, 16.4, zTop], 0.42, 0.34, 6);
+    }
+
+    // Cantilevered 360° Oculus Roof Canopy (sloping gently upward toward the open central sky oculus)
+    {
+      const sOut = 1.04;
+      const sIn = 0.58;
+      const p0: [number, number, number] = [cx + Math.cos(a0) * rx * sOut, 16.4, cz + Math.sin(a0) * rz * sOut];
+      const p1: [number, number, number] = [cx + Math.cos(a1) * rx * sOut, 16.4, cz + Math.sin(a1) * rz * sOut];
+      const p2: [number, number, number] = [cx + Math.cos(a1) * rx * sIn, 18.2, cz + Math.sin(a1) * rz * sIn];
+      const p3: [number, number, number] = [cx + Math.cos(a0) * rx * sIn, 18.2, cz + Math.sin(a0) * rz * sIn];
+      // Top canopy skin (normal +Y) + underside fascia skin (normal -Y) so it's solid from every angle
+      batcher.addQuad(canopyMat, p0, p1, p2, p3, 4.0, 4.0);
+      batcher.addQuad('trim', p3, p2, p1, p0, 4.0, 4.0);
+
+      // Inner oculus stadium floodlight ring
+      const lx = cx + cosM * rx * (sIn + 0.01);
+      const lz = cz + sinM * rz * (sIn + 0.01);
+      batcher.addRotatedBox('lampGlobe', lx, 17.85, lz, segWidthAt(sIn) * 0.72, 0.48, 0.55, 0, rotY, 0, 1.0);
+    }
+  }
+
+  // 4. Twin Monumental Parabolic Steel Roof Arches (signature Super Bowl / Wembley / SoFi silhouette!)
+  const archSteps = 22;
+  for (const zSide of [-1, 1]) {
+    const archZ = cz + zSide * (rz * 0.44);
+    const spanX = rx * 0.92;
+    const baseY = 16.2;
+    const archPeakY = 26.5;
+    for (let k = 0; k < archSteps; k++) {
+      const t0 = (k / archSteps) * 2 - 1;
+      const t1 = ((k + 1) / archSteps) * 2 - 1;
+      const x0 = cx + t0 * spanX;
+      const x1 = cx + t1 * spanX;
+      const y0 = baseY + (1 - t0 * t0) * (archPeakY - baseY);
+      const y1 = baseY + (1 - t1 * t1) * (archPeakY - baseY);
+      batcher.addOrientedCylinder('trim', [x0, y0, archZ], [x1, y1, archZ], 0.58, 0.58, 8);
+      // Vertical steel suspension cables tying the parabolic arch to the canopy ring
+      if (k > 2 && k < archSteps - 2 && k % 2 === 0) {
+        batcher.addCylinder('steel', x0, 17.9, y0 - 0.3, archZ, 0.06, 0.06, 5);
+      }
+    }
+  }
+
+  // 5. Dual Hanging End-Zone Jumbotron Scoreboard Video Walls
+  for (const sgn of [-1, 1]) {
+    const jx = cx + sgn * (rx * 0.62);
+    const jy = 14.2;
+    batcher.addBox('iron', jx - 0.45, jy - 2.1, cz - 5.2, jx + 0.45, jy + 2.1, cz + 5.2, 1.2);
+    batcher.addBox('warmGlow', jx - sgn * 0.50, jy - 1.75, cz - 4.7, jx - sgn * 0.40, jy + 1.75, cz + 4.7, 1.0);
+    // Roof hanger struts
+    for (const sz of [-3.6, 3.6]) {
+      batcher.addCylinder('steel', jx, jy + 2.1, 18.0, cz + sz, 0.11, 0.11, 6);
+    }
+  }
+}
+
 /** 2-Court Municipal Tennis Club with regional clay/hardcourt surface, crisp white lines, nets & perimeter fence */
 function addTennisCourts(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
@@ -2355,24 +2554,40 @@ export function generateSettlementScene(
     }
   }
 
+  // Super Bowl Mega-Stadium (City mode)
+  if (settlement.superStadium) {
+    addSuperBowlStadium(batcher, envBatcher, settlement.superStadium, style);
+  }
+
   // Organic clustered woodland groves ringing the outskirts and foothills
   const ringCount = settlement.scale === 'Village' ? 76 : settlement.scale === 'City' ? 110 : 92;
   const rxBase = (bounds.maxX - bounds.minX) * 0.5 + 14;
   const rzBase = (bounds.maxZ - bounds.minZ) * 0.5 + 14;
   const cxB = (bounds.minX + bounds.maxX) * 0.5;
   const czB = (bounds.minZ + bounds.maxZ) * 0.5;
+  const isClearOfSuperStadium = (px: number, pz: number): boolean => {
+    const st = settlement.superStadium;
+    if (!st) return true;
+    const nx = (px - st.x) / (st.rx + 12);
+    const nz = (pz - st.z) / (st.rz + 12);
+    return nx * nx + nz * nz > 1.0;
+  };
   for (let i = 0; i < ringCount; i++) {
     const ang = (i / ringCount) * Math.PI * 2 + (rng() - 0.5) * 0.16;
     const distMul = 0.98 + rng() * 0.95;
     const tx = cxB + Math.cos(ang) * rxBase * distMul;
     const tz = czB + Math.sin(ang) * rzBase * distMul;
     if (riverDef.enabled && Math.abs(tz - sampleRiverCenterZ(riverDef, tx)) < riverDef.halfWidth + 4.5) continue;
+    if (!isClearOfSuperStadium(tx, tz)) continue;
     foliage.addArchitecturalTree(tx, -0.22, tz, 1.0 + rng() * 0.72, treeSeed++, foliagePalette);
     // Add a companion tree on 40% of spots to form natural woodland copses
     if (rng() < 0.42) {
       const ox = tx + (rng() - 0.5) * 9.0;
       const oz = tz + (rng() - 0.5) * 9.0;
-      if (!riverDef.enabled || Math.abs(oz - sampleRiverCenterZ(riverDef, ox)) >= riverDef.halfWidth + 4.5) {
+      if (
+        isClearOfSuperStadium(ox, oz) &&
+        (!riverDef.enabled || Math.abs(oz - sampleRiverCenterZ(riverDef, ox)) >= riverDef.halfWidth + 4.5)
+      ) {
         foliage.addArchitecturalTree(ox, -0.22, oz, 0.80 + rng() * 0.55, treeSeed++, foliagePalette);
       }
     }

@@ -124,6 +124,14 @@ export interface SettlementParcel {
   spec: BuildingSpec;
 }
 
+export interface SuperStadiumDef {
+  x: number;
+  z: number;
+  rotY: number;
+  rx: number;
+  rz: number;
+}
+
 export interface SettlementSpec extends SettlementParams {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   nodes: RoadNode[];
@@ -132,6 +140,7 @@ export interface SettlementSpec extends SettlementParams {
   riverDef: RiverDef;
   bridges: BridgeDef[];
   landmarks: LandmarkDef[];
+  superStadium?: SuperStadiumDef;
   parcels: SettlementParcel[];
 }
 
