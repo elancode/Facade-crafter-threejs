@@ -36,7 +36,6 @@ import { MassingToolbar } from './components/MassingToolbar';
 import { RightControls } from './components/RightControls';
 import { StudioInspector } from './components/StudioInspector';
 import { LoadingOverlay } from './components/LoadingOverlay';
-import { ContactCard } from './components/ContactCard';
 import { WeaponSidebar, WeaponViewportOverlay } from './components/WeaponModeView';
 import { PROJECT_CONFIG, createProjectDriver } from './project/index';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -923,9 +922,6 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [appMode, settlementSpec, handleRedo, handleUndo]);
 
-  const activeStyleAccent =
-    config.styles.find((s) => s.id === style)?.accent ?? '#e2c08d';
-
   const handleTopBarResetCamera = useCallback(() => {
     if (appMode === 'weapons') {
       handleWeaponCameraPreset('hero');
@@ -1142,11 +1138,6 @@ export const App: React.FC = () => {
                   onToggleB={() => setToggleB((v) => !v)}
                 />
 
-                <ContactCard
-                  accent={activeStyleAccent}
-                  repoSlug={config.repoSlug}
-                  ready={massingReady && loadSnapshot.warmedUp}
-                />
               </>
             )}
           </div>
