@@ -263,8 +263,8 @@ function addPanCoupeCornerBuilding(
       const domeZ = midZ + (cz - midZ) * 0.42;
       const rDome = Math.min(2.05, Math.max(1.15, Math.hypot(cb[0] - ca[0], cb[1] - ca[1]) * 0.48));
       batcher.addCylinder('mansardZinc', domeX, roofBase + 1.4, roofBase + 2.55, domeZ, rDome, rDome * 0.88, 12);
-      batcher.addSphere(seed % 4 === 0 ? 'mint' : 'mansardZinc', domeX, roofBase + 2.55, domeZ, rDome * 0.86, 12, 8);
-      batcher.addCylinder('brass', domeX, roofBase + 2.55 + rDome * 0.78, roofBase + 3.65 + rDome * 0.78, domeZ, 0.05, 0.015, 6);
+      batcher.addCylinder('mansardZinc', domeX, roofBase + 2.55, roofBase + 3.45, domeZ, rDome * 0.88, rDome * 0.25, 12);
+      batcher.addCylinder('brass', domeX, roofBase + 3.40, roofBase + 4.35, domeZ, 0.045, 0.015, 6);
     }
   } else {
     const parapetPoly = scalePolyFromCenter(footprint, 0.96);
@@ -279,14 +279,16 @@ function addFountain(
   cx: number,
   cz: number
 ): void {
-  batcher.addCylinder('curb', cx, 0.0, 0.62, cz, 2.35, 2.45, 16);
-  batcher.addCylinder('curb', cx, 0.0, 0.18, cz, 2.85, 2.75, 16);
-  envBatcher.addCylinder('water', cx, 0.44, 0.56, cz, 2.05, 2.05, 16);
-  batcher.addCylinder('cornice', cx, 0.4, 1.85, cz, 0.42, 0.28, 12);
-  batcher.addCylinder('curb', cx, 1.55, 1.82, cz, 0.95, 1.05, 14);
-  envBatcher.addCylinder('water', cx, 1.72, 1.80, cz, 0.82, 0.82, 14);
-  batcher.addCylinder('brass', cx, 1.82, 2.45, cz, 0.14, 0.06, 10);
-  batcher.addSphere('brass', cx, 2.52, cz, 0.14, 10, 8);
+  // Stepped stone plaza rim + octagonal carved stone basin + deep reflective water
+  batcher.addCylinder('curb', cx, 0.0, 0.16, cz, 2.55, 2.48, 8);
+  batcher.addCylinder('cornice', cx, 0.16, 0.66, cz, 2.15, 2.22, 8);
+  envBatcher.addCylinder('water', cx, 0.48, 0.60, cz, 1.92, 1.92, 16);
+  // Sculpted classical central pedestal + upper basin + subtle crystalline water jet
+  batcher.addCylinder('cornice', cx, 0.45, 1.72, cz, 0.36, 0.24, 12);
+  batcher.addCylinder('cornice', cx, 1.52, 1.78, cz, 0.82, 0.94, 12);
+  envBatcher.addCylinder('water', cx, 1.68, 1.76, cz, 0.74, 0.74, 12);
+  batcher.addCylinder('iron', cx, 1.76, 2.18, cz, 0.09, 0.05, 8);
+  batcher.addCylinder('upperGlass', cx, 2.18, 2.75, cz, 0.06, 0.18, 8);
 }
 
 function addParkBench(
@@ -531,9 +533,11 @@ function addLod2Building(
     batcher.addRotatedBox('upperWall', chx, totalH + 2.15, chz, 0.75, 1.1, 1.2, 0, rotY, 0, 1.5);
 
     if (isParis && floors >= 5 && spec.seed % 7 === 0) {
-      batcher.addCylinder('mansardZinc', x, totalH + 1.8, totalH + 2.9, z, Math.min(w, d) * 0.28, Math.min(w, d) * 0.24, 10);
-      batcher.addSphere('mint', x, totalH + 2.9, z, Math.min(w, d) * 0.23, 10, 8);
-      batcher.addCylinder('brass', x, totalH + 2.9 + Math.min(w, d) * 0.20, totalH + 3.9 + Math.min(w, d) * 0.20, z, 0.05, 0.015, 6);
+      const cr = Math.min(w, d) * 0.26;
+      batcher.addCylinder('trim', x, totalH + 1.8, totalH + 2.25, z, cr * 1.04, cr * 1.04, 8);
+      batcher.addCylinder('mansardZinc', x, totalH + 2.25, totalH + 3.55, z, cr * 1.02, cr * 0.52, 8);
+      batcher.addCylinder('mansardZinc', x, totalH + 3.55, totalH + 4.15, z, cr * 0.52, 0.14, 8);
+      batcher.addCylinder('iron', x, totalH + 4.15, totalH + 4.95, z, 0.05, 0.015, 6);
     }
   } else {
     // Parapet & rooftop HVAC unit
@@ -916,7 +920,7 @@ function addLandmark(
           batcher.addCylinder('trim', tx + px, towerH + 0.32, towerH + 1.85, tz + pz, 0.22, 0.04, 6);
         }
       }
-      batcher.addCylinder(style === 'style-a' ? 'mint' : roofMat, tx, towerH + 0.32, towerH + 3.8, tz, tw * 0.82, 0.08, 8);
+      batcher.addCylinder('mansardZinc', tx, towerH + 0.32, towerH + 3.8, tz, tw * 0.82, 0.08, 8);
       batcher.addCylinder('brass', tx, towerH + 3.7, towerH + 4.9, tz, 0.05, 0.02, 6);
     }
     // Sculpted recessed portal + glowing circular Rose Window on front facade
@@ -928,13 +932,13 @@ function addLandmark(
     batcher.addOrientedCylinder('trim', [cx, roseY, frontZ - 0.05], [cx, roseY, frontZ + 0.16], roseR + 0.22, roseR + 0.22, 18);
     batcher.addOrientedCylinder('upperRoomWarm', [cx, roseY, frontZ + 0.14], [cx, roseY, frontZ + 0.20], roseR, roseR, 18);
     batcher.addOrientedCylinder('brass', [cx, roseY, frontZ + 0.18], [cx, roseY, frontZ + 0.23], roseR * 0.36, roseR * 0.36, 12);
-    // Central crossing lantern & verdigris spire/dome
+    // Central crossing lantern & weathered zinc spire/dome
     if (style === 'style-h') {
       batcher.addCylinder('trim', cx, rPeak - 0.5, rPeak + 2.2, cz, naveW * 0.72, naveW * 0.68, 16);
-      batcher.addSphere('mint', cx, rPeak + 2.2, cz, naveW * 0.68, 16, 12);
-      batcher.addCylinder('brass', cx, rPeak + 2.2 + naveW * 0.62, rPeak + 4.4 + naveW * 0.62, cz, 0.06, 0.02, 6);
+      batcher.addCylinder('mansardZinc', cx, rPeak + 2.2, rPeak + 4.4, cz, naveW * 0.68, naveW * 0.22, 16);
+      batcher.addCylinder('brass', cx, rPeak + 4.3, rPeak + 6.4, cz, 0.06, 0.02, 6);
     } else {
-      batcher.addCylinder('mint', cx, rPeak - 0.4, rPeak + 7.2, cz, 0.75, 0.06, 8);
+      batcher.addCylinder('mansardZinc', cx, rPeak - 0.4, rPeak + 7.2, cz, 0.75, 0.06, 8);
       batcher.addCylinder('brass', cx, rPeak + 7.0, rPeak + 8.6, cz, 0.05, 0.02, 6);
     }
     return;
@@ -1118,12 +1122,27 @@ function addLandmark(
   batcher.addBox('accentWood', cx - 1.15, 0.88, cz + hd * 0.76, cx + 1.15, 3.65, cz + hd * 0.82, 1.2);
   batcher.addBox('upperRoomWarm', cx - 0.92, 3.72, cz + hd * 0.77, cx + 0.92, 4.32, cz + hd * 0.82, 1.0);
   batcher.addBeveledBox('cornice', cx - hw - 0.22, podiumH, cz - hd - 0.22, cx + hw + 0.22, podiumH + 0.34, cz + hd + 0.22, 0.04, 1.5);
-  // Podium roof iron balustrade
+  // Podium roof grounded wrought-iron balustrade (corner stone pedestals + top/bottom rails + dense vertical balusters)
   const galY = podiumH + 0.34;
-  batcher.addBox('iron', cx - hw, galY + 0.78, cz + hd - 0.06, cx + hw, galY + 0.83, cz + hd + 0.02, 0.5);
-  batcher.addBox('iron', cx - hw, galY + 0.78, cz - hd - 0.02, cx + hw, galY + 0.83, cz - hd + 0.06, 0.5);
-  batcher.addBox('iron', cx - hw - 0.02, galY + 0.78, cz - hd, cx - hw + 0.06, galY + 0.83, cz + hd, 0.5);
-  batcher.addBox('iron', cx + hw - 0.06, galY + 0.78, cz - hd, cx + hw + 0.02, galY + 0.83, cz + hd, 0.5);
+  for (const sx of [-hw, hw]) {
+    for (const sz of [-hd, hd]) {
+      batcher.addBox('cornice', cx + sx - 0.20, galY, cz + sz - 0.20, cx + sx + 0.20, galY + 0.92, cz + sz + 0.20, 1.0);
+    }
+  }
+  const addRailRun = (x0: number, z0: number, x1: number, z1: number) => {
+    batcher.addOrientedCylinder('iron', [x0, galY + 0.82, z0], [x1, galY + 0.82, z1], 0.032, 0.032, 6);
+    batcher.addOrientedCylinder('iron', [x0, galY + 0.14, z0], [x1, galY + 0.14, z1], 0.026, 0.026, 6);
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const cnt = Math.max(4, Math.round(len / 0.42));
+    for (let i = 1; i < cnt; i++) {
+      const f = i / cnt;
+      batcher.addCylinder('iron', x0 + (x1 - x0) * f, galY + 0.02, galY + 0.82, z0 + (z1 - z0) * f, 0.016, 0.016, 5);
+    }
+  };
+  addRailRun(cx - hw, cz + hd, cx + hw, cz + hd);
+  addRailRun(cx - hw, cz - hd, cx + hw, cz - hd);
+  addRailRun(cx - hw, cz - hd, cx - hw, cz + hd);
+  addRailRun(cx + hw, cz - hd, cx + hw, cz + hd);
 
   // 2. Sculpted stone campanile shaft with corner pilasters, string courses & recessed multi-tier windows
   const tw = hw * 0.52;
@@ -1137,7 +1156,6 @@ function addLandmark(
   }
   const midCourseY = galY + (belfryY - galY) * 0.48;
   batcher.addBeveledBox('cornice', cx - tw - 0.16, midCourseY - 0.12, cz - td - 0.16, cx + tw + 0.16, midCourseY + 0.12, cz + td + 0.16, 0.03, 1.4);
-  // Crisp individual recessed shaft windows on all 4 sides
   for (const wy of [galY + 1.85, midCourseY + 1.55]) {
     if (wy + 1.3 > belfryY - 2.6) continue;
     batcher.addBox('upperRoomDim', cx - 0.42, wy, cz + td - 0.02, cx + 0.42, wy + 1.35, cz + td + 0.06, 1.0);
@@ -1147,29 +1165,63 @@ function addLandmark(
   }
   batcher.addBeveledBox('cornice', cx - tw - 0.26, belfryY - 0.14, cz - td - 0.26, cx + tw + 0.26, belfryY + 0.24, cz + td + 0.26, 0.04, 1.4);
 
-  // 3. REAL ROUND CLOCK FACES on all 4 sides with circular gilded brass bezel & black iron clock hands (10:10)
+  // 3. REAL ROUND CLOCK FACES with dark iron & brass bezel, 12 hour markers, and properly pivoted 10:10 hands
   const clockY = belfryY - 1.55;
-  const clockR = Math.min(1.05, tw * 0.46);
-  const faces: [number, number, number, number, number][] = [
-    [0, td, 0, 1, 0],
-    [0, -td, 0, -1, Math.PI],
-    [tw, 0, 1, 0, Math.PI * 0.5],
-    [-tw, 0, -1, 0, -Math.PI * 0.5],
+  const clockR = Math.min(0.95, tw * 0.42);
+  const faces: [number, number, number, number, number, number][] = [
+    [0, td, 0, 1, 1, 0],
+    [0, -td, 0, -1, -1, 0],
+    [tw, 0, 1, 0, 0, -1],
+    [-tw, 0, -1, 0, 0, 1],
   ];
-  for (const [fx, fz, nxF, nzF, ry] of faces) {
+  for (const [fx, fz, nxF, nzF, txF, tzF] of faces) {
     const p0: [number, number, number] = [cx + fx - nxF * 0.02, clockY, cz + fz - nzF * 0.02];
-    const p1: [number, number, number] = [cx + fx + nxF * 0.14, clockY, cz + fz + nzF * 0.14];
-    const p2: [number, number, number] = [cx + fx + nxF * 0.17, clockY, cz + fz + nzF * 0.17];
-    batcher.addOrientedCylinder('brass', p0, p1, clockR + 0.14, clockR + 0.14, 18);
-    batcher.addOrientedCylinder('lampGlobe', p1, p2, clockR, clockR, 18);
-    // Hour & minute clock hands (dark iron, classic 10:10 silhouette)
-    const handX = cx + fx + nxF * 0.19;
-    const handZ = cz + fz + nzF * 0.19;
-    batcher.addRotatedBox('iron', handX, clockY + 0.12, handZ, 0.07, clockR * 0.62, 0.04, 0, ry, 0.85, 0.5);
-    batcher.addRotatedBox('iron', handX, clockY + 0.16, handZ, 0.055, clockR * 0.82, 0.04, 0, ry, -0.58, 0.5);
+    const p1: [number, number, number] = [cx + fx + nxF * 0.10, clockY, cz + fz + nzF * 0.10];
+    const p2: [number, number, number] = [cx + fx + nxF * 0.14, clockY, cz + fz + nzF * 0.14];
+    const p3: [number, number, number] = [cx + fx + nxF * 0.16, clockY, cz + fz + nzF * 0.16];
+    batcher.addOrientedCylinder('iron', p0, p1, clockR + 0.16, clockR + 0.16, 20);
+    batcher.addOrientedCylinder('brass', p1, p2, clockR + 0.09, clockR + 0.09, 20);
+    batcher.addOrientedCylinder('lampGlobe', p2, p3, clockR, clockR, 20);
+    // 12 hour markers around the dial perimeter
+    const faceBaseX = cx + fx + nxF * 0.175;
+    const faceBaseZ = cz + fz + nzF * 0.175;
+    for (let h = 0; h < 12; h++) {
+      const a = (h / 12) * Math.PI * 2;
+      const rIn = clockR * (h % 3 === 0 ? 0.72 : 0.80);
+      const rOut = clockR * 0.92;
+      batcher.addOrientedCylinder(
+        'iron',
+        [faceBaseX + txF * Math.sin(a) * rIn, clockY + Math.cos(a) * rIn, faceBaseZ + tzF * Math.sin(a) * rIn],
+        [faceBaseX + txF * Math.sin(a) * rOut, clockY + Math.cos(a) * rOut, faceBaseZ + tzF * Math.sin(a) * rOut],
+        h % 3 === 0 ? 0.032 : 0.020,
+        h % 3 === 0 ? 0.032 : 0.020,
+        5
+      );
+    }
+    // Properly pivoted center hub + Hour hand (10 o'clock) + Minute hand (2 o'clock)
+    const hub: [number, number, number] = [faceBaseX, clockY, faceBaseZ];
+    const hAng = -Math.PI / 3; // 10 o'clock
+    const mAng = Math.PI / 3;  // 2 o'clock
+    batcher.addSphere('brass', faceBaseX, clockY, faceBaseZ, 0.06, 6, 6);
+    batcher.addOrientedCylinder(
+      'iron',
+      hub,
+      [faceBaseX + txF * Math.sin(hAng) * clockR * 0.52, clockY + Math.cos(hAng) * clockR * 0.52, faceBaseZ + tzF * Math.sin(hAng) * clockR * 0.52],
+      0.038,
+      0.022,
+      6
+    );
+    batcher.addOrientedCylinder(
+      'iron',
+      hub,
+      [faceBaseX + txF * Math.sin(mAng) * clockR * 0.74, clockY + Math.cos(mAng) * clockR * 0.74, faceBaseZ + tzF * Math.sin(mAng) * clockR * 0.74],
+      0.028,
+      0.016,
+      6
+    );
   }
 
-  // 4. Open octagonal/colonnaded belfry lantern with hanging gilded bronze bell inside
+  // 4. Open colonnaded belfry lantern with hanging gilded bronze bell inside
   const belfryTop = belfryY + 2.85;
   const belfR = tw * 0.82;
   for (let ci = 0; ci < 8; ci++) {
@@ -1178,22 +1230,21 @@ function addLandmark(
     const pz = cz + Math.sin(ang) * belfR;
     batcher.addCylinder('trim', px, belfryY + 0.24, belfryTop, pz, 0.14, 0.12, 8);
   }
-  // Hanging bronze bell suspended from belfry crown
   batcher.addCylinder('iron', cx, belfryTop - 0.55, belfryTop + 0.05, cz, 0.06, 0.06, 6);
-  batcher.addCylinder('brass', cx, belfryY + 1.15, belfryTop - 0.55, cz, 0.62, 0.26, 14);
-  batcher.addSphere('brass', cx, belfryY + 1.12, cz, 0.12, 8, 8);
-  batcher.addCylinder('cornice', cx, belfryTop - 0.08, belfryTop + 0.28, cz, belfR + 0.34, belfR + 0.28, 16);
+  batcher.addCylinder('brass', cx, belfryY + 1.15, belfryTop - 0.55, cz, 0.58, 0.24, 14);
+  batcher.addSphere('brass', cx, belfryY + 1.12, cz, 0.11, 8, 8);
+  batcher.addCylinder('cornice', cx, belfryTop - 0.08, belfryTop + 0.28, cz, belfR + 0.34, belfR + 0.28, 12);
 
-  // 5. Sculpted Baroque verdigris copper-green cupola dome + lantern finial (NO blocky 4-triangle pyramid!)
+  // 5. Refined Parisian octagonal slate-zinc mansard cupola (sits cleanly ON TOP of belfry cornice — zero sphere clipping!)
   const domeBase = belfryTop + 0.28;
-  const domeR = belfR + 0.06;
-  batcher.addCylinder('mansardZinc', cx, domeBase, domeBase + 0.72, cz, domeR, domeR * 0.94, 16);
-  batcher.addSphere('mint', cx, domeBase + 0.72, cz, domeR * 0.94, 16, 12);
-  const lanternBase = domeBase + 0.72 + domeR * 0.84;
-  batcher.addCylinder('trim', cx, lanternBase, lanternBase + 0.95, cz, domeR * 0.32, domeR * 0.26, 10);
-  batcher.addSphere('mint', cx, lanternBase + 0.95, cz, domeR * 0.26, 10, 8);
-  batcher.addCylinder('brass', cx, lanternBase + 1.15, lanternBase + 2.65, cz, 0.06, 0.015, 8);
-  batcher.addSphere('brass', cx, lanternBase + 1.45, cz, 0.14, 8, 8);
+  const domeR = belfR + 0.08;
+  batcher.addCylinder('mansardZinc', cx, domeBase, domeBase + 1.25, cz, domeR, domeR * 0.76, 8);
+  batcher.addCylinder('mansardZinc', cx, domeBase + 1.25, domeBase + 2.35, cz, domeR * 0.76, domeR * 0.28, 8);
+  const lanternBase = domeBase + 2.35;
+  batcher.addCylinder('cornice', cx, lanternBase, lanternBase + 0.22, cz, domeR * 0.34, domeR * 0.32, 8);
+  batcher.addCylinder('mansardZinc', cx, lanternBase + 0.22, lanternBase + 1.05, cz, domeR * 0.28, 0.08, 8);
+  batcher.addCylinder('brass', cx, lanternBase + 1.0, lanternBase + 2.35, cz, 0.045, 0.015, 6);
+  batcher.addSphere('brass', cx, lanternBase + 1.25, cz, 0.10, 8, 8);
 }
 
 /** Find the orientation angle of the longest straight edge of a block so stadiums/courts align cleanly to surrounding streets */
@@ -1822,19 +1873,27 @@ export function generateSettlementScene(
     } else if (blk.kind === 'square') {
       addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
       addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
-      if (blk.hasFountain) {
-        addFountain(batcher, envBatcher, blk.cx, blk.cz + 4.0);
+      const isClearOfLandmarks = (px: number, pz: number, pad: number): boolean =>
+        settlement.landmarks.every(
+          (lm) => Math.hypot(px - lm.x, pz - lm.z) > Math.max(lm.width, lm.depth) * 0.5 + pad
+        );
+      const fx = blk.cx;
+      const fz = blk.cz + 6.4;
+      const fountainClear = blk.hasFountain && blk.area >= 320 && isClearOfLandmarks(fx, fz, 3.6);
+      if (fountainClear) {
+        addFountain(batcher, envBatcher, fx, fz);
       }
       for (const [vx, vz] of blk.poly) {
         const tx = blk.cx + (vx - blk.cx) * 0.72;
         const tz = blk.cz + (vz - blk.cz) * 0.72;
-        if (tz < blk.cz - 1.5) continue;
+        if (!isClearOfLandmarks(tx, tz, 2.2)) continue;
+        if (fountainClear && Math.hypot(tx - fx, tz - fz) < 3.4) continue;
         addTreePitGrate(batcher, tx, 0.0, tz);
         foliage.addArchitecturalTree(tx, 0.02, tz, 1.0, treeSeed++, foliagePalette);
       }
-      if (showTerrace) {
-        addParkBench(batcher, blk.cx - 4.4, blk.cz + 4.0, Math.PI * 0.5);
-        addParkBench(batcher, blk.cx + 4.4, blk.cz + 4.0, -Math.PI * 0.5);
+      if (showTerrace && fountainClear) {
+        if (isClearOfLandmarks(fx - 4.4, fz, 1.6)) addParkBench(batcher, fx - 4.4, fz, Math.PI * 0.5);
+        if (isClearOfLandmarks(fx + 4.4, fz, 1.6)) addParkBench(batcher, fx + 4.4, fz, -Math.PI * 0.5);
       }
     } else {
       addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
