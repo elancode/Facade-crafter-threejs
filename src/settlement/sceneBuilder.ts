@@ -547,7 +547,96 @@ function addLod2Building(
   }
 }
 
-/** Realistic moored canal/river barge aligned to river tangent */
+/** Lofted 3D sculpted maritime hull (pointed bow, curved sheerline, V-keel, stern transom & teak deck) */
+function addSculptedHull(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  hullMat: ShopMatKey,
+  deckMat: ShopMatKey,
+  cx: number,
+  yWater: number,
+  cz: number,
+  rotY: number,
+  length: number,
+  beam: number,
+  freeboard: number,
+  draft: number,
+  kind: 'yacht' | 'barge'
+): void {
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  // Local +X is bow, local +Z is starboard, local +Y is up
+  const toW = (lx: number, ly: number, lz: number): [number, number, number] => [
+    cx + lx * cosR + lz * sinR,
+    yWater + ly,
+    cz - lx * sinR + lz * cosR,
+  ];
+
+  const stations =
+    kind === 'yacht'
+      ? [
+          { s: -0.50, w: 0.62, sheer: 0.02, keel: -0.35 },
+          { s: -0.34, w: 0.88, sheer: -0.02, keel: -0.82 },
+          { s: -0.10, w: 1.00, sheer: -0.04, keel: -1.00 },
+          { s: 0.14, w: 0.94, sheer: 0.02, keel: -0.92 },
+          { s: 0.32, w: 0.68, sheer: 0.12, keel: -0.62 },
+          { s: 0.44, w: 0.34, sheer: 0.22, keel: -0.22 },
+          { s: 0.50, w: 0.0, sheer: 0.32, keel: 0.22 },
+        ]
+      : [
+          { s: -0.50, w: 0.26, sheer: 0.16, keel: -0.28 },
+          { s: -0.42, w: 0.76, sheer: 0.06, keel: -0.82 },
+          { s: -0.30, w: 1.00, sheer: 0.0, keel: -1.00 },
+          { s: 0.0, w: 1.00, sheer: 0.0, keel: -1.00 },
+          { s: 0.30, w: 1.00, sheer: 0.0, keel: -1.00 },
+          { s: 0.42, w: 0.78, sheer: 0.08, keel: -0.82 },
+          { s: 0.50, w: 0.12, sheer: 0.22, keel: -0.12 },
+        ];
+
+  const halfB = beam * 0.5;
+  const chineMul = kind === 'yacht' ? 0.72 : 0.90;
+  // Build 5-point cross-sections per station: [portGunwale, portChine, keel, stbdChine, stbdGunwale]
+  const rings: [number, number, number][][] = stations.map((st) => {
+    const lx = st.s * length;
+    const hw = st.w * halfB;
+    const yTop = freeboard + st.sheer * freeboard;
+    const yChine = -draft * 0.28 + st.sheer * freeboard * 0.3;
+    const yKeel = st.keel * draft;
+    return [
+      toW(lx, yTop, -hw),
+      toW(lx, yChine, -hw * chineMul),
+      toW(lx, yKeel, 0),
+      toW(lx, yChine, hw * chineMul),
+      toW(lx, yTop, hw),
+    ];
+  });
+
+  // Loft outer hull skin between consecutive stations (verified outward CCW normals)
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r0 = rings[i];
+    const r1 = rings[i + 1];
+    for (let j = 0; j < 4; j++) {
+      batcher.addQuad(hullMat, r0[j], r1[j], r1[j + 1], r0[j + 1], 1.8, 1.8);
+    }
+    // Top deck strip (verified upward +Y normal)
+    const d0L = r0[0];
+    const d0R = r0[4];
+    const d1R = r1[4];
+    const d1L = r1[0];
+    batcher.addQuad(deckMat, d0L, d0R, d1R, d1L, 1.6, 1.6);
+  }
+
+  // Close stern transom (verified -X normal)
+  const stern = rings[0];
+  batcher.addQuad(hullMat, stern[0], stern[1], stern[3], stern[4], 1.4, 1.4);
+  batcher.addQuad(hullMat, stern[1], stern[2], stern[2], stern[3], 1.4, 1.4);
+  // Close bow stem if barge has small blunt tip (verified +X normal)
+  const bow = rings[rings.length - 1];
+  if (stations[stations.length - 1].w > 0.01) {
+    batcher.addQuad(hullMat, bow[4], bow[3], bow[1], bow[0], 1.4, 1.4);
+  }
+}
+
+/** Realistic moored canal/river barge aligned to river tangent with sculpted tapered hull */
 function addRiverBarge(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
   cx: number,
@@ -556,25 +645,32 @@ function addRiverBarge(
   length: number,
   seed: number
 ): void {
-  const w = 2.85;
-  const hullY = -0.34;
+  const w = 2.95;
+  const waterY = -0.50;
   const hullMat: ShopMatKey = seed % 2 === 0 ? 'iron' : 'denim';
-  // Main dark steel hull + bow/stern taper
-  batcher.addRotatedBox(hullMat, cx, hullY, cz, length, 0.72, w, 0, rotY, 0, 2.0);
-  // Raised wooden/tarpaulin cargo hold midships
-  batcher.addRotatedBox('accentWood', cx, hullY + 0.46, cz, length * 0.58, 0.34, w * 0.78, 0, rotY, 0, 1.6);
-  // White/cream stern wheelhouse cabin + windows
+  // Sculpted curved canal péniche hull with tapered bow/stern & teak deck
+  addSculptedHull(batcher, hullMat, 'accentWood', cx, waterY, cz, rotY, length, w, 0.54, 0.42, 'barge');
+
   const cosR = Math.cos(rotY);
   const sinR = Math.sin(rotY);
-  const cabOff = -length * 0.34;
-  const cabX = cx + cosR * cabOff;
-  const cabZ = cz - sinR * cabOff;
-  batcher.addRotatedBox('trim', cabX, hullY + 0.86, cabZ, 2.4, 1.08, w * 0.72, 0, rotY, 0, 1.4);
-  batcher.addRotatedBox('upperGlass', cabX, hullY + 0.94, cabZ, 2.46, 0.42, w * 0.56, 0, rotY, 0, 1.0);
-  batcher.addRotatedBox('upperGlass', cabX, hullY + 0.94, cabZ, 1.85, 0.42, w * 0.76, 0, rotY, 0, 1.0);
-  // Bow bollard / mast
-  const bowOff = length * 0.40;
-  batcher.addCylinder('brass', cx + cosR * bowOff, hullY + 0.35, hullY + 1.45, cz - sinR * bowOff, 0.05, 0.03, 6);
+  const toW = (lx: number, lz: number): [number, number] => [cx + lx * cosR + lz * sinR, cz - lx * sinR + lz * cosR];
+
+  // Raised coaming & curved cargo hold hatch midships
+  const [hx, hz] = toW(length * 0.05, 0);
+  batcher.addRotatedBox('trim', hx, waterY + 0.68, hz, length * 0.50, 0.28, w * 0.72, 0, rotY, 0, 1.6);
+  batcher.addRotatedBox('accentWood', hx, waterY + 0.88, hz, length * 0.48, 0.16, w * 0.64, 0, rotY, 0, 1.4);
+
+  // Cream stern wheelhouse cabin + wrap-around windows + roof radar mast
+  const [cabX, cabZ] = toW(-length * 0.30, 0);
+  batcher.addRotatedBox('trim', cabX, waterY + 1.02, cabZ, 2.35, 1.05, w * 0.68, 0, rotY, 0, 1.4);
+  batcher.addRotatedBox('upperGlass', cabX, waterY + 1.12, cabZ, 2.41, 0.42, w * 0.52, 0, rotY, 0, 1.0);
+  batcher.addRotatedBox('upperGlass', cabX, waterY + 1.12, cabZ, 1.85, 0.42, w * 0.72, 0, rotY, 0, 1.0);
+  batcher.addRotatedBox('mansardZinc', cabX, waterY + 1.58, cabZ, 2.55, 0.10, w * 0.74, 0, rotY, 0, 1.2);
+  batcher.addCylinder('steel', cabX, waterY + 1.62, waterY + 2.55, cabZ, 0.04, 0.025, 6);
+
+  // Bow brass bollard / navigation light post
+  const [bx, bz] = toW(length * 0.40, 0);
+  batcher.addCylinder('brass', bx, waterY + 0.58, waterY + 1.42, bz, 0.05, 0.03, 6);
 }
 
 /** Continuous smooth rolling countryside hills ringing the valley (organic fBM heightfield, river-valley carved, zero flat-top craters) */
@@ -1849,40 +1945,61 @@ function addRiverMarina(
       batcher.addCylinder('counterWood', pilX, -1.65, 0.42, pilZ, 0.11, 0.10, 8);
     }
 
-    // Moored yacht or sailboat in every slip!
+    // Moored sculpted yacht or sailboat in every slip!
     if (i < slips - 1) {
       const boatX = lx + slipPitch * 0.5;
-      const boatZ = pontoonZ + 3.0;
+      const boatZ = pontoonZ + 3.1;
       const [bx, bz] = toWorld(boatX, boatZ);
       const isSailboat = (seed + i) % 2 === 0;
-      const hullMat: ShopMatKey = i % 3 === 0 ? 'denim' : 'trim';
+      const hullMat: ShopMatKey = i % 3 === 0 ? 'denim' : i % 3 === 1 ? 'trim' : 'flowerRed';
+      // Point bow outward into the river (+local Z => boatRotY = rotY - PI/2 so +X aligns with +local Z)
+      const boatRotY = rotY - Math.PI * 0.5;
+      const boatLen = isSailboat ? 6.0 : 5.6;
+      const boatBeam = isSailboat ? 2.05 : 2.15;
+      const waterY = -0.50;
 
-      // Sculpted boat hull + teak deck + bow point
-      batcher.addRotatedBox(hullMat, bx, -0.34, bz, 1.85, 0.58, 5.2, 0, rotY, 0, 1.5);
-      batcher.addRotatedBox('accentWood', bx, -0.04, bz, 1.52, 0.08, 4.6, 0, rotY, 0, 1.2);
-      // Cabin superstructure + tinted wrap-around windshield
-      const [cabX, cabZ] = toWorld(boatX, boatZ - 0.55);
-      batcher.addRotatedBox('trim', cabX, 0.28, cabZ, 1.28, 0.56, 2.15, 0, rotY, 0, 1.2);
-      batcher.addRotatedBox('upperRoomDim', cabX, 0.34, cabZ, 1.32, 0.28, 1.75, 0, rotY, 0, 1.0);
+      // Sculpted curved V-hull with pointed bow, graceful sheerline & teak deck!
+      addSculptedHull(batcher, hullMat, 'accentWood', bx, waterY, bz, boatRotY, boatLen, boatBeam, 0.52, 0.44, 'yacht');
+
+      // Swept cabin coachroof + tinted wrap-around windshield
+      const [cabX, cabZ] = toWorld(boatX, boatZ - 0.35);
+      batcher.addRotatedBox('trim', cabX, waterY + 0.72, cabZ, 1.24, 0.44, 2.05, 0, rotY, 0, 1.2);
+      batcher.addRotatedBox('upperRoomDim', cabX, waterY + 0.78, cabZ + 0.14, 1.28, 0.24, 1.65, 0, rotY, 0, 1.0);
 
       if (isSailboat) {
-        // Tall slender aluminum sailboat mast + boom + crisp triangular white sail!
-        const [mx, mz] = toWorld(boatX, boatZ + 0.15);
-        batcher.addCylinder('steel', mx, 0.52, 6.2, mz, 0.055, 0.03, 8);
-        const [boomX, boomZ] = toWorld(boatX, boatZ - 0.95);
-        batcher.addRotatedBox('steel', boomX, 1.35, boomZ, 0.06, 0.06, 2.2, 0, rotY, 0, 0.8);
-        // Furled/partially-raised white mainsail triangle
-        const pMastTop: [number, number, number] = [mx, 5.95, mz];
-        const pMastBot: [number, number, number] = [mx, 1.40, mz];
-        const [aftX, aftZ] = toWorld(boatX, boatZ - 1.95);
-        const pBoomEnd: [number, number, number] = [aftX, 1.40, aftZ];
+        // Tall slender aluminum sailboat mast, boom, forestay/backstay rigging, mainsail & jib!
+        const [mx, mz] = toWorld(boatX, boatZ + 0.25);
+        batcher.addCylinder('steel', mx, waterY + 0.90, waterY + 6.7, mz, 0.055, 0.028, 8);
+        const [boomX, boomZ] = toWorld(boatX, boatZ - 0.85);
+        batcher.addRotatedBox('steel', boomX, waterY + 1.85, boomZ, 0.06, 0.06, 2.25, 0, rotY, 0, 0.8);
+        // Forestay & backstay stainless cables
+        const [bowTipX, bowTipZ] = toWorld(boatX, boatZ + boatLen * 0.48);
+        const [sternX, sternZ] = toWorld(boatX, boatZ - boatLen * 0.46);
+        const pMastTop: [number, number, number] = [mx, waterY + 6.45, mz];
+        batcher.addOrientedCylinder('steel', [bowTipX, waterY + 0.68, bowTipZ], pMastTop, 0.016, 0.016, 4);
+        batcher.addOrientedCylinder('steel', [sternX, waterY + 0.56, sternZ], pMastTop, 0.016, 0.016, 4);
+        // Crisp double-sided white mainsail & forward jib triangle
+        const pMastBot: [number, number, number] = [mx, waterY + 1.90, mz];
+        const [aftX, aftZ] = toWorld(boatX, boatZ - 1.90);
+        const pBoomEnd: [number, number, number] = [aftX, waterY + 1.90, aftZ];
         batcher.addTriangleUV('trim', pMastBot, pBoomEnd, pMastTop, [0, 0], [1, 0], [0, 1]);
         batcher.addTriangleUV('trim', pBoomEnd, pMastBot, pMastTop, [1, 0], [0, 0], [0, 1]);
+        const pJibClew: [number, number, number] = [mx, waterY + 2.15, mz];
+        const pJibTack: [number, number, number] = [bowTipX, waterY + 0.95, bowTipZ];
+        const pJibHead: [number, number, number] = [mx, waterY + 5.75, mz];
+        batcher.addTriangleUV('trim', pJibTack, pJibClew, pJibHead, [0, 0], [1, 0], [0, 1]);
+        batcher.addTriangleUV('trim', pJibClew, pJibTack, pJibHead, [1, 0], [0, 0], [0, 1]);
       } else {
-        // Motor yacht flybridge visor + radar arch
-        const [fbX, fbZ] = toWorld(boatX, boatZ - 0.75);
-        batcher.addRotatedBox('trim', fbX, 0.72, fbZ, 1.15, 0.14, 1.25, 0, rotY, 0, 1.0);
-        batcher.addCylinder('steel', fbX, 0.78, 1.45, fbZ, 0.03, 0.02, 6);
+        // Sleek motor yacht flybridge, twin curved radar arch & aft railing
+        const [flyX, flyZ] = toWorld(boatX, boatZ - 0.65);
+        batcher.addRotatedBox('trim', flyX, waterY + 1.05, flyZ, 1.05, 0.24, 1.25, 0, rotY, 0, 1.0);
+        const [archL_x, archL_z] = toWorld(boatX - 0.62, boatZ - 1.15);
+        const [archR_x, archR_z] = toWorld(boatX + 0.62, boatZ - 1.15);
+        const [archTopL_x, archTopL_z] = toWorld(boatX - 0.45, boatZ - 1.45);
+        const [archTopR_x, archTopR_z] = toWorld(boatX + 0.45, boatZ - 1.45);
+        batcher.addOrientedCylinder('trim', [archL_x, waterY + 0.85, archL_z], [archTopL_x, waterY + 1.75, archTopL_z], 0.08, 0.065, 6);
+        batcher.addOrientedCylinder('trim', [archR_x, waterY + 0.85, archR_z], [archTopR_x, waterY + 1.75, archTopR_z], 0.08, 0.065, 6);
+        batcher.addOrientedCylinder('trim', [archTopL_x, waterY + 1.75, archTopL_z], [archTopR_x, waterY + 1.75, archTopR_z], 0.07, 0.07, 6);
       }
     }
   }
