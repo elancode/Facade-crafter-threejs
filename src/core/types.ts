@@ -49,6 +49,7 @@ export type ToolMode = 'extrude' | 'setback' | 'split' | 'inset';
 export type SplitAxis = 'auto' | 'u' | 'v' | 'grid';
 
 export type StyleKey = 'style-a' | 'style-b' | 'style-c';
+export type WeatherKey = 'Clear' | 'Overcast' | 'Foggy';
 export type LightingKey = 'mood-a' | 'mood-b' | 'mood-c';
 
 export interface DragPreviewInfo {

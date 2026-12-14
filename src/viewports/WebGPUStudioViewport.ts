@@ -27,7 +27,7 @@ import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { denoise } from 'three/examples/jsm/tsl/display/DenoiseNode.js';
 import {
   GeneratedSceneResult,
-  LightingKey,
+  LightingKey, WeatherKey,
   MassingState,
   ProjectConfig,
   StyleKey,
@@ -111,6 +111,7 @@ export class WebGPUStudioViewport {
   private currentBounds = new THREE.Box3();
   private currentTick?: (dt: number, elapsed: number) => void;
   private currentStyle: StyleKey = 'style-a';
+  private weather: WeatherKey = 'Clear';
   private currentLighting: LightingKey;
   private lastState: MassingState | null = null;
   private lastToggleA = true;
@@ -351,7 +352,8 @@ export class WebGPUStudioViewport {
     }
   }
 
-  public applyLighting(key: LightingKey): void {
+  public applyLighting(key: LightingKey, weather = this.weather): void {
+    this.weather = weather;
     this.currentLighting = key;
     const L = this.config.lightingLooks[key];
 
@@ -359,7 +361,9 @@ export class WebGPUStudioViewport {
     this.renderer.toneMappingExposure = L.exposure;
     this.scene.environmentIntensity = L.envIntensity;
     this.scene.background = null;
-    this.scene.fog = null;
+    this.scene.fog = weather==='Foggy'
+      ? new THREE.FogExp2(key==='mood-c'?0x51617c:key==='mood-b'?0xd6bcab:0xbcc9d2, .025)
+      : null;
 
     this.gradeContrast.value = L.contrast;
     this.gradeSaturation.value = L.saturation;
@@ -398,11 +402,12 @@ export class WebGPUStudioViewport {
     const dist = Math.max(r * 3.0, this.config.scale.gridSize * 0.35);
 
     this.keyLight.color.set(L.keyColor);
-    this.keyLight.intensity = L.keyIntensity;
+    const cloudy = this.weather !== 'Clear';
+    this.keyLight.intensity = L.keyIntensity * (cloudy ? .18 : 1);
     this.keyLight.position.copy(center).addScaledVector(dirFrom(L.keyAzimuth, L.keyElevation), dist);
     this.keyLight.target.position.copy(center);
     this.keyLight.target.updateMatrixWorld();
-    this.keyLight.shadow.radius = L.keySoftness;
+    this.keyLight.shadow.radius = cloudy ? 8 : L.keySoftness;
 
     const reach = Math.max(r * 2.2, this.config.scale.gridSize * 0.22);
     const cam = this.keyLight.shadow.camera;
@@ -424,7 +429,7 @@ export class WebGPUStudioViewport {
 
     this.hemiLight.color.set(L.skyColor);
     this.hemiLight.groundColor.set(L.groundColor);
-    this.hemiLight.intensity = L.hemiIntensity;
+    this.hemiLight.intensity = L.hemiIntensity + (cloudy ? L.keyIntensity * .25 : 0);
 
     const hw = Math.max(1.2, size.x * 0.5);
     const hl = Math.max(1.2, size.z * 0.5);

@@ -66,8 +66,8 @@ const buildingNames:Record<BuildingType,Legends>={
   Office:['BUREAUX','OFFICE','オフィス','商務樓'],
   Warehouse:['DÉPÔT','DEPOT','倉庫','倉庫'],
   'Market hall':['HALLES','MARKET','市場','市場'],
-  'Detached house':['VILLA','HOME','一戸建','住宅'],
-  Townhouse:['MAISON','HOUSE','町家','排屋'],
+  'Detached house':['VILLA','VILLA','邸','別苑'],
+  Townhouse:['RÉSIDENCE','RESIDENCES','邸','雅居'],
   'Mixed-use':['GALERIE','PLAZA','複合ビル','商住樓'],
   'Corner building':['ANGLE','CORNER','角ビル','街角'],
   'Single-story shop':['BOUTIQUE','SHOP','商店','商店']
@@ -81,21 +81,47 @@ const tenantNames:Record<Exclude<BusinessType,'None'>,Legends>={
   Patisserie:['GÂTEAUX','CAKES','洋菓子','甜品店'],
   'Convenience store':['ÉPICERIE','MART','コンビニ','便利店'],
   Market:['MARCHÉ','MARKET','市場','市場'],
-  Restaurant:['BISTRO','EAT','食堂','餐廳'],
+  Restaurant:['RESTAURANT','RESTAURANT','食堂','餐廳'],
   Deli:['TRAITEUR','DELI','惣菜','熟食店'],
   Bookstore:['LIVRES','BOOKS','書店','書店'],
-  'Clothing store':['MODE','STYLE','洋服店','服飾店'],
-  Pharmacy:['PHARMACIE','DRUGS','薬局','藥房'],
+  'Clothing store':['BOUTIQUE','APPAREL','洋服店','服飾店'],
+  Pharmacy:['PHARMACIE','PHARMACY','薬局','藥房'],
   Pub:['BAR','PUB','パブ','酒吧']
 };
-export function neonLegend(s:BuildingSpec,style:StyleKey){
+export const NEON_TEXT = ['Auto','Name','Business type','Name + type'] as const;
+export function neonText(s:BuildingSpec,style:StyleKey){
   const design=resolveNeon(style,s.neon);
-  const names=s.business==='None'?buildingNames[s.type]:tenantNames[s.business];
-  return design==='Off'?'':names[design==='Paris'?0:design==='Western'?1:design==='Tokyo'?2:3];
+  const index=design==='Paris'?0:design==='Western'?1:design==='Tokyo'?2:3;
+  const tenant=s.business!=='None';
+  const labels=s.business==='None'?buildingNames[s.type]:tenantNames[s.business];
+  const residential=!tenant&&['Detached house','Townhouse','Apartment'].includes(s.type);
+  const pick=Math.floor(seeded(s.seed)()*4);
+  const localNames=[
+    ['BELLEVUE','LES LILAS','RIVOLI','MONCEAU'],
+    ['THE ELLIS','ASHFORD','WAVERLY','THE ROWAN'],
+    ['葵','さくら','森','花'],
+    ['金華','永安','明月','龍門']
+  ];
+  const fallback=!tenant&&s.type==='Hotel'?['LUNE','MERCER','アオイ','青葉'][index]:
+    residential||index>=2?localNames[index][pick]:signIdentity(s,index===0?'style-a':'style-b').name;
+  const clean=(v?:string)=>v?.trim().replace(/\s+/g,' ').toUpperCase();
+  const name=clean(s.neonName)||fallback;
+  const label=clean(s.neonType)||labels[index];
+  const auto=clean(s.neonName)?(clean(s.neonType)?'Name + type':'Name'):
+    clean(s.neonType)?'Business type':residential?'Name':NEON_TEXT[1+Math.floor(seeded(s.seed^0x712a)()*3)];
+  const mode=!s.neonText||s.neonText==='Auto'?auto:s.neonText;
+  const parts=mode==='Name'?[name]:mode==='Business type'?[label]:[name,label];
+  return {fallback,defaultLabel:labels[index],parts:design==='Off'?[]:parts};
+}
+export function neonLegend(s:BuildingSpec,style:StyleKey){
+  return neonText(s,style).parts.join(' ');
 }
 export interface BuildingSpec {
   neon?: typeof NEON_STYLES[number];
   neonHeight?: number;
+  neonText?: typeof NEON_TEXT[number];
+  neonName?: string;
+  neonType?: string;
   randomNeon?: boolean;
   neonRoll?: number;
   groundFloor?: GroundFloor;

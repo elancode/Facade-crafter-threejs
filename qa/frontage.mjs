@@ -15,6 +15,17 @@ try {
   assert.deepEqual(neonPair(JSON.parse(JSON.stringify(sample))),neonPair(sample));
   assert.deepEqual(massingForSpec(sample),massingForSpec({...sample,neonRoll:3}));
   assert.ok(new Set(rolls.map((_,seed)=>neonPair({...sample,seed})[0])).size>1);
+  const butcher={...sample,neonName:" Dinuzzios ",neonType:"Butcher"};
+  for(const [neonText,expected] of [['Name','DINUZZIOS'],['Business type','BUTCHER'],['Name + type','DINUZZIOS BUTCHER'],['Auto','DINUZZIOS BUTCHER']]){
+    assert.equal(neonLegend({...butcher,neonText},'style-b'),expected);
+  }
+  for(const type of ['Townhouse','Detached house','Apartment']){
+    for(const style of ['style-a','style-b','style-c']){
+      const home={...sample,type,business:'None'};
+      assert.equal(neonLegend(home,style),neonLegend({...home,neonText:'Name'},style));
+      assert.doesNotMatch(neonLegend(home,style),/^(HOUSE|MAISON|HOME|VILLA|APTS)$/);
+    }
+  }
   const mat=new MeshBasicMaterial();
   const set=()=>new Proxy({}, {get:()=>mat});
   const materials={getStyleSet:set,tenantSet:set};

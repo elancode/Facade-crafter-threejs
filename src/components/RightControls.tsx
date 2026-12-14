@@ -1,11 +1,13 @@
 import React from 'react';
-import { Layers, Moon, Sparkles, Sun, Sunrise, SlidersHorizontal } from 'lucide-react';
-import { LightingKey, ProjectConfig, StyleKey } from '../core/types';
+import { Layers, Sparkles, SlidersHorizontal } from 'lucide-react';
+import { LightingKey, WeatherKey, ProjectConfig, StyleKey } from '../core/types';
 
 interface RightControlsProps {
   config: ProjectConfig;
   style: StyleKey;
   lighting: LightingKey;
+  weather: WeatherKey;
+  onWeatherChange: (weather: WeatherKey) => void;
   postFX: boolean;
   toggleA: boolean;
   toggleB: boolean;
@@ -19,7 +21,7 @@ interface RightControlsProps {
 export const RightControls: React.FC<RightControlsProps> = ({
   config,
   style,
-  lighting,
+  lighting, weather, onWeatherChange,
   postFX,
   toggleA,
   toggleB,
@@ -29,14 +31,20 @@ export const RightControls: React.FC<RightControlsProps> = ({
   onToggleA,
   onToggleB,
 }) => {
-  const renderIcon = (kind: 'sun' | 'sunrise' | 'moon') => {
-    if (kind === 'sun') return <Sun size={13} />;
-    if (kind === 'sunrise') return <Sunrise size={13} />;
-    return <Moon size={13} />;
-  };
-
   return (
     <div className="bottom-dock" role="toolbar" aria-label="PBR Studio Controls">
+      <label className="dock-menu">Weather
+        <select value={weather} onChange={e=>onWeatherChange(e.target.value as WeatherKey)}>
+          {['Clear','Overcast','Foggy'].map(w=><option key={w}>{w}</option>)}
+        </select>
+      </label>
+      <label className="dock-menu">Time of day
+        <select value={lighting} onChange={e=>onLightingChange(e.target.value as LightingKey)}>
+          {config.lightingOptions.map(l=><option key={l.id} value={l.id}>{l.id==='mood-b'?'Golden hour':l.label}</option>)}
+        </select>
+      </label>
+      <div className="dock-sep" />
+
       {config.styles.map((s) => (
         <button
           key={s.id}
@@ -44,20 +52,6 @@ export const RightControls: React.FC<RightControlsProps> = ({
           onClick={() => onStyleChange(s.id)}
         >
           <span>{s.label}</span>
-        </button>
-      ))}
-
-      <div className="dock-sep" />
-
-      {config.lightingOptions.map((l) => (
-        <button
-          key={l.id}
-          className={`dock-btn ${lighting === l.id ? l.activeClass : ''}`}
-          onClick={() => onLightingChange(l.id)}
-          title={l.title}
-        >
-          {renderIcon(l.icon)}
-          <span>{l.label}</span>
         </button>
       ))}
 

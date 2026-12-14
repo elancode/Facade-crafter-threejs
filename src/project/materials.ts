@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { LightingKey, StyleKey } from '../core/types';
-import { neonPair, neonLegend, resolveNeon, signIdentity, seeded, type BuildingSpec } from './procedural';
+import { neonPair, neonText, resolveNeon, signIdentity, seeded, type BuildingSpec } from './procedural';
 import {
   ACGTextureManager,
   createCanvasTexture,
@@ -581,12 +581,35 @@ function drawChalkboardCanvas(
 }
 
 // French enamel blade with a stepped gold border and double diamond finials.
-function drawParisNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnType<typeof neonPair>){
+// Keep short words upright. Longer Latin names run along the blade,
+ // with the descriptor on its own line so the two words stay legible.
+function paintLegend(ctx:CanvasRenderingContext2D,parts:string[],family:string,outline:boolean){
+  ctx.save();
+  ctx.translate(128,488);
+  const upright=parts.every(p=>/^[一-龥ぁ-ヿー]+$/u.test(p))||
+    (parts.length===1&&!parts[0].includes(' ')&&parts[0].length<=9);
+  if(!upright)ctx.rotate(-Math.PI/2);
+  parts.forEach((part,i)=>{
+    const offset=parts.length===1?0:i?43:-35;
+    const size=parts.length===1?157:i?61:82;
+    const chars=Array.from(part);
+    const step=740/chars.length;
+    const font=(px:number)=>'bold '+px+'px '+family;
+    ctx.font=font(upright?Math.min(step*.93,size):size);
+    if(!upright)ctx.font=font(Math.min(size,size*735/Math.max(1,ctx.measureText(part).width)));
+    const draw=(text:string,x:number,y:number,width:number)=>{
+      if(outline)ctx.strokeText(text,x,y,width);
+      else ctx.fillText(text,x,y,width);
+    };
+    if(upright)chars.forEach((ch,j)=>draw(ch,-offset,(j+.5)*step-370,size));
+    else draw(part,0,offset,740);
+  });
+  ctx.restore();
+}
+function drawParisNeon(ctx:CanvasRenderingContext2D,parts:string[],pair:ReturnType<typeof neonPair>){
   ctx.save();
   ctx.fillStyle='#042728';ctx.fillRect(0,0,256,1024);
   ctx.lineJoin='round';ctx.textAlign='center';ctx.textBaseline='middle';
-  const step=790/word.length;
-  ctx.font='bold '+Math.min(176,step*.98)+'px Georgia,serif';
   for(const blur of [24,9,0]){
     ctx.shadowBlur=blur;ctx.shadowColor=(pair?.[1]??'#ffb644');
     ctx.strokeStyle=blur?(pair?.[1]??'#ffbc55'):'#fff5b8';ctx.lineWidth=blur?7:3;
@@ -599,19 +622,17 @@ function drawParisNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnType<
       ctx.beginPath();ctx.roundRect(inset,inset,256-2*inset,1024-2*inset,[54,54,54,54]);ctx.stroke();
     }
     ctx.shadowColor=(pair?.[0]??'#14ffcd');ctx.fillStyle=blur?(pair?.[0]??'#41efbe'):'#ebfff1';
-    [...word].forEach((ch,i)=>ctx.fillText(ch,128,117+(i+.5)*step,166));
+    paintLegend(ctx,parts,'Georgia,serif',false);
   }
   ctx.restore();
 }
-function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnType<typeof neonPair>){
+function drawWesternNeon(ctx:CanvasRenderingContext2D,parts:string[],pair:ReturnType<typeof neonPair>){
   const {width:w,height:h}=ctx.canvas;
   ctx.save();
   ctx.scale(w/256,h/1024);
   ctx.fillStyle='#270d16';ctx.fillRect(0,0,256,1024);
   ctx.lineCap='round';ctx.lineJoin='round';
   ctx.textAlign='center';ctx.textBaseline='middle';
-  const step=755/word.length;
-  ctx.font='900 '+Math.min(188,step*1.03)+'px Arial,sans-serif';
   for(const blur of [32,13,4,0]){
     ctx.shadowBlur=blur;
     ctx.shadowColor=(pair?.[0]??'#ff5121');
@@ -619,7 +640,7 @@ function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnTyp
     ctx.lineWidth=blur?9:3;
     ctx.beginPath();ctx.roundRect(15,15,226,994,32);ctx.stroke();
     ctx.fillStyle=blur?(pair?.[0]??'#ff652d'):'#fff3ce';
-    [...word].forEach((ch,i)=>ctx.fillText(ch,128,104+(i+.5)*step,142));
+    paintLegend(ctx,parts,'Arial,sans-serif',false);
     ctx.strokeStyle=blur?(pair?.[1]??'#00edda'):'#c5fff9';
     ctx.shadowColor=(pair?.[1]??'#00edda');
     ctx.beginPath();ctx.moveTo(128,863);ctx.lineTo(128,970);
@@ -636,9 +657,9 @@ function drawWesternNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnTyp
 }
 
 function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec,style:StyleKey){
-  const pair=neonPair(s),design=resolveNeon(style,s.neon),word=neonLegend(s,style);
-  if(design==='Western')return drawWesternNeon(ctx,word,pair);
-  if(design==='Paris')return drawParisNeon(ctx,word,pair);
+  const pair=neonPair(s),design=resolveNeon(style,s.neon),{parts}=neonText(s,style);
+  if(design==='Western')return drawWesternNeon(ctx,parts,pair);
+  if(design==='Paris')return drawParisNeon(ctx,parts,pair);
   const tokyo=design==='Tokyo',w=ctx.canvas.width,h=ctx.canvas.height;
   const [ink,trim]=pair??(tokyo?['#ff138e','#14edff']:['#ff2215','#ffbb22']);
   ctx.save();
@@ -651,9 +672,8 @@ function drawNeon(ctx:CanvasRenderingContext2D,s:BuildingSpec,style:StyleKey){
     if(!tokyo)ctx.strokeRect(35,36,w-70,h-72);
     ctx.shadowColor=ink;ctx.strokeStyle=blur?ink:'#fff4e7';
     ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='bold '+Math.min(163,Math.floor(751/word.length))+'px "Noto Sans CJK JP",sans-serif';
     ctx.lineWidth=blur?9:2.5;
-    [...word].forEach((char,i)=>ctx.strokeText(char,w/2,90+(i+.5)*(h-180)/word.length,w*.65));
+    paintLegend(ctx,parts,'"Noto Sans CJK JP",sans-serif',true);
     for(const y of [72,h-72]){
       ctx.beginPath();ctx.moveTo(84,y);ctx.lineTo(w-84,y);ctx.stroke();
     }

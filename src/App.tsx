@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import {
   DragPreviewInfo,
   FaceDir,
-  LightingKey,
+  LightingKey, WeatherKey,
   MassingFace,
   MassingState,
   SplitAxis,
@@ -101,6 +101,7 @@ export const App: React.FC = () => {
 
   const [style, setStyle] = useState<StyleKey>('style-a');
   const [spec, setSpec] = useState<BuildingSpec | undefined>();
+  const [weather, setWeather] = useState<WeatherKey>('Clear');
   const [lighting, setLighting] = useState<LightingKey>(config.defaultLighting);
   const [toggleA, setToggleA] = useState<boolean>(config.toggleA.defaultValue);
   const [toggleB, setToggleB] = useState<boolean>(config.toggleB.defaultValue);
@@ -226,7 +227,7 @@ export const App: React.FC = () => {
     studioVpRef.current?.updateContent(activeState, style, toggleA, toggleB, spec);
   }, [activeState, style, toggleA, toggleB, spec]);
 
-  useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
+  useEffect(() => { studioVpRef.current?.applyLighting(lighting, weather); }, [lighting, weather]);
   useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
   useEffect(() => { syncRef.current?.setEnabled(cameraSync); }, [cameraSync]);
 
@@ -297,7 +298,7 @@ export const App: React.FC = () => {
     frameStateCamera(next);
   };
   const exportSpec = () => {
-    const blob = new Blob([JSON.stringify({version:1,style,spec:spec??null,massing:history.present,lighting,terrace:toggleA,awnings:toggleB},null,2)],{type:'application/json'});
+    const blob = new Blob([JSON.stringify({version:1,style,spec:spec??null,massing:history.present,lighting,weather,terrace:toggleA,awnings:toggleB},null,2)],{type:'application/json'});
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='facade-building.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
 
@@ -524,6 +525,8 @@ export const App: React.FC = () => {
               config={config}
               style={style}
               lighting={lighting}
+              weather={weather}
+              onWeatherChange={setWeather}
               postFX={postFX}
               toggleA={toggleA}
               toggleB={toggleB}
