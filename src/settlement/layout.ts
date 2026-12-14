@@ -338,12 +338,18 @@ function buildParcelSpec(
       maxF = style === 'style-e' ? 3 : 4;
     }
   }
-  const rawFloors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
-  const floors = isSingleStory(type) ? 1 : clamp(Math.round(rawFloors * (heightScale / 100)), 1, isCity ? 20 : 9);
+  let rawFloors = isSingleStory(type) ? 1 : minF + Math.floor(rng() * (maxF - minF + 1));
+  // Occasional taller corner/accent building or lower historic infill for realistic undulating roofline
+  if (!isSingleStory(type)) {
+    const varRoll = rng();
+    if (varRoll < 0.14) rawFloors += isCity ? 2 : 1;
+    else if (varRoll > 0.88 && rawFloors > 2) rawFloors -= 1;
+  }
+  const floors = isSingleStory(type) ? 1 : clamp(Math.round(rawFloors * (heightScale / 100)), 1, isCity ? 20 : 10);
 
   const minW = minFrontage(type, groundFloor);
-  const width = snapHalf(clamp(targetW, minW, Math.max(minW, isVillage ? 10.0 : 12.5)));
-  const depth = snapHalf(clamp(targetD, 5.2, isVillage ? 8.5 : 10.0));
+  const width = snapHalf(clamp(targetW, minW, Math.max(minW, isVillage ? 10.5 : 14.5)));
+  const depth = snapHalf(clamp(targetD, 5.2, isVillage ? 8.8 : 10.5));
 
   let roof: RoofType = 'Regional';
   if (isVillage && (type === 'Detached house' || type === 'Townhouse') && style !== 'style-e' && rng() < 0.68) {
@@ -580,7 +586,16 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
           continue;
         }
         const remaining = edgeLen - cursor - 0.4;
-        const targetW = snapHalf(Math.min(remaining, isVillage ? 5.6 + rng() * 3.0 : 6.0 + rng() * 3.6));
+        // Mix narrow townhouses (4.5-6m), medium shops (6.5-9.5m), and wide urban blocks (10.5-14.5m)
+        const wRoll = rng();
+        const rawW = isVillage
+          ? 4.8 + rng() * 4.8
+          : wRoll < 0.28
+            ? 4.6 + rng() * 1.8
+            : wRoll < 0.78
+              ? 6.4 + rng() * 3.4
+              : 10.2 + rng() * 4.2;
+        const targetW = snapHalf(Math.min(remaining, rawW));
         if (targetW < 4.4) break;
 
         // Adaptive depth: try normal depth first, then shallower depth for narrow/radial wedges!

@@ -241,14 +241,100 @@ function addLod2Building(
       batcher.addCylinder('steel', x, totalH + 2.4, totalH + 6.8, z, 0.14, 0.03, 6);
     }
   } else if (isHistoric) {
-    // Parisian mansard / Roman terracotta cap
+    // Parisian mansard / Roman terracotta cap + occasional copper-zinc cupola
     const roofMat: ShopMatKey = style === 'style-a' ? 'mansardZinc' : 'roof';
     batcher.addRotatedBox(roofMat, x, totalH + 0.95, z, w - 0.55, 1.7, d - 0.55, 0, rotY, 0, 2.0);
+    if (style === 'style-a' && floors >= 5 && spec.seed % 7 === 0) {
+      batcher.addCylinder('mansardZinc', x, totalH + 1.8, totalH + 2.9, z, Math.min(w, d) * 0.28, Math.min(w, d) * 0.24, 10);
+      batcher.addSphere('mint', x, totalH + 2.9, z, Math.min(w, d) * 0.23, 10, 8);
+      batcher.addCylinder('brass', x, totalH + 2.9 + Math.min(w, d) * 0.20, totalH + 3.9 + Math.min(w, d) * 0.20, z, 0.05, 0.015, 6);
+    }
   } else {
     // Parapet & rooftop HVAC unit
     batcher.addRotatedBox('roof', x, totalH + 0.35, z, w - 0.2, 0.45, d - 0.2, 0, rotY, 0, 2.2);
     batcher.addRotatedBox('steel', x, totalH + 0.95, z, w * 0.28, 0.9, d * 0.28, 0, rotY, 0, 1.5);
   }
+}
+
+/** Realistic moored canal/river barge aligned to river tangent */
+function addRiverBarge(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  cz: number,
+  rotY: number,
+  length: number,
+  seed: number
+): void {
+  const w = 2.85;
+  const hullY = -0.34;
+  const hullMat: ShopMatKey = seed % 2 === 0 ? 'iron' : 'denim';
+  // Main dark steel hull + bow/stern taper
+  batcher.addRotatedBox(hullMat, cx, hullY, cz, length, 0.72, w, 0, rotY, 0, 2.0);
+  // Raised wooden/tarpaulin cargo hold midships
+  batcher.addRotatedBox('accentWood', cx, hullY + 0.46, cz, length * 0.58, 0.34, w * 0.78, 0, rotY, 0, 1.6);
+  // White/cream stern wheelhouse cabin + windows
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  const cabOff = -length * 0.34;
+  const cabX = cx + cosR * cabOff;
+  const cabZ = cz - sinR * cabOff;
+  batcher.addRotatedBox('trim', cabX, hullY + 0.86, cabZ, 2.4, 1.08, w * 0.72, 0, rotY, 0, 1.4);
+  batcher.addRotatedBox('upperGlass', cabX, hullY + 0.94, cabZ, 2.46, 0.42, w * 0.56, 0, rotY, 0, 1.0);
+  batcher.addRotatedBox('upperGlass', cabX, hullY + 0.94, cabZ, 1.85, 0.42, w * 0.76, 0, rotY, 0, 1.0);
+  // Bow bollard / mast
+  const bowOff = length * 0.40;
+  batcher.addCylinder('brass', cx + cosR * bowOff, hullY + 0.35, hullY + 1.45, cz - sinR * bowOff, 0.05, 0.03, 6);
+}
+
+/** Gentle layered green rolling hills ringing the distant horizon so the ground never ends abruptly */
+function addDistantHillsRing(
+  envBatcher: MaterialGeometryBatcher<EnvMatKey>,
+  cx: number,
+  cz: number,
+  innerR: number,
+  outerR: number,
+  riverDef: SettlementSpec['riverDef'],
+  seed: number
+): void {
+  const rng = seeded(seed ^ 0x51a9c3);
+  const count = 42;
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.14;
+    const dist = innerR + rng() * (outerR - innerR);
+    const hx = cx + Math.cos(ang) * dist;
+    const hz = cz + Math.sin(ang) * dist;
+    if (riverDef.enabled && Math.abs(hz - sampleRiverCenterZ(riverDef, hx)) < riverDef.halfWidth + 24) {
+      continue;
+    }
+    const baseR = 46 + rng() * 58;
+    const h1 = 6.5 + rng() * 14.5;
+    const h2 = 3.0 + rng() * 7.5;
+    envBatcher.addCylinder('grass', hx, -1.2, h1, hz, baseR, baseR * 0.52, 12);
+    envBatcher.addCylinder('grass', hx, h1 - 0.4, h1 + h2, hz, baseR * 0.52, baseR * 0.14, 10);
+  }
+}
+
+/** Cantilevered dark-iron traffic signal pole for major 4-way urban intersections */
+function addTrafficSignal(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  cx: number,
+  cz: number,
+  rotY: number
+): void {
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  batcher.addCylinder('iron', cx, 0.0, 4.9, cz, 0.11, 0.08, 8);
+  const armLen = 2.6;
+  const armX = cx + cosR * (armLen * 0.5);
+  const armZ = cz - sinR * (armLen * 0.5);
+  batcher.addRotatedBox('iron', armX, 4.75, armZ, armLen, 0.10, 0.10, 0, rotY, 0, 1.0);
+  // Signal head housing + glowing lenses
+  const headX = cx + cosR * (armLen - 0.35);
+  const headZ = cz - sinR * (armLen - 0.35);
+  batcher.addRotatedBox('iron', headX, 4.45, headZ, 0.34, 0.88, 0.28, 0, rotY, 0, 1.0);
+  batcher.addSphere('flowerRed', headX, 4.68, headZ + 0.14, 0.075, 6, 6);
+  batcher.addSphere('pastryGold', headX, 4.45, headZ + 0.14, 0.075, 6, 6);
+  batcher.addSphere('lampGlobe', headX, 4.22, headZ + 0.14, 0.075, 6, 6);
 }
 
 function addWoodenPierAndBoat(
@@ -278,7 +364,7 @@ function addWoodenPierAndBoat(
   batcher.addRotatedBox('trim', bx, -0.24, bz, 0.35, 0.08, 0.98, 0, yaw, 0, 1.0);
 }
 
-/** Arbitrary-angle arched stone bridge seamlessly connecting L-System highway nodes across the river! */
+/** Arbitrary-angle arched masonry bridge with flanking stone sidewalks, balustrade piers & cutwater pier */
 function addConnectedBridge(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
   envBatcher: MaterialGeometryBatcher<EnvMatKey>,
@@ -296,9 +382,12 @@ function addConnectedBridge(
   const nx = -tz;
   const nz = tx;
   const rotY = Math.atan2(tx, tz);
-  const hw = br.width * 0.5;
+  const hw = br.width * 0.5 + 0.55;
+  const totalW = hw * 2;
   const segs = 12;
-  const archRise = 0.72;
+  const archRise = 0.85;
+  const walkW = 0.92;
+  const roadHW = Math.max(1.4, hw - walkW - 0.32);
 
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs;
@@ -311,39 +400,63 @@ function addConnectedBridge(
     const y1 = -0.10 + Math.sin(t1 * Math.PI) * archRise;
     const ym = (y0 + y1) * 0.5;
 
-    // Roadway deck quad
     const p0x = br.x0 + dx * t0;
     const p0z = br.z0 + dz * t0;
     const p1x = br.x0 + dx * t1;
     const p1z = br.z0 + dz * t1;
-    const dw = hw - 0.42;
+
+    // Central asphalt roadway deck
     batcher.addQuad(
       'street',
-      [p0x - nx * dw, y0 + 0.06, p0z - nz * dw],
-      [p0x + nx * dw, y0 + 0.06, p0z + nz * dw],
-      [p1x + nx * dw, y1 + 0.06, p1z + nz * dw],
-      [p1x - nx * dw, y1 + 0.06, p1z - nz * dw],
+      [p0x - nx * roadHW, y0 + 0.06, p0z - nz * roadHW],
+      [p0x + nx * roadHW, y0 + 0.06, p0z + nz * roadHW],
+      [p1x + nx * roadHW, y1 + 0.06, p1z + nz * roadHW],
+      [p1x - nx * roadHW, y1 + 0.06, p1z - nz * roadHW],
       3.0,
       3.0
     );
 
-    // Stone arch structural belly
-    const thickness = 0.52 + (1 - Math.sin(tm * Math.PI)) * 0.65;
-    envBatcher.addRotatedBox('quayStone', cx, ym - thickness * 0.5, cz, br.width, thickness, segLen, 0, rotY, 0, 2.0);
-
-    // Left & right stone parapets + coping
+    // Flanking raised stone pedestrian sidewalks
     for (const side of [-1, 1]) {
-      const px = cx + nx * side * (hw - 0.21);
-      const pz = cz + nz * side * (hw - 0.21);
-      envBatcher.addRotatedBox('quayStone', px, ym + 0.50, pz, 0.42, 0.92, segLen, 0, rotY, 0, 1.5);
-      batcher.addRotatedBox('curb', px, ym + 1.02, pz, 0.52, 0.14, segLen, 0, rotY, 0, 1.4);
+      const innerOff = roadHW;
+      const outerOff = hw - 0.34;
+      const wMid = (innerOff + outerOff) * 0.5;
+      const sx = cx + nx * side * wMid;
+      const sz = cz + nz * side * wMid;
+      batcher.addRotatedBox('sidewalk', sx, ym + 0.14, sz, outerOff - innerOff + 0.06, 0.16, segLen, 0, rotY, 0, 1.5);
+    }
+
+    // Stone arch structural belly
+    const thickness = 0.58 + (1 - Math.sin(tm * Math.PI)) * 0.72;
+    envBatcher.addRotatedBox('quayStone', cx, ym - thickness * 0.5, cz, totalW, thickness, segLen, 0, rotY, 0, 2.0);
+
+    // Left & right stone parapets + coping + stepped balustrade piers
+    for (const side of [-1, 1]) {
+      const px = cx + nx * side * (hw - 0.20);
+      const pz = cz + nz * side * (hw - 0.20);
+      envBatcher.addRotatedBox('quayStone', px, ym + 0.54, pz, 0.40, 0.94, segLen, 0, rotY, 0, 1.5);
+      batcher.addRotatedBox('curb', px, ym + 1.06, pz, 0.50, 0.14, segLen, 0, rotY, 0, 1.4);
+      if (i % 3 === 0 || i === segs - 1) {
+        envBatcher.addRotatedBox('quayStone', px, ym + 0.62, pz, 0.60, 1.12, 0.68, 0, rotY, 0, 1.4);
+        batcher.addRotatedBox('curb', px, ym + 1.22, pz, 0.68, 0.12, 0.76, 0, rotY, 0, 1.4);
+      }
     }
   }
 
-  // Mid-river cutwater stone pier
-  const mx = (br.x0 + br.x1) * 0.5;
-  const mz = (br.z0 + br.z1) * 0.5;
-  envBatcher.addRotatedBox('quayStone', mx, -0.95, mz, br.width + 0.7, 1.8, 1.4, 0, rotY, 0, 2.0);
+  // Mid-river cutwater stone pier + bank abutment piers
+  for (const frac of [0.06, 0.5, 0.94]) {
+    const mx = br.x0 + dx * frac;
+    const mz = br.z0 + dz * frac;
+    envBatcher.addRotatedBox('quayStone', mx, -0.92, mz, totalW + 0.85, 1.9, frac === 0.5 ? 1.65 : 1.3, 0, rotY, 0, 2.0);
+    if (frac === 0.5) {
+      // Pointed cutwater caps on both upstream/downstream faces
+      for (const side of [-1, 1]) {
+        const cxP = mx + nx * side * (hw + 0.55);
+        const czP = mz + nz * side * (hw + 0.55);
+        envBatcher.addCylinder('quayStone', cxP, -1.75, 0.18, czP, 0.82, 0.68, 6);
+      }
+    }
+  }
 
   // Vintage bridge lamps at all 4 ends
   let lIdx = 0;
@@ -351,7 +464,7 @@ function addConnectedBridge(
     for (const side of [-1, 1]) {
       const lx = br.x0 + dx * frac + nx * side * (hw - 0.22);
       const lz = br.z0 + dz * frac + nz * side * (hw - 0.22);
-      addVintageStreetlamp(batcher, lx, 1.08, lz, style, dynamicLights, allowLights && lIdx === 0);
+      addVintageStreetlamp(batcher, lx, 1.18, lz, style, dynamicLights, allowLights && lIdx === 0);
       lIdx++;
     }
   }
@@ -571,9 +684,34 @@ export function generateSettlementScene(
         addWoodenPierAndBoat(batcher, px, side === 1 ? rz - riverDef.halfWidth : rz + riverDef.halfWidth, side, settlement.seed + idx * 31);
       }
     });
+
+    // Moored canal/river barges along the town quays (aligned with river tangent)
+    const bargeXs = settlement.scale === 'Village' ? [4] : settlement.scale === 'City' ? [-82, -28, 18, 68, 112] : [-58, -8, 32, 74];
+    bargeXs.forEach((bx, idx) => {
+      const nearBridge = settlement.bridges.some((b) => Math.abs(bx - (b.x0 + b.x1) * 0.5) < b.width * 1.35 + 7.0);
+      if (nearBridge) return;
+      const rz = sampleRiverCenterZ(riverDef, bx);
+      const dzdx = (sampleRiverCenterZ(riverDef, bx + 1.5) - sampleRiverCenterZ(riverDef, bx - 1.5)) / 3.0;
+      const rotY = -Math.atan(dzdx);
+      const side: 1 | -1 = idx % 2 === 0 ? -1 : 1;
+      const bankOffset = Math.max(1.8, riverDef.halfWidth - 2.35);
+      addRiverBarge(batcher, bx, rz + side * bankOffset, rotY, 10.5 + (idx % 3) * 1.8, settlement.seed + idx * 53);
+    });
   } else {
     envBatcher.addBox('grass', -horizonX, -0.35, -horizonZ, horizonX, -0.24, horizonZ, 24.0);
   }
+
+  // Distant rolling green horizon hills so the flat ground never meets the sky abruptly
+  const boundsSpan = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
+  addDistantHillsRing(
+    envBatcher,
+    (bounds.minX + bounds.maxX) * 0.5,
+    (bounds.minZ + bounds.maxZ) * 0.5,
+    Math.max(boundsSpan * 0.65, settlement.scale === 'City' ? 250 : 195),
+    horizonX * 0.94,
+    riverDef,
+    settlement.seed
+  );
 
   // === 2. PARISH & MÜLLER L-SYSTEM ROAD GRAPH (HIGHWAYS, STREETS, CROSSWALKS & LANE MARKINGS) ===
   const roadMat: ShopMatKey = settlement.scale === 'Village' ? 'curb' : 'street';
@@ -640,11 +778,23 @@ export function generateSettlementScene(
     }
   }
 
+  let trafficSignalsPlaced = 0;
   for (const n of nodes) {
     const w = nodeMaxWidth[n.id];
     if (w <= 0) continue;
     const rad = w * 0.5 + 0.6;
     batcher.addCylinder(roadMat, n.x, roadY - 0.06, roadY + 0.002, n.z, rad, rad, 16);
+
+    // Cantilevered traffic signal poles at major 4-way urban intersections
+    if (showTerrace && settlement.scale !== 'Village' && nodeDegree[n.id] >= 4 && trafficSignalsPlaced < 18) {
+      const nearRiver = riverDef.enabled && Math.abs(n.z - sampleRiverCenterZ(riverDef, n.x)) < riverDef.halfWidth + 4.5;
+      if (!nearRiver) {
+        const off = rad + 0.7;
+        addTrafficSignal(batcher, n.x + off * 0.72, n.z + off * 0.72, Math.PI * 0.75);
+        addTrafficSignal(batcher, n.x - off * 0.72, n.z - off * 0.72, -Math.PI * 0.25);
+        trafficSignalsPlaced++;
+      }
+    }
   }
 
   // === 3. RAISED POLYGONAL URBAN BLOCKS, CORNER ACCENTS, SQUARES, PARKS & PARKED CARS ===
@@ -665,15 +815,56 @@ export function generateSettlementScene(
     if (blk.kind === 'park') {
       addPolygonCap(envBatcher, 'grass', blk.poly, -0.01, 6.0);
       addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.02, 1.5);
-      for (const [vx, vz] of blk.poly) {
-        const tx = blk.cx + (vx - blk.cx) * 0.62;
-        const tz = blk.cz + (vz - blk.cz) * 0.62;
-        foliage.addArchitecturalTree(tx, 0.01, tz, 1.05, treeSeed++, foliagePalette);
+
+      // Criss-crossing gravel/stone park walkways connecting edges to central plaza/pond
+      const hasPond = blk.area > 340;
+      const pondR = hasPond ? Math.min(4.2, Math.sqrt(blk.area) * 0.14) : 0;
+      for (let ei = 0; ei < blk.poly.length; ei++) {
+        const a = blk.poly[ei];
+        const b = blk.poly[(ei + 1) % blk.poly.length];
+        const mx = (a[0] + b[0]) * 0.5;
+        const mz = (a[1] + b[1]) * 0.5;
+        const dx = mx - blk.cx;
+        const dz = mz - blk.cz;
+        const dLen = Math.hypot(dx, dz);
+        if (dLen > 3.5) {
+          const rotY = Math.atan2(dx, dz);
+          batcher.addRotatedBox('sidewalk', (blk.cx + mx) * 0.5, 0.002, (blk.cz + mz) * 0.5, 1.85, 0.024, dLen * 0.94, 0, rotY, 0, 1.6);
+        }
       }
-      foliage.addArchitecturalTree(blk.cx, 0.01, blk.cz, 1.25, treeSeed++, foliagePalette);
+
+      if (hasPond) {
+        // Central stone-rimmed park pond
+        batcher.addCylinder('curb', blk.cx, -0.02, 0.20, blk.cz, pondR + 0.45, pondR + 0.35, 18);
+        envBatcher.addCylinder('water', blk.cx, 0.02, 0.14, blk.cz, pondR, pondR, 18);
+      } else {
+        batcher.addCylinder('sidewalk', blk.cx, -0.01, 0.02, blk.cz, 2.8, 2.8, 16);
+      }
+
+      // Lush multi-scale tree groves (perimeter + interior clusters avoiding the central pond)
+      for (let vi = 0; vi < blk.poly.length; vi++) {
+        const a = blk.poly[vi];
+        const b = blk.poly[(vi + 1) % blk.poly.length];
+        for (const frac of [0.28, 0.55, 0.78]) {
+          const tx = blk.cx + (a[0] - blk.cx) * frac + (b[0] - a[0]) * (0.15 + accentRng() * 0.55);
+          const tz = blk.cz + (a[1] - blk.cz) * frac + (b[1] - a[1]) * (0.15 + accentRng() * 0.55);
+          const dC = Math.hypot(tx - blk.cx, tz - blk.cz);
+          if (dC < pondR + 2.4) continue;
+          const sc = 0.78 + accentRng() * 0.62;
+          foliage.addArchitecturalTree(tx, 0.01, tz, sc, treeSeed++, foliagePalette);
+        }
+      }
+      if (!hasPond) {
+        foliage.addArchitecturalTree(blk.cx, 0.01, blk.cz, 1.32, treeSeed++, foliagePalette);
+      }
       if (showTerrace) {
-        addParkBench(batcher, blk.cx - 3.5, blk.cz, Math.PI * 0.5);
-        addParkBench(batcher, blk.cx + 3.5, blk.cz, -Math.PI * 0.5);
+        const bDist = hasPond ? pondR + 1.45 : 3.5;
+        addParkBench(batcher, blk.cx - bDist, blk.cz, Math.PI * 0.5);
+        addParkBench(batcher, blk.cx + bDist, blk.cz, -Math.PI * 0.5);
+        addParkBench(batcher, blk.cx, blk.cz - bDist, 0);
+        addParkBench(batcher, blk.cx, blk.cz + bDist, Math.PI);
+        addVintageStreetlamp(batcher, blk.cx + bDist * 0.85, 0.0, blk.cz + bDist * 0.85, style, dynamicLights, false);
+        addVintageStreetlamp(batcher, blk.cx - bDist * 0.85, 0.0, blk.cz - bDist * 0.85, style, dynamicLights, false);
       }
     } else if (blk.kind === 'square') {
       addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
@@ -696,8 +887,38 @@ export function generateSettlementScene(
       addPolygonCap(batcher, 'sidewalk', blk.poly, -0.005, 1.5);
       addPolygonWalls(batcher, 'curb', blk.poly, -0.145, 0.015, 1.5);
 
-      if (blk.area > 480) {
-        foliage.addArchitecturalTree(blk.cx, 0.01, blk.cz, 1.05, treeSeed++, foliagePalette);
+      // Fill interior urban block courtyards with lush garden lawns, trees, low walls & mews outbuildings
+      if (blk.area > 220) {
+        if (!nearAnyParcel(blk.cx, blk.cz, 2.4)) {
+          const lawnR = Math.min(5.2, Math.sqrt(blk.area) * 0.17);
+          envBatcher.addCylinder('grass', blk.cx, -0.005, 0.018, blk.cz, lawnR, lawnR, 14);
+          batcher.addCylinder('curb', blk.cx, -0.005, 0.14, blk.cz, lawnR + 0.18, lawnR + 0.14, 14);
+          foliage.addArchitecturalTree(blk.cx, 0.02, blk.cz, 0.95 + accentRng() * 0.40, treeSeed++, foliagePalette);
+        }
+        // Scatter 2-4 additional courtyard trees & occasional low courtyard outbuilding/garden wall
+        for (let vi = 0; vi < blk.poly.length; vi++) {
+          const [vx, vz] = blk.poly[vi];
+          const px = blk.cx + (vx - blk.cx) * 0.36;
+          const pz = blk.cz + (vz - blk.cz) * 0.36;
+          if (nearAnyParcel(px, pz, 1.4)) continue;
+          const cRoll = accentRng();
+          if (cRoll < 0.56) {
+            foliage.addArchitecturalTree(px, 0.01, pz, 0.78 + accentRng() * 0.38, treeSeed++, foliagePalette);
+          } else if (cRoll < 0.78 && !nearAnyParcel(px, pz, 2.8)) {
+            // Low 1-story courtyard annex / mews pavilion
+            const yaw = Math.atan2(vx - blk.cx, vz - blk.cz);
+            const aw = 3.6 + accentRng() * 1.8;
+            const ad = 2.8 + accentRng() * 1.2;
+            const ah = 3.0 + accentRng() * 1.4;
+            batcher.addRotatedBox('upperWall', px, ah * 0.5, pz, aw, ah, ad, 0, yaw, 0, 2.0);
+            batcher.addRotatedBox('roof', px, ah + 0.22, pz, aw + 0.24, 0.44, ad + 0.24, 0, yaw, 0, 1.8);
+            batcher.addRotatedBox('upperRoomWarm', px, ah * 0.52, pz, aw + 0.04, 1.0, ad * 0.45, 0, yaw, 0, 1.2);
+          } else {
+            // Low stone courtyard garden wall
+            const yaw = Math.atan2(vx - blk.cx, vz - blk.cz) + Math.PI * 0.5;
+            batcher.addRotatedBox('curb', px, 0.55, pz, 3.2, 1.1, 0.28, 0, yaw, 0, 1.4);
+          }
+        }
       }
 
       if (showTerrace) {
@@ -846,34 +1067,43 @@ export function generateSettlementScene(
     maxStories = Math.max(maxStories, built.stats.stories);
   }
 
-  // === 7. RIVERSIDE & COUNTRYSIDE PERIMETER TREES ===
+  // === 7. RIVERSIDE PROMENADE & COUNTRYSIDE WOODLAND GROVES ===
   const rng = seeded(settlement.seed ^ 0x82c41f);
   if (riverDef.enabled) {
-    for (let tx = bounds.minX - 60; tx <= bounds.maxX + 60; tx += 12) {
-      const nearBridge = settlement.bridges.some((b) => Math.abs(tx - (b.x0 + b.x1) * 0.5) < b.width * 1.1);
+    for (let tx = bounds.minX - 75; tx <= bounds.maxX + 75; tx += 9) {
+      const nearBridge = settlement.bridges.some((b) => Math.abs(tx - (b.x0 + b.x1) * 0.5) < b.width * 1.15);
       if (nearBridge) continue;
       const rz = sampleRiverCenterZ(riverDef, tx);
-      if (rng() < 0.78) {
-        foliage.addArchitecturalTree(tx, -0.02, rz - riverDef.halfWidth - 1.5, 0.95 + rng() * 0.35, treeSeed++, foliagePalette);
+      if (rng() < 0.86) {
+        foliage.addArchitecturalTree(tx, -0.02, rz - riverDef.halfWidth - 1.5, 0.90 + rng() * 0.45, treeSeed++, foliagePalette);
       }
-      if (rng() < 0.78) {
-        foliage.addArchitecturalTree(tx + 4, -0.02, rz + riverDef.halfWidth + 1.5, 0.95 + rng() * 0.35, treeSeed++, foliagePalette);
+      if (rng() < 0.86) {
+        foliage.addArchitecturalTree(tx + 3.5, -0.02, rz + riverDef.halfWidth + 1.5, 0.90 + rng() * 0.45, treeSeed++, foliagePalette);
       }
     }
   }
 
-  const ringCount = settlement.scale === 'Village' ? 54 : 72;
+  // Organic clustered woodland groves ringing the outskirts and foothills
+  const ringCount = settlement.scale === 'Village' ? 76 : settlement.scale === 'City' ? 110 : 92;
   const rxBase = (bounds.maxX - bounds.minX) * 0.5 + 14;
   const rzBase = (bounds.maxZ - bounds.minZ) * 0.5 + 14;
   const cxB = (bounds.minX + bounds.maxX) * 0.5;
   const czB = (bounds.minZ + bounds.maxZ) * 0.5;
   for (let i = 0; i < ringCount; i++) {
-    const ang = (i / ringCount) * Math.PI * 2 + (rng() - 0.5) * 0.14;
-    const distMul = 0.98 + rng() * 0.65;
+    const ang = (i / ringCount) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+    const distMul = 0.98 + rng() * 0.95;
     const tx = cxB + Math.cos(ang) * rxBase * distMul;
     const tz = czB + Math.sin(ang) * rzBase * distMul;
-    if (riverDef.enabled && Math.abs(tz - sampleRiverCenterZ(riverDef, tx)) < riverDef.halfWidth + 4) continue;
-    foliage.addArchitecturalTree(tx, -0.22, tz, 1.05 + rng() * 0.55, treeSeed++, foliagePalette);
+    if (riverDef.enabled && Math.abs(tz - sampleRiverCenterZ(riverDef, tx)) < riverDef.halfWidth + 4.5) continue;
+    foliage.addArchitecturalTree(tx, -0.22, tz, 1.0 + rng() * 0.72, treeSeed++, foliagePalette);
+    // Add a companion tree on 40% of spots to form natural woodland copses
+    if (rng() < 0.42) {
+      const ox = tx + (rng() - 0.5) * 9.0;
+      const oz = tz + (rng() - 0.5) * 9.0;
+      if (!riverDef.enabled || Math.abs(oz - sampleRiverCenterZ(riverDef, ox)) >= riverDef.halfWidth + 4.5) {
+        foliage.addArchitecturalTree(ox, -0.22, oz, 0.80 + rng() * 0.55, treeSeed++, foliagePalette);
+      }
+    }
   }
 
   // Build environment & streetscape meshes

@@ -1290,14 +1290,14 @@ export class ShopfrontMaterials {
 
     this.waterMat = this.trackEnv(
       new THREE.MeshStandardMaterial({
-        color: '#255568',
+        color: '#1c3f4d',
         normalMap: waterNormalTex,
-        normalScale: new THREE.Vector2(0.45, 0.45),
-        roughness: 0.12,
-        metalness: 0.24,
+        normalScale: new THREE.Vector2(0.38, 0.38),
+        roughness: 0.10,
+        metalness: 0.30,
         transparent: true,
-        opacity: 0.90,
-        envMapIntensity: 1.55,
+        opacity: 0.92,
+        envMapIntensity: 1.85,
       })
     );
 

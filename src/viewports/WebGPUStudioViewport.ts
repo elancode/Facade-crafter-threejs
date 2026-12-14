@@ -259,6 +259,8 @@ export class WebGPUStudioViewport {
   private lastState: MassingState | null = null;
   private isSettlementActive = false;
   private settlementFogEnabled = false;
+  private skyDomeMesh: THREE.Mesh | null = null;
+  private skyDomeTexCache = new Map<LightingKey, THREE.CanvasTexture>();
   private lastToggleA = true;
   private lastToggleB = true;
 
@@ -677,11 +679,13 @@ export class WebGPUStudioViewport {
       const skyHex = key === 'mood-c' ? '#17223d' : key === 'mood-b' ? '#d8b496' : '#cfe0f0';
       this.scene.background = new THREE.Color(skyHex);
       this.scene.fog = this.settlementFogEnabled ? new THREE.Fog(skyHex, 360, 820) : null;
+      this.updateSkyDome(key, true);
     } else {
       this.scene.background = null;
       this.scene.fog = this.studioOptions.cityContext
         ? new THREE.FogExp2(key === 'mood-c' ? '#202838' : key === 'mood-b' ? '#f5efe6' : '#f2f4f7', 0.0042)
         : null;
+      this.updateSkyDome(key, false);
     }
 
     // Adapt matte city context blocks to lighting mood
@@ -713,6 +717,86 @@ export class WebGPUStudioViewport {
 
     this.driver.onLightingChange(this.currentStyle, key);
     this.positionStudioLights();
+  }
+
+  private updateSkyDome(key: LightingKey, visible: boolean): void {
+    if (!visible) {
+      if (this.skyDomeMesh) this.skyDomeMesh.visible = false;
+      return;
+    }
+    let tex = this.skyDomeTexCache.get(key);
+    if (!tex) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+      if (key === 'mood-c') {
+        grad.addColorStop(0.0, '#0b132b');
+        grad.addColorStop(0.38, '#1a2c54');
+        grad.addColorStop(0.50, '#2c4270');
+        grad.addColorStop(0.55, '#1d2738');
+        grad.addColorStop(1.0, '#121824');
+      } else if (key === 'mood-b') {
+        grad.addColorStop(0.0, '#3a6298');
+        grad.addColorStop(0.32, '#8fa6c2');
+        grad.addColorStop(0.47, '#ecc39b');
+        grad.addColorStop(0.53, '#d9b594');
+        grad.addColorStop(1.0, '#786c5a');
+      } else {
+        grad.addColorStop(0.0, '#4f86c6');
+        grad.addColorStop(0.30, '#8fb8e0');
+        grad.addColorStop(0.46, '#dbe8f5');
+        grad.addColorStop(0.51, '#e8efe9');
+        grad.addColorStop(1.0, '#7c8f6e');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Soft scattered high-altitude clouds
+      if (key !== 'mood-c') {
+        ctx.fillStyle = key === 'mood-b' ? 'rgba(255, 232, 205, 0.24)' : 'rgba(255, 255, 255, 0.30)';
+        let s = 4219;
+        const rand = () => {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+        for (let i = 0; i < 42; i++) {
+          const cx = rand() * c.width;
+          const cy = c.height * (0.14 + rand() * 0.28);
+          const rx = 24 + rand() * 58;
+          const ry = 4 + rand() * 11;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      this.skyDomeTexCache.set(key, tex);
+    }
+
+    if (!this.skyDomeMesh) {
+      const geo = new THREE.SphereGeometry(950, 28, 16);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+      });
+      this.skyDomeMesh = new THREE.Mesh(geo, mat);
+      this.skyDomeMesh.name = 'settlement_sky_dome';
+      this.scene.add(this.skyDomeMesh);
+    } else {
+      const mat = this.skyDomeMesh.material as THREE.MeshBasicMaterial;
+      if (mat.map !== tex) {
+        mat.map = tex;
+        mat.needsUpdate = true;
+      }
+      this.skyDomeMesh.visible = true;
+    }
   }
 
   private rebuildCityContext(): void {
@@ -898,7 +982,7 @@ export class WebGPUStudioViewport {
       const radius = Math.max(8, 0.5 * Math.hypot(sz.x, sz.y, sz.z));
       const maxDist = Math.max(this.config.scale.maxCamDist, radius * 5.2);
       this.controls.maxDistance = maxDist;
-      const nextFar = Math.max(320, maxDist * 4.5);
+      const nextFar = Math.max(this.isSettlementActive ? 1450 : 320, maxDist * 4.5);
       if (Math.abs(this.camera.far - nextFar) > 10) {
         this.camera.far = nextFar;
         this.camera.updateProjectionMatrix();
@@ -1397,6 +1481,14 @@ export class WebGPUStudioViewport {
 
     for (const tex of this.hdriCache.values()) tex.dispose();
     this.hdriCache.clear();
+    if (this.skyDomeMesh) {
+      this.scene.remove(this.skyDomeMesh);
+      this.skyDomeMesh.geometry.dispose();
+      (this.skyDomeMesh.material as THREE.Material).dispose();
+      this.skyDomeMesh = null;
+    }
+    for (const tex of this.skyDomeTexCache.values()) tex.dispose();
+    this.skyDomeTexCache.clear();
     this.driver.dispose();
     this.controls.dispose();
     this.postProcessing = null;
