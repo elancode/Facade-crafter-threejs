@@ -582,11 +582,13 @@ function drawChalkboardCanvas(
 
 // French enamel blade with a stepped gold border and double diamond finials.
 // Keep short words upright. Longer Latin names run along the blade,
- // with the descriptor on its own line so the two words stay legible.
+// with the descriptor on its own line so the two words stay legible.
 function paintLegend(ctx:CanvasRenderingContext2D,parts:string[],family:string,outline:boolean){
   ctx.save();
   ctx.translate(128,488);
-  const upright=parts.every(p=>/^[一-龥ぁ-ヿー]+$/u.test(p))||
+  const verticalScript=parts.every(p=>/^[一-龥ぁ-ヿー]+$/u.test(p));
+  if(verticalScript&&parts.join('').length<=8)parts=[parts.join('')];
+  const upright=verticalScript||
     (parts.length===1&&!parts[0].includes(' ')&&parts[0].length<=9);
   if(!upright)ctx.rotate(-Math.PI/2);
   parts.forEach((part,i)=>{
