@@ -395,9 +395,9 @@ function drawFasciaSignCanvas(
                     border: '#f0c45e',
                     title: '#fff5dd',
                     sub: '#f0cb75',
-                    mainText: 'KALA GHODA  ·  IRANI CAFÉ',
-                    subText: 'CHAI  ·  BUN MASKA  ·  BAKERY   ·   SOUTH MUMBAI',
-                    font: 'Georgia, "Times New Roman", serif',
+                    mainText: 'काला घोडा  ·  इराणी कॅफे',
+                    subText: 'चहा  ·  बन मस्का  ·  बेकरी   ·   दक्षिण मुंबई',
+                    font: '"Noto Sans Devanagari", "Kohinoor Devanagari", "Devanagari Sangam MN", sans-serif',
                   }
                 : style === 'style-g'
                   ? {
@@ -518,8 +518,8 @@ function drawBladeSignCanvas(
                     ring: '#1a5658',
                     accent: '#b83c2a',
                     text: '#143f42',
-                    topLabel: 'IRANI',
-                    botLabel: 'CHAI',
+                    topLabel: 'इराणी',
+                    botLabel: 'चहा',
                   }
                 : style === 'style-g'
                   ? {
@@ -897,16 +897,16 @@ function drawProjectingSignCanvas(
     },
     'style-f': {
       A: [
-        { bg: '#164d52', border: '#f4c052', fg: '#fff4d6', subFg: '#f5c458', title: 'IRANI CHAI · BAKERY', sub: 'EST. 1938 · COLABA', font: F_SERIF },
-        { bg: '#7c2220', border: '#f5cf72', fg: '#fff6df', subFg: '#f5cc6e', title: 'BOMBAY SPICES', sub: 'TEA · MASALA · EMPORIUM', font: F_SERIF },
-        { bg: '#1d3c68', border: '#f2c866', fg: '#fff7e4', subFg: '#f0c45e', title: 'ART GALLERY', sub: 'KALA GHODA · STUDIO', font: F_SERIF },
-        { bg: '#24523a', border: '#f4cc74', fg: '#fff6e0', subFg: '#f0c66c', title: 'CHEMIST · HERBAL', sub: 'AYURVEDA · PHARMACY', font: F_SERIF },
+        { bg: '#164d52', border: '#f4c052', fg: '#fff4d6', subFg: '#f5c458', title: 'इराणी चहा · बेकरी', sub: 'IRANI CHAI · COLABA', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
+        { bg: '#7c2220', border: '#f5cf72', fg: '#fff6df', subFg: '#f5cc6e', title: 'मुंबई मसाले', sub: 'चहा · मसाला · SPICES', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
+        { bg: '#1d3c68', border: '#f2c866', fg: '#fff7e4', subFg: '#f0c45e', title: 'कला दालन', sub: 'काला घोडा · ART GALLERY', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
+        { bg: '#24523a', border: '#f4cc74', fg: '#fff6e0', subFg: '#f0c66c', title: 'आयुर्वेद औषधालय', sub: 'CHEMIST · PHARMACY', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
       ],
       B: [
-        { bg: '#8c2620', border: '#f6d178', fg: '#fff6df', subFg: '#f6ce72', title: 'SILKS & EMPORIUM', sub: 'TEXTILES · SOUTH MUMBAI', font: F_SERIF },
-        { bg: '#f6ecd4', border: '#184e52', innerBorder: '#c97b24', fg: '#144448', subFg: '#962c22', title: 'BOOKSTALL', sub: 'NEW & RARE · EST. 1945', font: F_SERIF },
-        { bg: '#263f66', border: '#f4c65c', fg: '#fff5dd', subFg: '#f4c458', title: 'TAILORS · DRAPERS', sub: 'BESPOKE SUITING', font: F_SERIF },
-        { bg: '#9e541c', border: '#fae2a6', fg: '#fff7e4', subFg: '#fae09e', title: 'SWEETS · MITHAI', sub: 'ROYAL CONFECTIONERS', font: F_SERIF },
+        { bg: '#8c2620', border: '#f6d178', fg: '#fff6df', subFg: '#f6ce72', title: 'वस्त्र व साडी भांडार', sub: 'SILKS · दक्षिण मुंबई', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
+        { bg: '#f6ecd4', border: '#184e52', innerBorder: '#c97b24', fg: '#144448', subFg: '#962c22', title: 'पुस्तक भांडार', sub: 'BOOKS · EST. 1945', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
+        { bg: '#263f66', border: '#f4c65c', fg: '#fff5dd', subFg: '#f4c458', title: 'शिंपी · टेलर्स', sub: 'BESPOKE SUITING', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
+        { bg: '#9e541c', border: '#fae2a6', fg: '#fff7e4', subFg: '#fae09e', title: 'रॉयल मिठाई घर', sub: 'SWEETS · MITHAI', font: '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' },
       ],
     },
   };
@@ -1126,9 +1126,8 @@ function drawMumbaiNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnType
   ctx.fillStyle='#141f2a';ctx.fillRect(0,0,256,1024);
   ctx.lineJoin='round';ctx.lineCap='round';
   ctx.textAlign='center';ctx.textBaseline='middle';
-  const step=750/Math.max(1,word.length);
-  ctx.font='900 '+Math.min(176,step*.98)+'px Georgia,serif';
   const [ink,trim]=pair??['#ffb319','#00f0d4'];
+  const isDevanagari=/[\u0900-\u097F]/.test(word);
   for(const blur of [30,12,0]){
     ctx.shadowBlur=blur;
     ctx.shadowColor=trim;
@@ -1148,7 +1147,19 @@ function drawMumbaiNeon(ctx:CanvasRenderingContext2D,word:string,pair:ReturnType
       }
     }
     ctx.shadowColor=ink;ctx.fillStyle=blur?ink:'#fff7d6';
-    [...word].forEach((ch,i)=>ctx.fillText(ch,128,136+(i+.5)*step,158));
+    if(isDevanagari){
+      // Keep Devanagari ligatures & matras intact by rendering along the vertical marquee axis
+      ctx.save();
+      ctx.translate(128,512);
+      ctx.rotate(-Math.PI/2);
+      ctx.font='900 128px "Noto Sans Devanagari", "Kohinoor Devanagari", "Devanagari Sangam MN", sans-serif';
+      ctx.fillText(word,0,0,720);
+      ctx.restore();
+    }else{
+      const step=750/Math.max(1,word.length);
+      ctx.font='900 '+Math.min(176,step*.98)+'px Georgia,serif';
+      [...word].forEach((ch,i)=>ctx.fillText(ch,128,136+(i+.5)*step,158));
+    }
   }
   ctx.restore();
 }
@@ -1846,14 +1857,14 @@ export class ShopfrontMaterials {
     const buildStyleSet = (style: StyleKey): Record<ShopMatKey, THREE.Material> => {
       const hotelTex=createCanvasTexture(1024,128,(ctx,w,h)=>{
         ctx.fillStyle='#202525';ctx.fillRect(0,0,w,h);
-        ctx.fillStyle='#ffdfa1';ctx.font='68px Georgia,serif';ctx.textAlign='center';
+        ctx.fillStyle='#ffdfa1';ctx.font=style==='style-f'?'bold 64px "Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif':'68px Georgia,serif';ctx.textAlign='center';
         const title =
           style==='style-a' ? 'H Ô T E L    ·    L U N E' :
           style==='style-b' ? 'H O T E L    ·    M E R C E R' :
           style==='style-c' ? 'H O T E L    ·    A O I' :
           style==='style-d' ? 'T H E    L E X I N G T O N' :
           style==='style-e' ? 'H O T E L    ·    S O L A N A' :
-          style==='style-f' ? 'C O L A B A    P A L A C E' :
+          style==='style-f' ? 'कोलाबा पॅलेस हॉटेल' :
           style==='style-g' ? '和 平 大 酒 店  ·  H O T E L' :
                               'H O T E L   ·   R O M A';
         ctx.fillText(title,w/2,88,w*.91);
@@ -3288,7 +3299,7 @@ export class ShopfrontMaterials {
                 : style === 'style-e'
                   ? ['H O T E L   S O L A N A', 'L A U R E L   I N N', 'C A S A   P A L M A', 'T H E   V E N T U R A']
                   : style === 'style-f'
-                    ? ['C O L A B A   P A L A C E', 'T H E   M A R I N E', 'K A L A   G H O D A   I N N', 'B O M B A Y   G R A N D']
+                    ? ['कोलाबा पॅलेस हॉटेल', 'हॉटेल मरीन ड्राईव्ह', 'काला घोडा इन', 'मुंबई ग्रँड हॉटेल']
                     : style === 'style-g'
                       ? ['和 平 大 酒 店', '东 方 宾 馆', '幸 福 饭 店', '长 安 酒 店']
                       : ['H O T E L   ·   R O M A', 'P A L A Z Z O   N A V O N A', 'V I L L A   B O R G H E S E', 'G R A N D   T R A S T E V E R E'];
@@ -3298,7 +3309,7 @@ export class ShopfrontMaterials {
       hctx.fillStyle = '#202525';
       hctx.fillRect(0, 0, hc.width, hc.height);
       hctx.fillStyle = '#ffdfa1';
-      hctx.font = '68px Georgia,serif';
+      hctx.font = style === 'style-f' ? 'bold 64px "Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif' : '68px Georgia,serif';
       hctx.textAlign = 'center';
       const title = hotelNames[Math.floor(seeded(spec.seed + 19)() * hotelNames.length)];
       hctx.fillText(title, hc.width / 2, 88, hc.width * 0.91);

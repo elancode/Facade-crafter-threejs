@@ -94,32 +94,32 @@ export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
 // Keep vertical legends short enough to read from street level.
 type Legends = [string,string,string,string,string]; // Paris, Western, Tokyo, Chinatown, Mumbai
 const buildingNames:Record<BuildingType,Legends>={
-  Hotel:['HÔTEL','HOTEL','ホテル','大酒店','PALACE'],
-  Apartment:['RÉSIDENCE','APTS','マンション','幸福公寓','MANSION'],
-  Office:['BUREAUX','OFFICE','オフィス','商務樓','CHAMBERS'],
-  Warehouse:['DÉPÔT','DEPOT','倉庫','倉庫','GODOWN'],
-  'Market hall':['HALLES','MARKET','市場','農貿市場','BAZAAR'],
-  'Detached house':['VILLA','HOME','一戸建','住宅','BUNGALOW'],
-  Townhouse:['MAISON','HOUSE','町家','排屋','CHAWL'],
-  'Mixed-use':['GALERIE','PLAZA','複合ビル','幸福公寓','ARCADE'],
-  'Corner building':['ANGLE','CORNER','角ビル','街角商廈','CHOWK'],
-  'Single-story shop':['BOUTIQUE','SHOP','商店','商店','EMPORIUM']
+  Hotel:['HÔTEL','HOTEL','ホテル','大酒店','हॉटेल'],
+  Apartment:['RÉSIDENCE','APTS','マンション','幸福公寓','निवास'],
+  Office:['BUREAUX','OFFICE','オフィス','商務樓','कार्यालय'],
+  Warehouse:['DÉPÔT','DEPOT','倉庫','倉庫','गोदाम'],
+  'Market hall':['HALLES','MARKET','市場','農貿市場','बाजार'],
+  'Detached house':['VILLA','HOME','一戸建','住宅','बंगला'],
+  Townhouse:['MAISON','HOUSE','町家','排屋','चाळ'],
+  'Mixed-use':['GALERIE','PLAZA','複合ビル','幸福公寓','आर्केड'],
+  'Corner building':['ANGLE','CORNER','角ビル','街角商廈','चौक'],
+  'Single-story shop':['BOUTIQUE','SHOP','商店','商店','दुकान']
 };
 const tenantNames:Record<Exclude<BusinessType,'None'>,Legends>={
-  'Coffee shop':['CAFÉ','COFFEE','喫茶店','咖啡茶座','IRANI'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン','蘭州拉麵','NOODLES'],
-  'Sushi bar':['SUSHI','SUSHI','寿司','壽司料理','SUSHI'],
-  Izakaya:['IZAKAYA','IZAKAYA','居酒屋','燒烤小館','TANDOOR'],
-  Bakery:['FOURNIL','BAKERY','パン屋','手工烘焙','BAKERY'],
-  Patisserie:['GÂTEAUX','CAKES','洋菓子','港式甜品','MITHAI'],
-  'Convenience store':['ÉPICERIE','MART','コンビニ','便民超市','KIRANA'],
-  Market:['MARCHÉ','MARKET','市場','生鮮市場','BAZAAR'],
-  Restaurant:['BISTRO','EAT','食堂','快餐小炒','DARBAR'],
-  Deli:['TRAITEUR','DELI','惣菜','滷味熟食','CHAAT'],
-  Bookstore:['LIVRES','BOOKS','書店','新華書店','BOOKS'],
-  'Clothing store':['MODE','STYLE','洋服店','服裝百貨','SILKS'],
-  Pharmacy:['PHARMACIE','DRUGS','薬局','大藥房','CHEMIST'],
-  Pub:['BAR','PUB','パブ','精釀酒館','LOUNGE']
+  'Coffee shop':['CAFÉ','COFFEE','喫茶店','咖啡茶座','इराणी चहा'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','蘭州拉麵','नूडल्स'],
+  'Sushi bar':['SUSHI','SUSHI','寿司','壽司料理','सुशी'],
+  Izakaya:['IZAKAYA','IZAKAYA','居酒屋','燒烤小館','तंदूर'],
+  Bakery:['FOURNIL','BAKERY','パン屋','手工烘焙','बेकरी'],
+  Patisserie:['GÂTEAUX','CAKES','洋菓子','港式甜品','मिठाई'],
+  'Convenience store':['ÉPICERIE','MART','コンビニ','便民超市','किराणा'],
+  Market:['MARCHÉ','MARKET','市場','生鮮市場','बाजार'],
+  Restaurant:['BISTRO','EAT','食堂','快餐小炒','दरबार'],
+  Deli:['TRAITEUR','DELI','惣菜','滷味熟食','चाट'],
+  Bookstore:['LIVRES','BOOKS','書店','新華書店','पुस्तके'],
+  'Clothing store':['MODE','STYLE','洋服店','服裝百貨','वस्त्रालय'],
+  Pharmacy:['PHARMACIE','DRUGS','薬局','大藥房','औषधालय'],
+  Pub:['BAR','PUB','パブ','精釀酒館','जिमखाना']
 };
 export function neonLegend(s:BuildingSpec,style:StyleKey){
   const design=resolveNeon(style,s.neon);
@@ -180,20 +180,20 @@ export function randomSpec(s:BuildingSpec,seed:number):BuildingSpec {
 // Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai, Chinese, Italy
 const LABELS:Record<BusinessType,[string,string,string,string,string,string]> = {
   'None':['','','','','',''],
-  'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','IRANI CAFÉ','茶叶 · TEA HOUSE','CAFFÈ · BAR'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン','NOODLE HOUSE','面馆 · NOODLES','OSTERIA'],
-  'Sushi bar':['SUSHI','SUSHI BAR','寿司','SUSHI BAR','寿司料理','CRUDO BAR'],
-  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','TANDOOR BAR','深夜烧烤','ENOTECA'],
-  'Bakery':['BOULANGERIE','BAKERY','パン屋','BAKERY & CHAI','烘焙面包','FORNO · PANE'],
-  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','MITHAI SWEETS','甜品工坊','PASTICCERIA'],
-  'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','KIRANA MART','便民超市','ALIMENTARI'],
-  'Market':['MARCHÉ','MARKET','市場','BAZAAR','生鲜超市','MERCATO'],
-  'Restaurant':['RESTAURANT','RESTAURANT','食堂','DARBAR DINING','快餐 · DINING','TRATTORIA'],
-  'Deli':['TRAITEUR','DELI','惣菜','CHAAT & DELI','熟食卤味','SALUMERIA'],
-  'Bookstore':['LIBRAIRIE','BOOKS','書店','BOOK HOUSE','书店 · BOOKS','LIBRERIA'],
-  'Clothing store':['BOUTIQUE','APPAREL','衣料品','SILKS & TEXTILES','服饰专卖','SARTORIA'],
-  'Pharmacy':['PHARMACIE','PHARMACY','薬局','CHEMIST','大药房 · RX','FARMACIA'],
-  'Pub':['BRASSERIE','PUB','パブ','GYMKHANA BAR','手机维修 · TECH','BIRRERIA'],
+  'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','इराणी कॅफे · CHAI','茶叶 · TEA HOUSE','CAFFÈ · BAR'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','नूडल हाऊस','面馆 · NOODLES','OSTERIA'],
+  'Sushi bar':['SUSHI','SUSHI BAR','寿司','सुशी बार','寿司料理','CRUDO BAR'],
+  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','तंदूर ढाबा','深夜烧烤','ENOTECA'],
+  'Bakery':['BOULANGERIE','BAKERY','パン屋','बेकरी व चहा','烘焙面包','FORNO · PANE'],
+  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','मिठाई घर · SWEETS','甜品工坊','PASTICCERIA'],
+  'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','किराणा स्टोअर','便民超市','ALIMENTARI'],
+  'Market':['MARCHÉ','MARKET','市場','बाजार · BAZAAR','生鲜超市','MERCATO'],
+  'Restaurant':['RESTAURANT','RESTAURANT','食堂','दरबार भोजनालय','快餐 · DINING','TRATTORIA'],
+  'Deli':['TRAITEUR','DELI','惣菜','चाट भांडार','熟食卤味','SALUMERIA'],
+  'Bookstore':['LIBRAIRIE','BOOKS','書店','पुस्तक भांडार','书店 · BOOKS','LIBRERIA'],
+  'Clothing store':['BOUTIQUE','APPAREL','衣料品','वस्त्र व साडी भांडार','服饰专卖','SARTORIA'],
+  'Pharmacy':['PHARMACIE','PHARMACY','薬局','औषधालय · CHEMIST','大药房 · RX','FARMACIA'],
+  'Pub':['BRASSERIE','PUB','パブ','जिमखाना बार','手机维修 · TECH','BIRRERIA'],
 };
 export function businessLabel(b:BusinessType,style:StyleKey){
   return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:style==='style-g'?4:style==='style-h'?5:1];
@@ -205,7 +205,7 @@ export function signIdentity(spec:BuildingSpec,style:StyleKey) {
     style==='style-c' ? ['AOI','SAKURA','MORI','HANA'] :
     style==='style-d' ? ['LEXINGTON','MADISON','VANDERBILT','BRYANT'] :
     style==='style-e' ? ['LAUREL','PALM COURT','SOLANA','SUNSET'] :
-    style==='style-f' ? ['KALA GHODA','COLABA','MARINE','BOMBAY'] :
+    style==='style-f' ? ['काला घोडा','कोलाबा','मरीन ड्राईव्ह','मुंबई बाजार'] :
     style==='style-g' ? ['茶叶','快餐','手机维修','幸福百货'] :
                         ['DA MARCO','TRASTEVERE','VIA ROMA','BELLA VITA'];
   const r=seeded(spec.seed);
