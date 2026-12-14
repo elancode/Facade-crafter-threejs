@@ -1,4 +1,4 @@
-# Facade Crafter
+# City Crafter
 
 **Boutique storefront & café facades, generated live in Three.js WebGPU.**
 

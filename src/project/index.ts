@@ -23,8 +23,8 @@ import {
 
 export const PROJECT_CONFIG: ProjectConfig = {
   id: '08-facade-craft',
-  name: 'Facade Crafter',
-  subtitle: 'Procedural Building Studio',
+  name: 'City Crafter',
+  subtitle: 'Procedural City & Building Studio',
   rightBadgeSub: 'Architecture & Business Grammar',
   repoSlug: 'Facade-crafter-threejs',
   scale: {

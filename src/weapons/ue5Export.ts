@@ -253,7 +253,7 @@ export function buildUE5Manifest(
 ): UE5WeaponManifest {
   const assetName = getUE5AssetName(spec, options);
   return {
-    generator: 'Facade Crafter · UE5 Weapon Forge',
+    generator: 'City Crafter · UE5 Weapon Forge',
     schemaVersion: 1,
     unrealTarget: 'Unreal Engine 5.3+ (Interchange / glTF 2.0)',
     assetName,
