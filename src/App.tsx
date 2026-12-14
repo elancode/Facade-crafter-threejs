@@ -41,6 +41,7 @@ import { PROJECT_CONFIG, createProjectDriver } from './project/index';
 import { GeneratorPanel } from './components/GeneratorPanel';
 import { massingForSpec, type BuildingSpec, hasSeating } from './project/procedural';
 import {
+  DEFAULT_STREET_PARAMS,
   computeStreetSummaryMetrics,
   createStreetSpec,
   getStreetBuildingWorldBounds,
@@ -141,7 +142,11 @@ function getInitialAppMode(): AppMode {
 
 export const App: React.FC = () => {
   const config = PROJECT_CONFIG;
-  const initialMassing = useMemo(() => createMassingFromBoxes(config.presets[0].boxes), [config]);
+  const initialStreet = useMemo(() => createStreetSpec(DEFAULT_STREET_PARAMS, 'style-a'), []);
+  const initialMassing = useMemo(
+    () => createMassingFromBoxes(massingForStreet(initialStreet)),
+    [initialStreet]
+  );
 
   const [appMode, setAppMode] = useState<AppMode>(getInitialAppMode);
   const [weaponSpec, setWeaponSpec] = useState<WeaponSpec>(() => ({ ...WEAPON_PRESETS[0].spec }));
@@ -166,7 +171,7 @@ export const App: React.FC = () => {
   const [selectedFaceId, setSelectedFaceId] = useState<string | null>(() => findPrimaryFaceId(initialMassing));
   const [hoveredFace, setHoveredFace] = useState<MassingFace | null>(null);
   const [dragInfo, setDragInfo] = useState<DragPreviewInfo | null>(null);
-  const [activePreset, setActivePreset] = useState<string | null>(config.presets[0].id);
+  const [activePreset, setActivePreset] = useState<string | null>(null);
 
   const [toolMode, setToolMode] = useState<ToolMode>('extrude');
   const [splitAxis, setSplitAxis] = useState<SplitAxis>('auto');
@@ -174,7 +179,7 @@ export const App: React.FC = () => {
 
   const [style, setStyle] = useState<StyleKey>('style-a');
   const [spec, setSpec] = useState<BuildingSpec | undefined>();
-  const [streetSpec, setStreetSpec] = useState<StreetSpec | undefined>();
+  const [streetSpec, setStreetSpec] = useState<StreetSpec | undefined>(initialStreet);
   const [settlementSpec, setSettlementSpec] = useState<SettlementSpec | undefined>();
   const [selectedStreetBuildingId, setSelectedStreetBuildingId] = useState<string | null>(null);
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
@@ -475,6 +480,13 @@ export const App: React.FC = () => {
       syncRef.current?.resetBoth(target, pos);
     }
   }, []);
+
+  const didFrameInitialStreetRef = useRef(false);
+  useEffect(() => {
+    if (didFrameInitialStreetRef.current || !massingReady) return;
+    didFrameInitialStreetRef.current = true;
+    frameStreetCamera(initialStreet, initialMassing);
+  }, [massingReady, frameStreetCamera, initialStreet, initialMassing]);
 
   const frameStreetWalkCamera = useCallback((street: StreetSpec) => {
     const state = createMassingFromBoxes(massingForStreet(street));
