@@ -309,6 +309,7 @@ export function GeneratorPanel({
                 <option value="style-f">Indian / Mumbai</option>
                 <option value="style-g">Chinese / Urban Block</option>
                 <option value="style-h">Italian / Rome</option>
+                <option value="style-i">Cyberpunk / Neo-Metro</option>
               </select>
             </label>
             <label style={label}>
@@ -601,6 +602,7 @@ export function GeneratorPanel({
                 <option value="style-f">Indian / Mumbai</option>
                 <option value="style-g">Chinese / Urban Block</option>
                 <option value="style-h">Italian / Rome</option>
+                <option value="style-i">Cyberpunk / Neo-Metro</option>
               </select>
             </label>
             <label style={label}>
@@ -812,6 +814,7 @@ export function GeneratorPanel({
                 <option value="style-f">Indian / Mumbai</option>
                 <option value="style-g">Chinese / Urban Block</option>
                 <option value="style-h">Italian / Rome</option>
+                <option value="style-i">Cyberpunk / Neo-Metro</option>
               </select>
             </label>
             <label style={label}>
@@ -1132,6 +1135,27 @@ export function GeneratorPanel({
                 }}
               >
                 Rome Trastevere
+              </button>
+              <button
+                style={{ ...input, cursor: 'pointer' }}
+                onClick={() => {
+                  onLighting('mood-a');
+                  applyStreet(
+                    {
+                      seed: 20771,
+                      count: 6,
+                      layout: 'Both sides',
+                      density: 'Attached',
+                      district: 'Dining & nightlife',
+                      roadWidth: 9.5,
+                      neon: 'Vibrant',
+                      weathering: 35,
+                    },
+                    'style-i'
+                  );
+                }}
+              >
+                Cyberpunk Quay
               </button>
             </div>
           </>

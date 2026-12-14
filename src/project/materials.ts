@@ -839,6 +839,20 @@ function drawProjectingSignCanvas(
         { bg: '#f7f0e2', border: '#22364d', fg: '#1c2e42', subFg: '#8c2a22', title: 'LIBRERIA', sub: 'ARTE · STAMPE ANTICHE', font: F_SERIF },
       ],
     },
+    'style-i': {
+      A: [
+        { bg: '#ff6a18', border: '#ffe866', innerBorder: '#ffffff', fg: '#fffef2', subFg: '#fff3a8', title: 'ZAZ! YUZU', sub: 'SOUR SUN · SPARKLING', glow: '#ff9224', font: F_SANS },
+        { bg: '#0c2a36', border: '#22e6ff', innerBorder: '#00a8cc', fg: '#e4fcff', subFg: '#4ef0ff', title: 'V U L P', sub: 'SYNTH · BIO-TECH 09', glow: '#00d8ff', font: F_SANS },
+        { bg: '#101824', border: '#00d2ff', innerBorder: '#ff4858', fg: '#ffffff', subFg: '#4ce8ff', title: 'ECHO HI-FI', sub: '回聲音樂 · SUBLANE', glow: '#00ccff', font: F_SANS },
+        { bg: '#8c1922', border: '#ffb84d', fg: '#fff6e8', subFg: '#ffd27a', title: 'N I S H I', sub: '半月茶室 · TEA & BAR', glow: '#ff4b3a', font: F_SANS },
+      ],
+      B: [
+        { bg: '#0f1b28', border: '#38e8ff', fg: '#e8fbff', subFg: '#ffb347', title: 'SUBLANE', sub: 'XCHANGI QUAY · 08', glow: '#00d2ff', font: F_SANS },
+        { bg: '#181e28', border: '#ff5244', innerBorder: '#38e8ff', fg: '#fff4f0', subFg: '#ff8a7a', title: 'TIDE HOTEL', sub: '大酒店 · CAPSULE SUITES', glow: '#ff4838', font: F_SANS },
+        { bg: '#12262c', border: '#4ef2c8', fg: '#ecfff9', subFg: '#7cf5d6', title: 'VIVARIUM', sub: 'SKYBRIDGE · LEVEL 07', glow: '#2ae8b8', font: F_SANS },
+        { bg: '#1a1e26', border: '#f5b841', fg: '#fff8e6', subFg: '#ffd068', title: 'DRIP // 07', sub: 'CYBER COFFEE · 24H', glow: '#ffaa22', font: F_SANS },
+      ],
+    },
     'style-b': {
       A: [
         { bg: '#162921', border: '#e5b85c', innerBorder: '#e24c38', fg: '#fff2d2', subFg: '#ff8a5c', title: 'PIZZA · ESPRESSO', sub: 'OPEN LATE · SOHO NYC', glow: '#ff9638', font: F_SANS },
@@ -997,6 +1011,19 @@ function drawStreetNameSignCanvas(
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 70px "Arial Narrow", "Trebuchet MS", sans-serif';
     ctx.fillText('W 42 ST · 5 AVE', w * 0.5, h * 0.53, w * 0.86);
+  } else if (style === 'style-i') {
+    // Cyberpunk dark gunmetal transit street blade with electric cyan border
+    ctx.fillStyle = '#121a24';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#38e2ff';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.fillStyle = '#38e2ff';
+    ctx.font = '700 28px "Segoe UI", sans-serif';
+    ctx.fillText('SECTOR 08 · NORTH QUAY', w * 0.5, h * 0.30);
+    ctx.fillStyle = '#f2fbff';
+    ctx.font = '900 54px "Arial Narrow", "Segoe UI", sans-serif';
+    ctx.fillText('XCHANGI QUAY', w * 0.5, h * 0.66, w * 0.86);
   } else if (style === 'style-h') {
     // Classic Roman white marble / travertine engraved street plaque!
     ctx.fillStyle = '#f3ece0';
@@ -2031,21 +2058,22 @@ export class ShopfrontMaterials {
           style==='style-e' ? 'H O T E L    ·    S O L A N A' :
           style==='style-f' ? 'कोलाबा पॅलेस हॉटेल' :
           style==='style-g' ? '和 平 大 酒 店  ·  H O T E L' :
+          style==='style-i' ? 'T I D E   ·   酒 店   H O T E L' :
                               'H O T E L   ·   R O M A';
         ctx.fillText(title,w/2,88,w*.91);
       });
       this.canvasTextures.push(hotelTex);
-      const hotelSign=this.track(new THREE.MeshStandardMaterial({map:hotelTex,emissiveMap:hotelTex,emissive:0xffe5be,emissiveIntensity:.52}));
+      const hotelSign=this.track(new THREE.MeshStandardMaterial({map:hotelTex,emissiveMap:hotelTex,emissive:style==='style-i'?0x4ce8ff:0xffe5be,emissiveIntensity:style==='style-i'?0.85:.52}));
       const rooftopTex = createCanvasTexture(1024, 256, (ctx, w, h) =>
-        drawRooftopChineseSignCanvas(ctx, w, h, '幸福公寓')
+        drawRooftopChineseSignCanvas(ctx, w, h, style === 'style-i' ? 'ECHO · 09' : '幸福公寓')
       );
       this.canvasTextures.push(rooftopTex);
       const rooftopSign = this.track(
         new THREE.MeshStandardMaterial({
           map: rooftopTex,
           emissiveMap: rooftopTex,
-          emissive: new THREE.Color('#ff5540'),
-          emissiveIntensity: 0.78,
+          emissive: new THREE.Color(style === 'style-i' ? '#24e2ff' : '#ff5540'),
+          emissiveIntensity: style === 'style-i' ? 0.95 : 0.78,
           roughness: 0.32,
           metalness: 0.1,
         })
@@ -2060,8 +2088,8 @@ export class ShopfrontMaterials {
         new THREE.MeshStandardMaterial({
           map: projATex,
           emissiveMap: projATex,
-          emissive: new THREE.Color('#ffe0a8'),
-          emissiveIntensity: 0.28,
+          emissive: new THREE.Color(style === 'style-i' ? '#ffffff' : '#ffe0a8'),
+          emissiveIntensity: style === 'style-i' ? 0.72 : 0.28,
           roughness: 0.28,
           metalness: 0.08,
           envMapIntensity: 0.55,
@@ -2077,8 +2105,8 @@ export class ShopfrontMaterials {
         new THREE.MeshStandardMaterial({
           map: projBTex,
           emissiveMap: projBTex,
-          emissive: new THREE.Color('#ffe6b8'),
-          emissiveIntensity: 0.24,
+          emissive: new THREE.Color(style === 'style-i' ? '#d8f8ff' : '#ffe6b8'),
+          emissiveIntensity: style === 'style-i' ? 0.68 : 0.24,
           roughness: 0.3,
           metalness: 0.08,
           envMapIntensity: 0.52,
@@ -2093,6 +2121,9 @@ export class ShopfrontMaterials {
       const streetSign = this.trackEnv(
         new THREE.MeshStandardMaterial({
           map: streetSignTex,
+          emissiveMap: style === 'style-i' ? streetSignTex : undefined,
+          emissive: style === 'style-i' ? new THREE.Color('#38e2ff') : new THREE.Color('#000000'),
+          emissiveIntensity: style === 'style-i' ? 0.45 : 0.0,
           roughness: style === 'style-h' ? 0.65 : 0.26,
           metalness: style === 'style-h' ? 0.02 : 0.16,
           envMapIntensity: style === 'style-h' ? 0.3 : 0.62,
@@ -2104,7 +2135,7 @@ export class ShopfrontMaterials {
       this.allMaterials.push(vitrineGlass);
 
       // Realistic dark architectural upper window glazing (shows subtle interior curtains/depth instead of flat blue!)
-      const upperGlass = createFresnelGlass(style === 'style-d' ? '#587088' : '#768899', 0.22, 0.075, 0.86, false);
+      const upperGlass = createFresnelGlass(style === 'style-d' || style === 'style-i' ? '#4a647a' : '#768899', 0.22, 0.075, 0.86, false);
       this.upperGlassMats.push(upperGlass);
       this.allMaterials.push(upperGlass);
 
@@ -2117,6 +2148,7 @@ export class ShopfrontMaterials {
         else if (style === 'style-e') drawStripedAwningCanvas(ctx, w, h, '#b85432', '#fbf4e6', '#2e6f73');
         else if (style === 'style-f') drawStripedAwningCanvas(ctx, w, h, '#1a5a5c', '#f8ebd0', '#d98a2b');
         else if (style === 'style-g') drawStripedAwningCanvas(ctx, w, h, '#254a78', '#f2f3f5', '#c9382b');
+        else if (style === 'style-i') drawStripedAwningCanvas(ctx, w, h, '#1a222e', '#263140', '#2ad8ff');
         else drawStripedAwningCanvas(ctx, w, h, '#6c2422', '#f6ecd8', '#d4b16a');
       });
       awningTex.wrapS = THREE.RepeatWrapping;
@@ -2970,6 +3002,110 @@ export class ShopfrontMaterials {
             roughness: 0.84,
           })
         );
+      } else if (style === 'style-i') {
+        // Cyberpunk Neo-Metro — weathered brutalist gunmetal concrete, dark obsidian-steel shopfronts, brushed titanium trim & sunlit terracotta promenade!
+        upperWall = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(1.25, 1.25),
+            roughnessMap: plaster.roughnessMap,
+            color: '#4e5866',
+            roughness: 0.72,
+            metalness: 0.22,
+            envMapIntensity: 0.78,
+          })
+        );
+        shopfront = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: metal.map,
+            normalMap: metal.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: metal.roughnessMap,
+            color: '#1e2632',
+            roughness: 0.42,
+            metalness: 0.48,
+            envMapIntensity: 0.95,
+          })
+        );
+        trim = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: metal.map,
+            normalMap: metal.normalMap,
+            normalScale: new THREE.Vector2(0.65, 0.65),
+            roughnessMap: metal.roughnessMap,
+            color: '#7a8796',
+            roughness: 0.38,
+            metalness: 0.46,
+            envMapIntensity: 0.92,
+          })
+        );
+        cornice = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(1.05, 1.05),
+            roughnessMap: plaster.roughnessMap,
+            color: '#5f6b7a',
+            roughness: 0.62,
+            metalness: 0.26,
+            envMapIntensity: 0.80,
+          })
+        );
+        accentWood = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: walnut.map,
+            normalMap: walnut.normalMap,
+            normalScale: new THREE.Vector2(0.95, 0.95),
+            roughnessMap: walnut.roughnessMap,
+            color: '#7c533c',
+            roughness: 0.56,
+            metalness: 0.18,
+          })
+        );
+        interiorFloor = this.track(
+          new THREE.MeshStandardMaterial({
+            map: tiles.map,
+            normalMap: tiles.normalMap,
+            normalScale: new THREE.Vector2(0.75, 0.75),
+            roughnessMap: tiles.roughnessMap,
+            color: '#343c48',
+            roughness: 0.46,
+          })
+        );
+        interiorWall = this.track(
+          new THREE.MeshStandardMaterial({
+            map: plaster.map,
+            normalMap: plaster.normalMap,
+            normalScale: new THREE.Vector2(0.8, 0.8),
+            roughnessMap: plaster.roughnessMap,
+            color: '#d4e2ea',
+            emissive: new THREE.Color('#66d8ff'),
+            emissiveIntensity: 0.14,
+            roughness: 0.78,
+          })
+        );
+        chairAccent = this.track(
+          new THREE.MeshStandardMaterial({
+            map: fabric.map,
+            normalMap: fabric.normalMap,
+            normalScale: new THREE.Vector2(1.0, 1.0),
+            roughnessMap: fabric.roughnessMap,
+            color: '#1b6d7c',
+            roughness: 0.68,
+          })
+        );
+        planterPot = this.trackEnv(
+          new THREE.MeshStandardMaterial({
+            map: metal.map,
+            normalMap: metal.normalMap,
+            normalScale: new THREE.Vector2(0.9, 0.9),
+            roughnessMap: metal.roughnessMap,
+            color: '#2e3642',
+            roughness: 0.48,
+            metalness: 0.44,
+          })
+        );
       } else {
         // Italian / Rome Trastevere — sun-baked mottled Roman limewash (ochre/burnt sienna), slate-blue/walnut/olive shutters & travertine!
         upperWall = this.track(
@@ -3125,7 +3261,21 @@ export class ShopfrontMaterials {
         iron: ironMat,
         steel: steelMat,
         roof: styleRoofMat,
-        sidewalk: sidewalkMat,
+        sidewalk:
+          style === 'style-i'
+            ? this.trackEnv(
+                new THREE.MeshStandardMaterial({
+                  map: paver.map,
+                  normalMap: paver.normalMap,
+                  normalScale: new THREE.Vector2(0.95, 0.95),
+                  roughnessMap: paver.roughnessMap,
+                  color: '#c27e5d',
+                  roughness: 0.68,
+                  metalness: 0.04,
+                  envMapIntensity: 0.65,
+                })
+              )
+            : sidewalkMat,
         curb: curbMat,
         street:
           style === 'style-a'
@@ -3179,6 +3329,7 @@ export class ShopfrontMaterials {
       'style-f': buildStyleSet('style-f'),
       'style-g': buildStyleSet('style-g'),
       'style-h': buildStyleSet('style-h'),
+      'style-i': buildStyleSet('style-i'),
     };
   }
 
@@ -3357,7 +3508,9 @@ export class ShopfrontMaterials {
                   ? ['#efd59e', '#e5bc84', '#c9ded2', '#e2b3a0']
                   : style === 'style-g'
                     ? ['#dddad0', '#d0cec7', '#dcd2c4', '#ced5d0']
-                    : ['#d4723e', '#e7ae52', '#e09964', '#e8cda0'];
+                    : style === 'style-i'
+                      ? ['#4e5866', '#3c4452', '#5b6574', '#4d4744']
+                      : ['#d4723e', '#e7ae52', '#e09964', '#e8cda0'];
     const shopSwatches =
       style === 'style-a'
         ? ['#1e3f33', '#522229', '#1e2e47', '#323c3e']
@@ -3373,7 +3526,9 @@ export class ShopfrontMaterials {
                   ? ['#1b5a5c', '#7d2a27', '#234069', '#2b593c']
                   : style === 'style-g'
                     ? ['#32363c', '#263a54', '#403434', '#2b3b36']
-                    : ['#8396a3', '#6b4632', '#314c3a', '#6c2a24'];
+                    : style === 'style-i'
+                      ? ['#1b232e', '#222c38', '#2b242c', '#182c32']
+                      : ['#8396a3', '#6b4632', '#314c3a', '#6c2a24'];
     const awningPalettes: [string, string, string][] =
       style === 'style-a'
         ? [

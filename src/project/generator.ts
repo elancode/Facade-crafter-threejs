@@ -2356,6 +2356,33 @@ function buildUpperFacade(
           b.addCylinder('planterPot', pPt[0], pPt[1], pPt[1] + 0.18, pPt[2], 0.08, 0.10, 7);
           foliage.addPottedPlant(pPt[0], pPt[1] + 0.18, pPt[2], 0.26, baySeed + 163, 'emerald');
         }
+      } else if (style === 'style-i' && frame.dir === '+z') {
+        // Cyberpunk Neo-Metro: dark steel structural exoskeleton fins, cantilevered tech hoods, industrial ducts & glowing billboards!
+        // Heavy vertical steel exoskeleton flange on bay piers
+        frame.addBox(b, 'iron', w0 - 0.16, winBot - 0.25, 0.0, w0 - 0.04, winTop + 0.35, 0.24, 0.8);
+        frame.addBox(b, 'iron', w1 + 0.04, winBot - 0.25, 0.0, w1 + 0.16, winTop + 0.35, 0.24, 0.8);
+        if (reliefRoll < 0.34) {
+          // Cantilevered dark-steel tech sun-hood with recessed glowing LED accent bar
+          const hd = 0.56;
+          frame.addBox(b, 'iron', w0 - 0.10, winTop + 0.02, 0.0, w1 + 0.10, winTop + 0.14, hd, 0.9);
+          frame.addBox(b, 'warmGlow', w0 - 0.04, winTop + 0.04, hd - 0.03, w1 + 0.04, winTop + 0.11, hd + 0.02, 0.6);
+          frame.addBox(b, 'steel', w0 - 0.08, winTop - 0.18, 0.0, w0 - 0.02, winTop + 0.02, hd * 0.72, 0.5);
+          frame.addBox(b, 'steel', w1 + 0.02, winTop - 0.18, 0.0, w1 + 0.08, winTop + 0.02, hd * 0.72, 0.5);
+        } else if (reliefRoll < 0.62) {
+          // Glowing cyberpunk vertical wall billboard (VULP / ZAZ! YUZU / NISHI / ECHO)
+          const bMat: ShopMatKey = baySeed % 2 === 0 ? 'projSignA' : 'projSignB';
+          const bw = Math.min(1.35, winW * 0.88);
+          frame.addBox(b, 'iron', wm - bw * 0.5 - 0.06, winBot - 0.10, 0.04, wm + bw * 0.5 + 0.06, winTop + 0.18, 0.22, 0.8);
+          frame.addQuad(b, bMat, wm - bw * 0.5, winBot - 0.04, wm + bw * 0.5, winTop + 0.12, 0.235, true);
+        } else {
+          // Industrial external condenser unit + steel cable conduit pipe
+          const acW = Math.min(0.62, winW * 0.48);
+          frame.addBox(b, 'steel', w0 + 0.06, winBot - 0.06, 0.0, w0 + 0.06 + acW, winBot + 0.36, 0.36, 0.7);
+          frame.addBox(b, 'iron', w0 + 0.12, winBot, 0.35, w0 + acW, winBot + 0.30, 0.38, 0.5);
+          const p0 = frame.pt(w1 + 0.10, winBot - 0.3, 0.22);
+          const p1 = frame.pt(w1 + 0.10, winTop + 0.4, 0.22);
+          b.addOrientedCylinder('steel', p0, p1, 0.055, 0.055, 6);
+        }
       } else if (style === 'style-f' && frame.dir === '+z') {
         // Mumbai: cantilevered monsoon chajja rain hoods + roll-down ochre/mint bamboo chick sunblinds + laundry!
         if (reliefRoll < 0.62) {
@@ -3368,6 +3395,35 @@ function buildRoofPatch(
       b.addBox(bhMat, mX - 1.0, y + 0.03, mZ - 0.8, mX + 1.0, y + 1.75, mZ + 0.8, 1.2);
       b.addBeveledBox('cornice', mX - 1.06, y + 1.75, mZ - 0.86, mX + 1.06, y + 1.90, mZ + 0.86, 0.02, 1.0);
       b.addBox('iron', mX - 0.36, y + 0.04, mZ + 0.79, mX + 0.36, y + 1.55, mZ + 0.84, 0.6);
+    }
+  } else if (style === 'style-i' && isPrimaryRoof && w >= 3.2 && d >= 3.0) {
+    // Cyberpunk Neo-Metro rooftop: twin industrial exhaust stacks, steel comms mast, HVAC pod & glowing rooftop billboard!
+    const stX = x1 - Math.min(1.6, w * 0.24);
+    const stZ = z0 + Math.min(1.5, d * 0.28);
+    // Twin industrial exhaust stacks (signature brutalist cyberpunk skyline silhouette)
+    b.addCylinder('iron', stX - 0.45, y + 0.02, y + 3.2, stZ, 0.28, 0.24, 10);
+    b.addCylinder('trim', stX - 0.45, y + 2.85, y + 3.25, stZ, 0.31, 0.27, 10);
+    b.addCylinder('iron', stX + 0.42, y + 0.02, y + 2.65, stZ + 0.22, 0.24, 0.20, 10);
+    b.addCylinder('trim', stX + 0.42, y + 2.35, y + 2.70, stZ + 0.22, 0.27, 0.23, 10);
+    // Tall comms antenna mast with glowing beacon tip
+    const antX = x0 + Math.min(1.4, w * 0.22);
+    const antZ = z0 + Math.min(1.4, d * 0.26);
+    b.addCylinder('steel', antX, y + 0.02, y + 5.2, antZ, 0.08, 0.025, 6);
+    b.addBox('warmGlow', antX - 0.08, y + 5.1, antZ - 0.08, antX + 0.08, y + 5.32, antZ + 0.08, 0.4);
+    // Industrial rooftop machinery bulkhead
+    const mX = (x0 + x1) * 0.5;
+    const mZ = z0 + Math.min(2.0, d * 0.36);
+    b.addBox('shopfront', mX - 1.15, y + 0.02, mZ - 0.9, mX + 1.15, y + 1.65, mZ + 0.9, 1.4);
+    b.addBox('steel', mX - 1.22, y + 1.65, mZ - 0.96, mX + 1.22, y + 1.82, mZ + 0.96, 1.0);
+    // Glowing rooftop neon marquee sign facing the street (+Z)
+    if (w >= 4.2) {
+      const signW = Math.min(4.6, w * 0.58);
+      const signZ = z1 - 0.55;
+      b.addBox('iron', mX - signW * 0.5, y + 0.72, signZ - 0.14, mX + signW * 0.5, y + 2.15, signZ + 0.06, 1.0);
+      b.addQuad('rooftopSign', [mX - signW * 0.48, y + 0.78, signZ + 0.08], [mX + signW * 0.48, y + 0.78, signZ + 0.08], [mX + signW * 0.48, y + 2.08, signZ + 0.08], [mX - signW * 0.48, y + 2.08, signZ + 0.08], 1, 1);
+      for (const sx of [-signW * 0.38, signW * 0.38]) {
+        b.addCylinder('steel', mX + sx, y + 0.02, y + 0.78, signZ - 0.04, 0.06, 0.06, 6);
+      }
     }
   } else if (style === 'style-g' && isPrimaryRoof && w >= 3.2 && d >= 3.0) {
     // Chinese Urban Block rooftop: stairwell bulkhead + horizontal stainless solar water tank + ladder + TV antenna!

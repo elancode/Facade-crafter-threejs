@@ -125,6 +125,15 @@ export const PROJECT_CONFIG: ProjectConfig = {
         { min: [-6.0, 0, -4.5], max: [6.0, 14.0, 4.5] },
       ],
     },
+    {
+      id: 'cyberpunk-hub',
+      label: 'Cyberpunk Hub',
+      defaultStyle: 'style-i',
+      boxes: [
+        { min: [-6.5, 0, -5.0], max: [6.5, 14.0, 5.0] },
+        { min: [-4.5, 14.0, -4.0], max: [4.5, 24.2, 4.0] },
+      ],
+    },
   ],
   styles: [
     { id: 'style-a', label: 'Paris', accent: '#2f6e5b' },
@@ -135,6 +144,7 @@ export const PROJECT_CONFIG: ProjectConfig = {
     { id: 'style-f', label: 'Mumbai', accent: '#d4822a' },
     { id: 'style-g', label: 'Chinese', accent: '#c83226' },
     { id: 'style-h', label: 'Italy', accent: '#b84a32' },
+    { id: 'style-i', label: 'Cyberpunk', accent: '#00d2ff' },
   ],
   lightingOptions: [
     {

@@ -87,7 +87,7 @@ export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
   if(style==='style-a')return 'Paris';
   if(style==='style-c')return 'Tokyo';
   if(style==='style-f')return 'Mumbai';
-  if(style==='style-g')return 'Chinatown';
+  if(style==='style-g' || style==='style-i')return 'Chinatown';
   return 'Western';
 }
 
@@ -177,26 +177,26 @@ export function randomSpec(s:BuildingSpec,seed:number):BuildingSpec {
   const r=seeded(seed), broad=['Warehouse','Market hall','Office','Hotel','Apartment'].includes(s.type);
   return normalizeSpec({...s,seed,width:Math.round((broad?10+r()*12:5+r()*8)*2)/2,depth:Math.round((broad?10+r()*13:6+r()*8)*2)/2,floors:isSingleStory(s.type)?1:1+Math.floor(r()*(broad?7:4)),weathering:Math.round(r()*65)});
 }
-// Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai, Chinese, Italy
-const LABELS:Record<BusinessType,[string,string,string,string,string,string]> = {
-  'None':['','','','','',''],
-  'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','इराणी कॅफे · CHAI','茶叶 · TEA HOUSE','CAFFÈ · BAR'],
-  'Ramen shop':['RAMEN','RAMEN','ラーメン','नूडल हाऊस','面馆 · NOODLES','OSTERIA'],
-  'Sushi bar':['SUSHI','SUSHI BAR','寿司','सुशी बार','寿司料理','CRUDO BAR'],
-  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','तंदूर ढाबा','深夜烧烤','ENOTECA'],
-  'Bakery':['BOULANGERIE','BAKERY','パン屋','बेकरी व चहा','烘焙面包','FORNO · PANE'],
-  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','मिठाई घर · SWEETS','甜品工坊','PASTICCERIA'],
-  'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','किराणा स्टोअर','便民超市','ALIMENTARI'],
-  'Market':['MARCHÉ','MARKET','市場','बाजार · BAZAAR','生鲜超市','MERCATO'],
-  'Restaurant':['RESTAURANT','RESTAURANT','食堂','दरबार भोजनालय','快餐 · DINING','TRATTORIA'],
-  'Deli':['TRAITEUR','DELI','惣菜','चाट भांडार','熟食卤味','SALUMERIA'],
-  'Bookstore':['LIBRAIRIE','BOOKS','書店','पुस्तक भांडार','书店 · BOOKS','LIBRERIA'],
-  'Clothing store':['BOUTIQUE','APPAREL','衣料品','वस्त्र व साडी भांडार','服饰专卖','SARTORIA'],
-  'Pharmacy':['PHARMACIE','PHARMACY','薬局','औषधालय · CHEMIST','大药房 · RX','FARMACIA'],
-  'Pub':['BRASSERIE','PUB','パブ','जिमखाना बार','手机维修 · TECH','BIRRERIA'],
+// Columns: Paris, US (SoHo/Midtown/California), Tokyo, Mumbai, Chinese, Italy, Cyberpunk
+const LABELS:Record<BusinessType,[string,string,string,string,string,string,string]> = {
+  'None':['','','','','','',''],
+  'Coffee shop':['CAFÉ','COFFEE','喫茶 / COFFEE','इराणी कॅफे · CHAI','茶叶 · TEA HOUSE','CAFFÈ · BAR','半月茶室 · TEA'],
+  'Ramen shop':['RAMEN','RAMEN','ラーメン','नूडल हाऊस','面馆 · NOODLES','OSTERIA','NEO RAMEN · 拉麵'],
+  'Sushi bar':['SUSHI','SUSHI BAR','寿司','सुशी बार','寿司料理','CRUDO BAR','KAI SUSHI · 壽司'],
+  'Izakaya':['IZAKAYA','IZAKAYA','居酒屋','तंदूर ढाबा','深夜烧烤','ENOTECA','SUBLANE · 居酒屋'],
+  'Bakery':['BOULANGERIE','BAKERY','パン屋','बेकरी व चहा','烘焙面包','FORNO · PANE','SYNTH BAKE'],
+  'Patisserie':['PÂTISSERIE','PATISSERIE','洋菓子','मिठाई घर · SWEETS','甜品工坊','PASTICCERIA','ECHO HI-FI · 音樂'],
+  'Convenience store':['ÉPICERIE EXPRESS','QUICK MART','コンビニ','किराणा स्टोअर','便民超市','ALIMENTARI','DRIP // 07'],
+  'Market':['MARCHÉ','MARKET','市場','बाजार · BAZAAR','生鲜超市','MERCATO','XCHANGI QUAY'],
+  'Restaurant':['RESTAURANT','RESTAURANT','食堂','दरबार भोजनालय','快餐 · DINING','TRATTORIA','TIDE · NOODLE'],
+  'Deli':['TRAITEUR','DELI','惣菜','चाट भांडार','熟食卤味','SALUMERIA','NIGHT DELI'],
+  'Bookstore':['LIBRAIRIE','BOOKS','書店','पुस्तक भांडार','书店 · BOOKS','LIBRERIA','DATA ARCHIVE'],
+  'Clothing store':['BOUTIQUE','APPAREL','衣料品','वस्त्र व साडी भांडार','服饰专卖','SARTORIA','CYBER WEAR'],
+  'Pharmacy':['PHARMACIE','PHARMACY','薬局','औषधालय · CHEMIST','大药房 · RX','FARMACIA','BIO-MED · 藥房'],
+  'Pub':['BRASSERIE','PUB','パブ','जिमखाना बार','手机维修 · TECH','BIRRERIA','ECHO HI-FI · 酒館'],
 };
 export function businessLabel(b:BusinessType,style:StyleKey){
-  return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:style==='style-g'?4:style==='style-h'?5:1];
+  return LABELS[b][style==='style-a'?0:style==='style-c'?2:style==='style-f'?3:style==='style-g'?4:style==='style-h'?5:style==='style-i'?6:1];
 }
 export function signIdentity(spec:BuildingSpec,style:StyleKey) {
   const names =
@@ -207,6 +207,7 @@ export function signIdentity(spec:BuildingSpec,style:StyleKey) {
     style==='style-e' ? ['LAUREL','PALM COURT','SOLANA','SUNSET'] :
     style==='style-f' ? ['काला घोडा','कोलाबा','मरीन ड्राईव्ह','मुंबई बाजार'] :
     style==='style-g' ? ['茶叶','快餐','手机维修','幸福百货'] :
+    style==='style-i' ? ['ECHO HI-FI','SUBLANE','TIDE HOTEL','XCHANGI QUAY','半月茶室','回聲音樂','DRIP // 07','ZAZI'] :
                         ['DA MARCO','TRASTEVERE','VIA ROMA','BELLA VITA'];
   const r=seeded(spec.seed);
   const baseColor =
@@ -217,6 +218,7 @@ export function signIdentity(spec:BuildingSpec,style:StyleKey) {
     style==='style-e' ? '#964b30' :
     style==='style-f' ? '#1f5656' :
     style==='style-g' ? '#22416b' :
+    style==='style-i' ? '#101824' :
                         '#6c2422';
-  return {name:names[Math.floor(r()*names.length)],label:businessLabel(spec.business,style),color:spec.business==='Convenience store'?'#17755a':spec.business==='Ramen shop'?'#9b3027':spec.business==='Sushi bar'?'#273955':spec.business==='Patisserie'?'#775665':spec.business==='Pharmacy'?'#287653':style==='style-g'&&spec.business==='Pub'?'#2e333c':style==='style-g'&&spec.business==='Restaurant'?'#383330':baseColor};
+  return {name:names[Math.floor(r()*names.length)],label:businessLabel(spec.business,style),color:style==='style-i'?'#101824':spec.business==='Convenience store'?'#17755a':spec.business==='Ramen shop'?'#9b3027':spec.business==='Sushi bar'?'#273955':spec.business==='Patisserie'?'#775665':spec.business==='Pharmacy'?'#287653':style==='style-g'&&spec.business==='Pub'?'#2e333c':style==='style-g'&&spec.business==='Restaurant'?'#383330':baseColor};
 }

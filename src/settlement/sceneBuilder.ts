@@ -545,6 +545,38 @@ function addLod2Building(
     batcher.addRotatedBox('roof', x, totalH + 0.35, z, w - 0.2, 0.45, d - 0.2, 0, rotY, 0, 2.2);
     batcher.addRotatedBox('steel', x, totalH + 0.95, z, w * 0.28, 0.9, d * 0.28, 0, rotY, 0, 1.5);
   }
+
+  // Cyberpunk Neo-Metro megatower exoskeletons, glowing wall billboards & twin industrial exhaust stacks!
+  if (style === 'style-i') {
+    // Bold dark-steel vertical exoskeleton corner columns
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const [ex, ez] = toWorld(sx * (w * 0.5 + 0.04), sz * (d * 0.5 + 0.04));
+        batcher.addRotatedBox('iron', ex, totalH * 0.5, ez, 0.42, totalH + 0.6, 0.42, 0, rotY, 0, 1.8);
+      }
+    }
+    // Glowing vertical wall billboards (VULP / ZAZ! YUZU / NISHI / ECHO) on upper facades
+    if (floors >= 4 && spec.seed % 2 === 0) {
+      const bMat: ShopMatKey = spec.seed % 4 === 0 ? 'projSignA' : 'projSignB';
+      const by = Math.min(totalH - 2.6, Math.max(5.5, totalH * 0.58));
+      const bh = Math.min(5.6, Math.max(3.2, totalH * 0.22));
+      const bw = Math.min(3.4, w * 0.46);
+      const [bx, bz] = toWorld(0, d * 0.5 + 0.16);
+      batcher.addRotatedBox('iron', bx, by, bz, bw + 0.24, bh + 0.24, 0.18, 0, rotY, 0, 1.2);
+      const [bx2, bz2] = toWorld(0, d * 0.5 + 0.27);
+      batcher.addRotatedBox(bMat, bx2, by, bz2, bw, bh, 0.04, 0, rotY, 0, 1.0);
+    }
+    // Twin industrial exhaust stacks + tall beacon comms mast
+    const [sx1, sz1] = toWorld(w * 0.22, -d * 0.20);
+    const [sx2, sz2] = toWorld(w * 0.22 + 0.85, -d * 0.16);
+    batcher.addCylinder('iron', sx1, totalH + 0.2, totalH + 3.8, sz1, 0.34, 0.28, 8);
+    batcher.addCylinder('iron', sx2, totalH + 0.2, totalH + 3.1, sz2, 0.28, 0.22, 8);
+    if (floors >= 7) {
+      const [ax, az] = toWorld(-w * 0.24, d * 0.18);
+      batcher.addCylinder('steel', ax, totalH + 0.2, totalH + 7.2, az, 0.10, 0.025, 6);
+      batcher.addBox('warmGlow', ax - 0.12, totalH + 7.05, az - 0.12, ax + 0.12, totalH + 7.38, az + 0.12, 0.5);
+    }
+  }
 }
 
 /** Lofted 3D sculpted maritime hull (pointed bow, curved sheerline, V-keel, stern transom & teak deck) */
@@ -2011,6 +2043,104 @@ function addRiverMarina(
   batcher.addRotatedBox('upperRoomWarm', bhX, 1.45, bhZ + 1.52, 2.2, 1.25, 0.08, 0, rotY, 0, 1.0);
 }
 
+/** Cyberpunk Neo-Metro City-Wide Elevated Monorail Viaduct Loop & High-Altitude Glass Skybridges between Megatowers */
+function addCyberpunkSkyways(
+  batcher: MaterialGeometryBatcher<ShopMatKey>,
+  settlement: SettlementSpec
+): void {
+  const { bounds, parcels, riverDef } = settlement;
+  const cx = (bounds.minX + bounds.maxX) * 0.5;
+  const cz = (bounds.minZ + bounds.maxZ) * 0.5;
+  const rx = Math.max(36, (bounds.maxX - bounds.minX) * 0.34);
+  const rz = Math.max(28, (bounds.maxZ - bounds.minZ) * 0.32);
+
+  // 1. Sweeping 48-segment Elevated Monorail / Skyway Loop curving high across the city & river!
+  const segs = 48;
+  const monoY = settlement.scale === 'City' ? 15.2 : 11.4;
+  for (let i = 0; i < segs; i++) {
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    const wobble0 = 1 + 0.12 * Math.sin(a0 * 3 + 0.4);
+    const wobble1 = 1 + 0.12 * Math.sin(a1 * 3 + 0.4);
+    const x0 = cx + Math.cos(a0) * rx * wobble0;
+    const z0 = cz + Math.sin(a0) * rz * wobble0;
+    const x1 = cx + Math.cos(a1) * rx * wobble1;
+    const z1 = cz + Math.sin(a1) * rz * wobble1;
+    const mx = (x0 + x1) * 0.5;
+    const mz = (z0 + z1) * 0.5;
+    const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.18;
+    const rotY = -Math.atan2(z1 - z0, x1 - x0);
+
+    // Heavy dark-steel monorail viaduct girder + bronze belly + twin side guardrails + underside LED strips
+    batcher.addRotatedBox('iron', mx, monoY, mz, segLen, 1.45, 3.6, 0, rotY, 0, 2.2);
+    batcher.addRotatedBox('accentWood', mx, monoY - 0.62, mz, segLen, 0.36, 3.85, 0, rotY, 0, 2.0);
+    const nx = Math.sin(rotY);
+    const nz = Math.cos(rotY);
+    batcher.addRotatedBox('trim', mx + nx * 1.65, monoY + 0.95, mz + nz * 1.65, segLen, 0.68, 0.24, 0, rotY, 0, 1.6);
+    batcher.addRotatedBox('trim', mx - nx * 1.65, monoY + 0.95, mz - nz * 1.65, segLen, 0.68, 0.24, 0, rotY, 0, 1.6);
+    if (i % 2 === 0) {
+      batcher.addRotatedBox('warmGlow', mx, monoY - 0.82, mz, segLen * 0.6, 0.10, 0.48, 0, rotY, 0, 1.0);
+    }
+
+    // Massive concrete & steel Y-pylons every 4 segments (skipping mid-river piers)
+    if (i % 4 === 0) {
+      const inRiver = riverDef.enabled && Math.abs(mz - sampleRiverCenterZ(riverDef, mx)) < riverDef.halfWidth + 2.0;
+      if (!inRiver) {
+        batcher.addCylinder('cornice', mx, -0.25, monoY - 2.6, mz, 0.72, 0.54, 10);
+        batcher.addOrientedCylinder('iron', [mx, monoY - 2.8, mz], [mx + nx * 1.4, monoY - 0.4, mz + nz * 1.4], 0.34, 0.28, 6);
+        batcher.addOrientedCylinder('iron', [mx, monoY - 2.8, mz], [mx - nx * 1.4, monoY - 0.4, mz - nz * 1.4], 0.34, 0.28, 6);
+      }
+    }
+  }
+
+  // 2. High-Altitude Enclosed Glass Skybridges ("VIVARIUM" / "ZAZI" style) linking tall neighboring megatowers
+  const tallParcels = parcels
+    .filter((p) => p.spec.floors >= (settlement.scale === 'City' ? 6 : 4))
+    .slice(0, 60);
+  const used = new Set<string>();
+  let bridgeCount = 0;
+  const maxBridges = settlement.scale === 'City' ? 14 : 7;
+
+  for (let i = 0; i < tallParcels.length && bridgeCount < maxBridges; i++) {
+    const a = tallParcels[i];
+    if (used.has(a.id)) continue;
+    let best: SettlementParcel | null = null;
+    let bestDist = Infinity;
+    for (let j = i + 1; j < tallParcels.length; j++) {
+      const b = tallParcels[j];
+      if (used.has(b.id)) continue;
+      const dist = Math.hypot(b.x - a.x, b.z - a.z);
+      if (dist >= 12 && dist <= 32 && dist < bestDist) {
+        bestDist = dist;
+        best = b;
+      }
+    }
+    if (!best) continue;
+    used.add(a.id);
+    used.add(best.id);
+
+    const hA = GROUND_STORY_H + (a.spec.floors - 1) * UPPER_STORY_H;
+    const hB = GROUND_STORY_H + (best.spec.floors - 1) * UPPER_STORY_H;
+    const by = Math.max(9.5, Math.min(hA, hB) * (0.62 + (bridgeCount % 3) * 0.10));
+    const mx = (a.x + best.x) * 0.5;
+    const mz = (a.z + best.z) * 0.5;
+    const rotY = -Math.atan2(best.z - a.z, best.x - a.x);
+    const len = bestDist;
+
+    // Enclosed dark-steel & glass skybridge tube + glowing bottom trim + mounted billboard!
+    batcher.addRotatedBox('iron', mx, by - 0.35, mz, len, 0.45, 2.8, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('upperGlass', mx, by + 1.05, mz, len, 2.35, 2.4, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('iron', mx, by + 2.38, mz, len, 0.38, 2.85, 0, rotY, 0, 2.0);
+    batcher.addRotatedBox('warmGlow', mx, by - 0.10, mz, len * 0.88, 0.14, 2.92, 0, rotY, 0, 1.0);
+    // Glowing billboard mounted at center of skybridge (ZAZI / VULP style)
+    const bMat: ShopMatKey = bridgeCount % 2 === 0 ? 'projSignA' : 'projSignB';
+    const nx = Math.sin(rotY);
+    const nz = Math.cos(rotY);
+    batcher.addRotatedBox(bMat, mx + nx * 1.52, by + 1.15, mz + nz * 1.52, Math.min(5.2, len * 0.35), 2.15, 0.10, 0, rotY, 0, 1.0);
+    bridgeCount++;
+  }
+}
+
 export function generateSettlementScene(
   settlement: SettlementSpec,
   style: StyleKey,
@@ -2674,6 +2804,11 @@ export function generateSettlementScene(
   // Super Bowl Mega-Stadium (City mode)
   if (settlement.superStadium) {
     addSuperBowlStadium(batcher, envBatcher, settlement.superStadium, style);
+  }
+
+  // Cyberpunk Neo-Metro Overhead Monorail Viaduct & High-Altitude Skybridges
+  if (style === 'style-i') {
+    addCyberpunkSkyways(batcher, settlement);
   }
 
   // Organic clustered woodland groves ringing the outskirts and foothills

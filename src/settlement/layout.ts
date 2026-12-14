@@ -348,22 +348,22 @@ function buildParcelSpec(
     maxF = zone === 'core' ? 3 : 2;
   } else if (isCity) {
     if (zone === 'core') {
-      minF = isHistoricLowRise ? 5 : style === 'style-e' ? 4 : 7;
-      maxF = isHistoricLowRise ? 7 : style === 'style-e' ? 8 : style === 'style-d' || style === 'style-c' || style === 'style-g' ? 16 : 12;
+      minF = isHistoricLowRise ? 5 : style === 'style-e' ? 4 : style === 'style-i' ? 9 : 7;
+      maxF = isHistoricLowRise ? 7 : style === 'style-e' ? 8 : style === 'style-i' ? 18 : style === 'style-d' || style === 'style-c' || style === 'style-g' ? 16 : 12;
     } else if (zone === 'commercial' || zone === 'riverside') {
-      minF = isHistoricLowRise ? 4 : 4;
-      maxF = isHistoricLowRise ? 6 : style === 'style-d' || style === 'style-g' ? 9 : 7;
+      minF = isHistoricLowRise ? 4 : style === 'style-i' ? 5 : 4;
+      maxF = isHistoricLowRise ? 6 : style === 'style-i' ? 11 : style === 'style-d' || style === 'style-g' ? 9 : 7;
     } else {
-      minF = 2;
-      maxF = isHistoricLowRise ? 5 : 5;
+      minF = style === 'style-i' ? 3 : 2;
+      maxF = isHistoricLowRise ? 5 : style === 'style-i' ? 7 : 5;
     }
   } else {
     if (zone === 'core') {
-      minF = style === 'style-e' ? 2 : 4;
-      maxF = style === 'style-e' ? 3 : style === 'style-d' || style === 'style-g' ? 6 : 5;
+      minF = style === 'style-e' ? 2 : style === 'style-i' ? 5 : 4;
+      maxF = style === 'style-e' ? 3 : style === 'style-i' ? 9 : style === 'style-d' || style === 'style-g' ? 6 : 5;
     } else if (zone === 'commercial' || zone === 'riverside') {
-      minF = style === 'style-e' ? 2 : 3;
-      maxF = style === 'style-e' ? 3 : 5;
+      minF = style === 'style-e' ? 2 : style === 'style-i' ? 4 : 3;
+      maxF = style === 'style-e' ? 3 : style === 'style-i' ? 7 : 5;
     } else {
       minF = style === 'style-e' ? 1 : 2;
       maxF = style === 'style-e' ? 3 : 4;
@@ -438,6 +438,7 @@ function religiousLandmarkForStyle(style: StyleKey, isVillage: boolean): { kind:
   if (style === 'style-h') return { kind: 'cathedral', label: isVillage ? 'Chiesa' : 'Basilica Cathedral' };
   if (style === 'style-c') return { kind: 'shrine', label: isVillage ? 'Shinto Shrine' : 'Japanese Temple' };
   if (style === 'style-g') return { kind: 'pagoda', label: isVillage ? 'Temple Pavilion' : 'Chinese Temple' };
+  if (style === 'style-i') return { kind: 'pagoda', label: 'Neo-Cyber Pagoda' };
   if (style === 'style-f') return { kind: 'hindu_temple', label: isVillage ? 'Village Mandir' : 'Hindu Temple' };
   if (style === 'style-e') return { kind: 'church', label: 'Spanish Mission Church' };
   return { kind: 'church', label: isVillage ? 'Parish Church' : 'Historic Church' };
