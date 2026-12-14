@@ -10,6 +10,7 @@ export type FirearmArchetype =
   | 'pistol'
   | 'revolver'
   | 'scifi-railgun'
+  | 'scifi-blaster'
   | 'lmg'
   | 'rpg';
 
@@ -176,6 +177,7 @@ export const FIREARM_ARCHETYPES: { id: FirearmArchetype; label: string }[] = [
   { id: 'pistol', label: 'Tactical Pistol' },
   { id: 'revolver', label: 'Magnum Revolver' },
   { id: 'scifi-railgun', label: 'Sci-Fi Railgun' },
+  { id: 'scifi-blaster', label: 'Sci-Fi Blaster' },
   { id: 'lmg', label: 'Heavy LMG' },
   { id: 'rpg', label: 'RPG Launcher' },
 ];

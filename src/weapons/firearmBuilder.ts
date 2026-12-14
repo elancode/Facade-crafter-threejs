@@ -423,6 +423,225 @@ function buildRPGLauncher(
   return { root, parts, partInfos, sockets, collisions, usedSlots };
 }
 
+function buildSciFiBlaster(
+  spec: WeaponSpec,
+  materials: Record<WeaponMatKey, THREE.Material>
+): FirearmRawBuild {
+  const lod = spec.lod;
+  const rand = seededPrng(spec.seed + 9091);
+  const segs = lodSegs(lod, 20, 12, 8);
+
+  const recB = new WeaponPartBatcher(lod);
+  const barrelB = new WeaponPartBatcher(lod);
+  const muzzleB = new WeaponPartBatcher(lod);
+  const magB = new WeaponPartBatcher(lod);
+  const gripB = new WeaponPartBatcher(lod);
+  const triggerB = new WeaponPartBatcher(lod);
+  const boltB = new WeaponPartBatcher(lod);
+  const opticB = new WeaponPartBatcher(lod);
+  const underB = new WeaponPartBatcher(lod);
+
+  const barrelLen = Math.max(0.14, Math.min(0.42, spec.barrelLengthCm / 100));
+  const recMinX = -0.072;
+  const recMaxX = 0.145;
+  const recBotY = 0.04;
+  const recTopY = 0.118;
+  const recHalfW = 0.022;
+  const bY = 0.088;
+  const barrelEndX = recMaxX + barrelLen;
+  const finCount = Math.max(4, Math.min(9, Math.floor(barrelLen / 0.026)));
+  const accentVariant = rand() > 0.5;
+
+  // 1. SCULPTED ANGULAR SCI-FI CHASSIS (SM_Receiver)
+  recB.addExtrudedXY(
+    'receiver',
+    [
+      [recMinX - 0.014, recBotY + 0.012],
+      [recMaxX + 0.012, recBotY + 0.004],
+      [recMaxX + 0.024, recTopY - 0.024],
+      [recMaxX + 0.004, recTopY],
+      [recMinX + 0.012, recTopY],
+      [recMinX - 0.018, recTopY - 0.024],
+    ],
+    recHalfW * 2.0,
+    0,
+    0.0035
+  );
+  // Lower sculpted cyber-frame & angular dustcover chin
+  recB.addExtrudedXY(
+    'polymer',
+    [
+      [recMinX + 0.008, recBotY - 0.002],
+      [recMaxX + 0.042, recBotY - 0.002],
+      [recMaxX + 0.056, recBotY + 0.02],
+      [recMinX + 0.002, recBotY + 0.024],
+    ],
+    recHalfW * 1.72,
+    0,
+    0.0025
+  );
+  // Glowing side charge-meter bars on both flanks
+  for (let i = 0; i < 4; i++) {
+    const cx = -0.025 + i * 0.022;
+    recB.addBox('emissive', cx, bY - 0.006, -recHalfW - 0.0014, cx + 0.013, bY + 0.004, recHalfW + 0.0014, 0.1);
+  }
+  // Accent metallic shoulder armor cheek plates
+  recB.addMachinedBox('accent', recMinX + 0.01, recTopY - 0.018, -recHalfW * 1.08, recMaxX - 0.015, recTopY - 0.006, recHalfW * 1.08, 0.0015);
+  // Top sleek rib rail
+  recB.addPicatinnyRail('railDark', recMinX + 0.018, recMaxX - 0.004, recTopY, 'top');
+
+  // 2. FLOATING ACCELERATOR BARREL, HEAT-SINK COOLING FINS & TWIN PRONGS (SM_Barrel)
+  // Glowing central plasma conduit core
+  barrelB.addCylinderX('emissive', recMaxX - 0.01, barrelEndX - 0.008, bY, 0, 0.0072, 0.0072, segs);
+  // Inner slotted containment sleeve
+  barrelB.addHollowTubeX('barrelSteel', recMaxX - 0.005, barrelEndX - 0.035, bY, 0, 0.0125, 0.0085, segs);
+  // Stacked radial cooling fins along the barrel
+  if (lod < 2) {
+    for (let i = 0; i < finCount; i++) {
+      const fx = recMaxX + 0.018 + (i / finCount) * (barrelLen - 0.055);
+      const finR = 0.021 - (i / finCount) * 0.003;
+      barrelB.addCylinderX(
+        i % 2 === 0 ? 'railDark' : 'receiver',
+        fx,
+        fx + 0.007,
+        bY,
+        0,
+        finR,
+        finR,
+        lodSegs(lod, 8, 6, 6)
+      );
+    }
+  }
+  // Upper & lower floating magnetic rail prongs flanking the plasma core
+  const prongEndX = barrelEndX + 0.028;
+  barrelB.addMachinedBox('receiver', recMaxX, bY + 0.016, -0.012, prongEndX, bY + 0.026, 0.012, 0.002);
+  barrelB.addMachinedBox('polymer', recMaxX + 0.01, bY - 0.028, -0.013, prongEndX - 0.012, bY - 0.016, 0.013, 0.002);
+  // Glowing plasma energy strips along inner prong faces
+  barrelB.addBox('emissive', recMaxX + 0.02, bY + 0.014, -0.005, prongEndX - 0.006, bY + 0.017, 0.005, 0.1);
+  barrelB.addBox('emissive', recMaxX + 0.02, bY - 0.017, -0.005, prongEndX - 0.018, bY - 0.014, 0.005, 0.1);
+
+  // 3. ION FOCUS EMITTER NOZZLE (SM_Muzzle - explodes forward!)
+  const muzzleLen = spec.muzzle === 'suppressor' ? 0.11 : 0.044;
+  const muzzleTipX = barrelEndX + muzzleLen;
+  muzzleB.addHollowTubeX('chrome', barrelEndX - 0.008, barrelEndX + 0.016, bY, 0, 0.017, 0.01, segs);
+  muzzleB.addHollowTubeX('railDark', barrelEndX + 0.014, muzzleTipX, bY, 0, 0.021, 0.0125, segs);
+  muzzleB.addCylinderX('emissive', muzzleTipX - 0.012, muzzleTipX - 0.002, bY, 0, 0.0135, 0.0135, segs);
+  if (accentVariant) {
+    muzzleB.addCylinderX('brass', barrelEndX + 0.008, barrelEndX + 0.018, bY, 0, 0.0195, 0.0195, segs);
+  }
+
+  // 4. TOP-REAR ANIMATED HEAT-VENT SLIDE (SM_BoltOrSlide)
+  boltB.addMachinedBox('chrome', recMinX + 0.008, recTopY - 0.01, -0.014, 0.045, recTopY + 0.006, 0.014, 0.0015);
+  boltB.addBox('emissive', recMinX + 0.016, recTopY + 0.003, -0.008, 0.036, recTopY + 0.007, 0.008, 0.1);
+
+  // 5. SIDE-MOUNTED / BOTTOM PLASMA POWER CELL (SM_Magazine - animatable!)
+  const magX = 0.088;
+  const magTopY = recBotY + 0.002;
+  const magBotY = magTopY - (spec.magazine === 'extended' ? 0.11 : 0.078);
+  magB.addMachinedBox('polymer', magX - 0.024, magBotY, -0.017, magX + 0.024, magTopY, 0.017, 0.0025);
+  magB.addCylinderX('emissive', magX - 0.018, magX + 0.018, (magTopY + magBotY) * 0.5, 0, 0.0185, 0.0185, segs);
+  magB.addMachinedBox('brass', magX - 0.026, magBotY - 0.008, -0.018, magX + 0.026, magBotY + 0.006, 0.018, 0.0015);
+
+  // 6. ERGONOMIC CYBER GRIP & TRIGGER (Origin (0,0,0) = palm center!)
+  gripB.addExtrudedXY(
+    'grip',
+    [
+      [-0.016, recBotY + 0.008],
+      [0.022, recBotY + 0.008],
+      [0.01, 0.002],
+      [-0.006, -0.058],
+      [-0.042, -0.064],
+      [-0.032, 0.006],
+    ],
+    0.032,
+    0,
+    0.004
+  );
+  // Glowing grip spine strip + metallic baseplate
+  gripB.addBox('emissive', -0.036, -0.048, -0.004, -0.024, 0.008, 0.004, 0.1);
+  gripB.addMachinedBox('accent', -0.044, -0.072, -0.017, -0.004, -0.058, 0.017, 0.002);
+
+  // Futuristic angular trigger guard + glowing trigger
+  recB.addBox('receiver', 0.006, recBotY - 0.034, -0.007, 0.064, recBotY - 0.027, 0.007, 0.15);
+  recB.addOrientedCylinder('receiver', [0.062, recBotY - 0.03, 0], [0.074, recBotY + 0.002, 0], 0.004, 0.004, 8);
+  triggerB.addExtrudedXY(
+    'emissive',
+    [
+      [0.036, recBotY + 0.002],
+      [0.043, recBotY + 0.002],
+      [0.038, recBotY - 0.022],
+      [0.031, recBotY - 0.022],
+    ],
+    0.006,
+    0,
+    0.0008
+  );
+
+  // 7. HOLOGRAPHIC TARGETING VISOR (SM_Optic)
+  const railTopY = recTopY + 0.007;
+  const opticX = 0.03;
+  const adsY = railTopY + 0.028;
+  opticB.addMachinedBox('railDark', opticX - 0.036, railTopY, -0.016, opticX + 0.038, railTopY + 0.011, 0.016, 0.0015);
+  if (spec.optic === 'iron') {
+    opticB.addMachinedBox('receiver', recMinX + 0.02, railTopY, -0.012, recMinX + 0.036, railTopY + 0.022, 0.012, 0.001);
+    opticB.addBox('emissive', barrelEndX - 0.02, bY + 0.026, -0.003, barrelEndX - 0.012, bY + 0.036, 0.003, 0.1);
+  } else {
+    // Sleek open-arch holographic sci-fi visor
+    opticB.addMachinedBox('receiver', opticX - 0.028, railTopY + 0.01, -0.02, opticX + 0.028, railTopY + 0.044, -0.015, 0.0015);
+    opticB.addMachinedBox('receiver', opticX - 0.028, railTopY + 0.01, 0.015, opticX + 0.028, railTopY + 0.044, 0.02, 0.0015);
+    opticB.addMachinedBox('accent', opticX - 0.028, railTopY + 0.041, -0.02, opticX + 0.028, railTopY + 0.046, 0.02, 0.0015);
+    opticB.addBox('opticLens', opticX - 0.002, railTopY + 0.014, -0.014, opticX + 0.002, railTopY + 0.04, 0.014, 0.1);
+    opticB.addBox('emissive', opticX - 0.003, railTopY + 0.026, -0.002, opticX + 0.003, railTopY + 0.029, 0.002, 0.1);
+  }
+
+  // 8. UNDERBARREL STABILIZER / LASER MODULE (SM_Underbarrel)
+  const underX = recMaxX + Math.min(0.06, barrelLen * 0.35);
+  const underY = bY - 0.028;
+  if (spec.underbarrel !== 'none') {
+    underB.addMachinedBox('railDark', underX - 0.04, underY - 0.024, -0.013, underX + 0.04, underY + 0.002, 0.013, 0.002);
+    underB.addCylinderX('emissive', underX + 0.036, underX + 0.046, underY - 0.012, 0, 0.006, 0.006, 10);
+  }
+
+  const partSpecs: ModularPartSpec[] = [
+    { name: 'SM_Receiver', role: 'Sculpted Blaster Chassis', animatable: false, explodeOffset: [0, 0, 0], batcher: recB },
+    { name: 'SM_Barrel', role: 'Plasma Conduit & Cooling Fins', animatable: false, explodeOffset: [0.08, 0.01, 0], batcher: barrelB },
+    { name: 'SM_Muzzle', role: 'Ion Focus Emitter Nozzle', animatable: false, explodeOffset: [0.17, 0.01, 0], batcher: muzzleB },
+    { name: 'SM_BoltOrSlide', role: 'Animated Thermal Vent Slide', animatable: true, explodeOffset: [-0.04, 0.055, 0], batcher: boltB },
+    { name: 'SM_Magazine', role: 'Plasma Power Cell', animatable: true, explodeOffset: [0.02, -0.11, 0], batcher: magB },
+    { name: 'SM_Grip', role: 'Cyber Grip & Spine', animatable: false, explodeOffset: [-0.02, -0.075, 0], batcher: gripB },
+    { name: 'SM_Trigger', role: 'Energy Trigger', animatable: true, explodeOffset: [0.01, -0.05, 0], batcher: triggerB },
+    { name: 'SM_Optic', role: 'Holo Targeting Visor', animatable: false, explodeOffset: [0, 0.085, 0], batcher: opticB },
+    { name: 'SM_Underbarrel', role: 'Underbarrel Laser Module', animatable: false, explodeOffset: [0.05, -0.09, 0], batcher: underB },
+  ];
+
+  const { root, parts, partInfos, usedSlots } = buildModularPartsGroup(partSpecs, materials);
+
+  const sockets: WeaponSocket[] = [
+    { name: 'SOCKET_Grip', role: 'grip', position: [0, 0, 0], rotation: [0, 0, 0], color: '#10b981' },
+    { name: 'SOCKET_Muzzle', role: 'muzzle', position: [muzzleTipX, bY, 0], rotation: [0, 0, 0], color: '#ef4444' },
+    { name: 'SOCKET_Optic', role: 'optic', position: [opticX, railTopY, 0], rotation: [0, 0, 0], color: '#3b82f6' },
+    { name: 'SOCKET_ADS', role: 'ads', position: [opticX - 0.075, adsY, 0], rotation: [0, 0, 0], color: '#8b5cf6' },
+    { name: 'SOCKET_EjectionPort', role: 'ejection', position: [0.01, recTopY + 0.008, 0], rotation: [0, 0, Math.PI * 0.5], color: '#f59e0b' },
+    { name: 'SOCKET_Magazine', role: 'magazine', position: [magX, magTopY - 0.02, 0], rotation: [0, 0, 0], color: '#06b6d4' },
+    { name: 'SOCKET_Underbarrel', role: 'underbarrel', position: [underX, underY, 0], rotation: [0, 0, 0], color: '#ec4899' },
+  ];
+
+  const collisions: WeaponCollisionBox[] = [
+    {
+      name: 'UBX_BlasterBody_01',
+      center: [(recMinX + muzzleTipX) * 0.5, (recBotY + recTopY) * 0.5, 0],
+      size: [Math.max(0.12, muzzleTipX - recMinX), Math.max(0.06, recTopY - recBotY + 0.015), recHalfW * 2.3],
+    },
+    {
+      name: 'UBX_GripAndCell_02',
+      center: [0.025, (recBotY + Math.min(-0.068, magBotY)) * 0.5, 0],
+      size: [0.15, recBotY - Math.min(-0.068, magBotY), 0.048],
+    },
+  ];
+
+  return { root, parts, partInfos, sockets, collisions, usedSlots };
+}
+
 export function buildFirearm(
   spec: WeaponSpec,
   materials: Record<WeaponMatKey, THREE.Material>
@@ -430,6 +649,9 @@ export function buildFirearm(
   const arch = spec.archetype as FirearmArchetype;
   if (arch === 'rpg') {
     return buildRPGLauncher(spec, materials);
+  }
+  if (arch === 'scifi-blaster') {
+    return buildSciFiBlaster(spec, materials);
   }
   const rand = seededPrng(spec.seed + 1337);
   const L = getArchetypeLayout(arch, spec);

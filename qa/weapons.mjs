@@ -58,7 +58,7 @@ try {
     ...FIREARM_ARCHETYPES.map((a) => a.id),
     ...MELEE_ARCHETYPES.map((a) => a.id),
   ];
-  assert.equal(allArchetypes.length, 13);
+  assert.equal(allArchetypes.length, 14);
 
   for (const arch of allArchetypes) {
     const baseSpec = defaultSpecForArchetype(arch);

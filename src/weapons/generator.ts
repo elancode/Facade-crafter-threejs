@@ -374,6 +374,43 @@ export const WEAPON_PRESETS: WeaponPreset[] = [
       pivotMode: 'grip-origin',
     },
   },
+  {
+    id: 'nova-blaster',
+    label: 'Nova-X Plasma Blaster',
+    shortLabel: 'Blaster',
+    category: 'firearm',
+    spec: {
+      name: 'NovaX_Blaster',
+      seed: 42088,
+      category: 'firearm',
+      archetype: 'scifi-blaster',
+      barrelLengthCm: 24,
+      barrelProfile: 'rail',
+      muzzle: 'compensator',
+      receiverStyle: 'futuristic',
+      handguard: 'ventilated',
+      stock: 'none',
+      magazine: 'energy-cell',
+      optic: 'holo',
+      underbarrel: 'laser',
+      bladeLengthCm: 78,
+      bladeWidthCm: 5.5,
+      bladeThicknessCm: 0.9,
+      bladeProfile: 'energy-split',
+      fuller: false,
+      guardStyle: 'minimal',
+      gripStyle: 'tech-spine',
+      gripLengthCm: 24,
+      pommelStyle: 'hex-tech',
+      finish: 'cyber-neon',
+      wear: 8,
+      accentColor: '#f97316',
+      emissiveColor: '#38bdf8',
+      emissiveStrength: 1.9,
+      lod: 0,
+      pivotMode: 'grip-origin',
+    },
+  },
 ];
 
 export function defaultSpecForArchetype(archetype: WeaponArchetype, base?: WeaponSpec): WeaponSpec {
@@ -415,6 +452,8 @@ export function defaultSpecForArchetype(archetype: WeaponArchetype, base?: Weapo
       return { ...baseSpec, name: 'Magnum_Revolver', barrelLengthCm: 17, barrelProfile: 'heavy', muzzle: 'none', receiverStyle: 'compact', handguard: 'wood', stock: 'none', magazine: 'standard', optic: 'iron', underbarrel: 'none' };
     case 'scifi-railgun':
       return { ...baseSpec, name: 'Pulse_Railgun', barrelLengthCm: 52, barrelProfile: 'rail', muzzle: 'brake', receiverStyle: 'futuristic', handguard: 'ventilated', stock: 'skeleton', magazine: 'energy-cell', optic: 'acog', underbarrel: 'laser', finish: 'cyber-neon', emissiveColor: '#22d3ee', emissiveStrength: 1.8 };
+    case 'scifi-blaster':
+      return { ...baseSpec, name: 'NovaX_Blaster', barrelLengthCm: 24, barrelProfile: 'rail', muzzle: 'compensator', receiverStyle: 'futuristic', handguard: 'ventilated', stock: 'none', magazine: 'energy-cell', optic: 'holo', underbarrel: 'laser', finish: 'cyber-neon', accentColor: '#f97316', emissiveColor: '#38bdf8', emissiveStrength: 1.9 };
     case 'lmg':
       return { ...baseSpec, name: 'Heavy_LMG', barrelLengthCm: 54, barrelProfile: 'shrouded', muzzle: 'brake', receiverStyle: 'stamped', handguard: 'quad-rail', stock: 'fixed', magazine: 'drum', optic: 'acog', underbarrel: 'bipod' };
     case 'rpg':
@@ -434,7 +473,7 @@ export function randomizeWeaponSpec(current: WeaponSpec, newSeed: number, lockAr
   const rand = seededPrng(newSeed);
   const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)];
 
-  const allFirearms: FirearmArchetype[] = ['assault-rifle', 'smg', 'sniper-rifle', 'shotgun', 'pistol', 'revolver', 'scifi-railgun', 'lmg', 'rpg'];
+  const allFirearms: FirearmArchetype[] = ['assault-rifle', 'smg', 'sniper-rifle', 'shotgun', 'pistol', 'revolver', 'scifi-railgun', 'scifi-blaster', 'lmg', 'rpg'];
   const allMelees: MeleeArchetype[] = ['sword', 'battle-axe', 'combat-knife', 'war-hammer'];
   const archetype: WeaponArchetype = lockArchetype
     ? current.archetype
