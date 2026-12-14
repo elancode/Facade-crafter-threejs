@@ -22,7 +22,9 @@ import {
   Sparkles,
   Sun,
   Swords,
+  Target,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import type {
   GPUBackendKind,
@@ -884,15 +886,18 @@ export interface WeaponViewportOverlayProps {
   showCollisions: boolean;
   showGrid: boolean;
   showWireframe: boolean;
+  showTarget: boolean;
   exploded: boolean;
   turntable: boolean;
   socketBadges: ProjectedSocketBadge[];
+  onFire: () => void;
   onMood: (m: WeaponLightingMood) => void;
   onCameraPreset: (p: WeaponCameraPreset) => void;
   onToggleSockets: () => void;
   onToggleCollisions: () => void;
   onToggleGrid: () => void;
   onToggleWireframe: () => void;
+  onToggleTarget: () => void;
   onToggleExploded: () => void;
   onToggleTurntable: () => void;
   onLodChange: (lod: WeaponLODLevel) => void;
@@ -908,19 +913,23 @@ export const WeaponViewportOverlay: React.FC<WeaponViewportOverlayProps> = ({
   showCollisions,
   showGrid,
   showWireframe,
+  showTarget,
   exploded,
   turntable,
   socketBadges,
+  onFire,
   onMood,
   onCameraPreset,
   onToggleSockets,
   onToggleCollisions,
   onToggleGrid,
   onToggleWireframe,
+  onToggleTarget,
   onToggleExploded,
   onToggleTurntable,
   onLodChange,
 }) => {
+  const isMelee = categoryForArchetype(spec.archetype) === 'melee';
   return (
     <>
       {showSockets && socketBadges.length > 0 && (
@@ -980,6 +989,29 @@ export const WeaponViewportOverlay: React.FC<WeaponViewportOverlayProps> = ({
       </div>
 
       <div className="bottom-dock" role="toolbar" aria-label="Weapon Viewport Controls">
+        <button
+          type="button"
+          className="dock-btn weapon-fire-btn"
+          onClick={onFire}
+          title={isMelee ? 'Swing melee weapon (Space)' : 'Fire weapon (Space)'}
+        >
+          <Zap size={13} />
+          <span>{isMelee ? 'Swing' : 'Fire'}</span>
+          <span className="kbd-hint">Space</span>
+        </button>
+
+        <button
+          type="button"
+          className={`dock-btn ${showTarget ? 'active' : ''}`}
+          onClick={onToggleTarget}
+          title="Toggle downrange armored steel shooting target"
+        >
+          <Target size={13} />
+          <span>Target</span>
+        </button>
+
+        <div className="dock-sep" />
+
         <button
           type="button"
           className={`dock-btn ${mood === 'studio' ? 'active' : ''}`}

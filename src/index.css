@@ -1626,3 +1626,23 @@ body,
   flex-shrink: 0;
 }
 
+.dock-btn.weapon-fire-btn {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 5px 10px;
+}
+
+.dock-btn.weapon-fire-btn:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.dock-btn.weapon-fire-btn .kbd-hint {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-color: transparent;
+}
+

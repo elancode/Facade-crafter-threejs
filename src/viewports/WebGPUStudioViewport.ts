@@ -41,6 +41,7 @@ import { sampleRiverCenterZ, type SettlementSpec } from '../settlement/types';
 import { TextureLoadProgress } from '../building/pbrHelpers';
 import { generateWeapon } from '../weapons/generator';
 import { WeaponMaterialLibrary } from '../weapons/materials';
+import { WeaponFXSystem } from '../weapons/WeaponFXSystem';
 import type {
   WeaponBuildResult,
   WeaponCameraPreset,
@@ -281,6 +282,7 @@ export class WebGPUStudioViewport {
   private weaponGridGroup = new THREE.Group();
   private weaponOriginAxes: THREE.AxesHelper;
   private weaponMaterials = new WeaponMaterialLibrary();
+  private weaponFX = new WeaponFXSystem();
   private weaponCallbacks: WeaponStudioCallbacks = {};
   private currentWeaponBuild: WeaponBuildResult | null = null;
   private weaponMood: WeaponLightingMood = 'studio';
@@ -433,6 +435,7 @@ export class WebGPUStudioViewport {
     this.weaponAnchor.add(this.weaponOriginAxes);
     this.weaponRoot.add(this.weaponAnchor);
     this.weaponRoot.add(this.weaponGridGroup);
+    this.weaponRoot.add(this.weaponFX.group);
     this.scene.add(this.weaponRoot);
     this.rebuildWeaponGrid();
 
@@ -1208,6 +1211,7 @@ export class WebGPUStudioViewport {
     this.weaponCollisionOverlayGroup.visible = this.weaponShowCollisions;
 
     this.applyWeaponExplodeOffset(this.weaponExplodeAmount);
+    this.weaponFX.bindWeapon(spec, build, this.weaponAnchor);
 
     if (this.studioMode === 'weapons') {
       this.positionWeaponLights();
@@ -1219,6 +1223,15 @@ export class WebGPUStudioViewport {
 
     this.weaponCallbacks.onBuildUpdated?.(build);
     return build;
+  }
+
+  public fireWeapon(): void {
+    if (this.studioMode !== 'weapons') return;
+    this.weaponFX.fire();
+  }
+
+  public setWeaponTargetVisible(visible: boolean): void {
+    this.weaponFX.setTargetVisible(visible);
   }
 
   public getCurrentWeaponBuild(): WeaponBuildResult | null {
@@ -1400,6 +1413,7 @@ export class WebGPUStudioViewport {
       if (this.weaponTurntable) {
         this.weaponAnchor.rotation.y += dt * 0.45;
       }
+      this.weaponFX.update(dt);
     }
 
     if (this.studioMode === 'architecture' && this.isSettlementActive && this.pressedKeys.size > 0) {
@@ -1629,6 +1643,7 @@ export class WebGPUStudioViewport {
     this.clearOverlayDisposing(this.weaponGridGroup);
     this.weaponOriginAxes.dispose();
     this.weaponMaterials.dispose();
+    this.weaponFX.dispose();
 
     for (const tex of this.hdriCache.values()) tex.dispose();
     this.hdriCache.clear();

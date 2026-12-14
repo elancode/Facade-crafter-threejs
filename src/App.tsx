@@ -153,6 +153,7 @@ export const App: React.FC = () => {
   const [weaponShowCollisions, setWeaponShowCollisions] = useState<boolean>(false);
   const [weaponShowGrid, setWeaponShowGrid] = useState<boolean>(true);
   const [weaponShowWireframe, setWeaponShowWireframe] = useState<boolean>(false);
+  const [weaponShowTarget, setWeaponShowTarget] = useState<boolean>(true);
   const [weaponExploded, setWeaponExploded] = useState<boolean>(false);
   const [weaponTurntable, setWeaponTurntable] = useState<boolean>(false);
   const [weaponSocketBadges, setWeaponSocketBadges] = useState<ProjectedSocketBadge[]>([]);
@@ -352,8 +353,13 @@ export const App: React.FC = () => {
   useEffect(() => { studioVpRef.current?.setWeaponShowCollisions(weaponShowCollisions); }, [weaponShowCollisions]);
   useEffect(() => { studioVpRef.current?.setWeaponShowGrid(weaponShowGrid); }, [weaponShowGrid]);
   useEffect(() => { studioVpRef.current?.setWeaponShowWireframe(weaponShowWireframe); }, [weaponShowWireframe]);
+  useEffect(() => { studioVpRef.current?.setWeaponTargetVisible(weaponShowTarget); }, [weaponShowTarget]);
   useEffect(() => { studioVpRef.current?.setWeaponExploded(weaponExploded); }, [weaponExploded]);
   useEffect(() => { studioVpRef.current?.setWeaponTurntable(weaponTurntable); }, [weaponTurntable]);
+
+  const handleFireWeapon = useCallback(() => {
+    studioVpRef.current?.fireWeapon();
+  }, []);
 
   const handleWeaponCameraPreset = useCallback((preset: WeaponCameraPreset) => {
     setWeaponCameraPreset(preset);
@@ -858,6 +864,19 @@ export const App: React.FC = () => {
   ]);
 
   useEffect(() => {
+    if (appMode !== 'weapons') return;
+    const onWeaponKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        studioVpRef.current?.fireWeapon();
+      }
+    };
+    window.addEventListener('keydown', onWeaponKeyDown);
+    return () => window.removeEventListener('keydown', onWeaponKeyDown);
+  }, [appMode]);
+
+  useEffect(() => {
     if (appMode !== 'architecture' || settlementSpec) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
@@ -1039,15 +1058,18 @@ export const App: React.FC = () => {
                 showCollisions={weaponShowCollisions}
                 showGrid={weaponShowGrid}
                 showWireframe={weaponShowWireframe}
+                showTarget={weaponShowTarget}
                 exploded={weaponExploded}
                 turntable={weaponTurntable}
                 socketBadges={weaponSocketBadges}
+                onFire={handleFireWeapon}
                 onMood={setWeaponMood}
                 onCameraPreset={handleWeaponCameraPreset}
                 onToggleSockets={() => setWeaponShowSockets((v) => !v)}
                 onToggleCollisions={() => setWeaponShowCollisions((v) => !v)}
                 onToggleGrid={() => setWeaponShowGrid((v) => !v)}
                 onToggleWireframe={() => setWeaponShowWireframe((v) => !v)}
+                onToggleTarget={() => setWeaponShowTarget((v) => !v)}
                 onToggleExploded={() => setWeaponExploded((v) => !v)}
                 onToggleTurntable={() => setWeaponTurntable((v) => !v)}
                 onLodChange={handleWeaponLodChange}
