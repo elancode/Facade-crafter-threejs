@@ -661,7 +661,7 @@ function addWoodenPierAndBoat(
   batcher.addRotatedBox('trim', bx, -0.24, bz, 0.35, 0.08, 0.98, 0, yaw, 0, 1.0);
 }
 
-/** Arbitrary-angle arched masonry bridge with flanking stone sidewalks, balustrade piers & cutwater pier */
+/** Smooth continuous twin-arch masonry bridge with sloped decks, curved arch spandrels, balustrades & cutwater pier */
 function addConnectedBridge(
   batcher: MaterialGeometryBatcher<ShopMatKey>,
   envBatcher: MaterialGeometryBatcher<EnvMatKey>,
@@ -680,88 +680,188 @@ function addConnectedBridge(
   const nz = tx;
   const rotY = Math.atan2(tx, tz);
   const hw = br.width * 0.5 + 0.55;
-  const totalW = hw * 2;
-  const segs = 12;
-  const archRise = 0.85;
-  const walkW = 0.92;
-  const roadHW = Math.max(1.4, hw - walkW - 0.32);
+  const segs = 20;
+  const archRise = 0.78;
+  const walkW = 0.96;
+  const roadHW = Math.max(1.4, hw - walkW - 0.24);
+  const paraIn = hw - 0.28;
+  const paraOut = hw;
+
+  // Smooth deck profile y(t) and graceful twin semicircular arch soffit curve soffitY(t)
+  const deckY = (t: number) => -0.10 + Math.sin(t * Math.PI) * archRise;
+  const soffitY = (t: number) => {
+    // Two graceful arches meeting at t = 0.5 (mid-river cutwater pier)
+    const u = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+    const archCurve = Math.sin(u * Math.PI);
+    return -1.05 + archCurve * (0.72 + Math.sin(t * Math.PI) * 0.42);
+  };
 
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs;
     const t1 = (i + 1) / segs;
     const tm = (t0 + t1) * 0.5;
-    const segLen = span / segs + 0.08;
-    const cx = br.x0 + dx * tm;
-    const cz = br.z0 + dz * tm;
-    const y0 = -0.10 + Math.sin(t0 * Math.PI) * archRise;
-    const y1 = -0.10 + Math.sin(t1 * Math.PI) * archRise;
-    const ym = (y0 + y1) * 0.5;
-
     const p0x = br.x0 + dx * t0;
     const p0z = br.z0 + dz * t0;
     const p1x = br.x0 + dx * t1;
     const p1z = br.z0 + dz * t1;
+    const y0 = deckY(t0);
+    const y1 = deckY(t1);
+    const s0 = Math.min(y0 - 0.26, soffitY(t0));
+    const s1 = Math.min(y1 - 0.26, soffitY(t1));
 
-    // Central asphalt roadway deck
+    // 1. Continuous sloped asphalt roadway deck
     batcher.addQuad(
       'street',
-      [p0x - nx * roadHW, y0 + 0.06, p0z - nz * roadHW],
-      [p0x + nx * roadHW, y0 + 0.06, p0z + nz * roadHW],
-      [p1x + nx * roadHW, y1 + 0.06, p1z + nz * roadHW],
-      [p1x - nx * roadHW, y1 + 0.06, p1z - nz * roadHW],
-      3.0,
-      3.0
+      [p0x - nx * roadHW, y0 + 0.04, p0z - nz * roadHW],
+      [p0x + nx * roadHW, y0 + 0.04, p0z + nz * roadHW],
+      [p1x + nx * roadHW, y1 + 0.04, p1z + nz * roadHW],
+      [p1x - nx * roadHW, y1 + 0.04, p1z - nz * roadHW],
+      2.4,
+      2.4
     );
 
-    // Flanking raised stone pedestrian sidewalks
-    for (const side of [-1, 1]) {
-      const innerOff = roadHW;
-      const outerOff = hw - 0.34;
-      const wMid = (innerOff + outerOff) * 0.5;
-      const sx = cx + nx * side * wMid;
-      const sz = cz + nz * side * wMid;
-      batcher.addRotatedBox('sidewalk', sx, ym + 0.14, sz, outerOff - innerOff + 0.06, 0.16, segLen, 0, rotY, 0, 1.5);
-    }
+    // 2. Smooth underside arch soffit ceiling
+    envBatcher.addQuad(
+      'quayStone',
+      [p0x + nx * hw, s0, p0z + nz * hw],
+      [p0x - nx * hw, s0, p0z - nz * hw],
+      [p1x - nx * hw, s1, p1z - nz * hw],
+      [p1x + nx * hw, s1, p1z + nz * hw],
+      2.2,
+      2.2
+    );
 
-    // Stone arch structural belly
-    const thickness = 0.58 + (1 - Math.sin(tm * Math.PI)) * 0.72;
-    envBatcher.addRotatedBox('quayStone', cx, ym - thickness * 0.5, cz, totalW, thickness, segLen, 0, rotY, 0, 2.0);
-
-    // Left & right stone parapets + coping + stepped balustrade piers
+    // 3. Flanking raised continuous sloped stone sidewalks, curved arch spandrel walls & ornate railings
     for (const side of [-1, 1]) {
-      const px = cx + nx * side * (hw - 0.20);
-      const pz = cz + nz * side * (hw - 0.20);
-      envBatcher.addRotatedBox('quayStone', px, ym + 0.54, pz, 0.40, 0.94, segLen, 0, rotY, 0, 1.5);
-      batcher.addRotatedBox('curb', px, ym + 1.06, pz, 0.50, 0.14, segLen, 0, rotY, 0, 1.4);
-      if (i % 3 === 0 || i === segs - 1) {
-        envBatcher.addRotatedBox('quayStone', px, ym + 0.62, pz, 0.60, 1.12, 0.68, 0, rotY, 0, 1.4);
-        batcher.addRotatedBox('curb', px, ym + 1.22, pz, 0.68, 0.12, 0.76, 0, rotY, 0, 1.4);
+      const sIn = roadHW * side;
+      const sOut = paraIn * side;
+      const pOut = paraOut * side;
+      const wTop0 = y0 + 0.18;
+      const wTop1 = y1 + 0.18;
+
+      // Sidewalk top surface (continuous sloped quad)
+      if (side === 1) {
+        batcher.addQuad(
+          'sidewalk',
+          [p0x + nx * sIn, wTop0, p0z + nz * sIn],
+          [p0x + nx * sOut, wTop0, p0z + nz * sOut],
+          [p1x + nx * sOut, wTop1, p1z + nz * sOut],
+          [p1x + nx * sIn, wTop1, p1z + nz * sIn],
+          1.6,
+          1.6
+        );
+      } else {
+        batcher.addQuad(
+          'sidewalk',
+          [p0x + nx * sOut, wTop0, p0z + nz * sOut],
+          [p0x + nx * sIn, wTop0, p0z + nz * sIn],
+          [p1x + nx * sIn, wTop1, p1z + nz * sIn],
+          [p1x + nx * sOut, wTop1, p1z + nz * sOut],
+          1.6,
+          1.6
+        );
+      }
+      // Curb vertical riser facing the roadway
+      batcher.addQuad(
+        'curb',
+        [p0x + nx * sIn, y0 + 0.04, p0z + nz * sIn],
+        [p1x + nx * sIn, y1 + 0.04, p1z + nz * sIn],
+        [p1x + nx * sIn, wTop1, p1z + nz * sIn],
+        [p0x + nx * sIn, wTop0, p0z + nz * sIn],
+        1.4,
+        0.2
+      );
+
+      // Smooth outer arched masonry spandrel wall (between curved soffit s0..s1 and deck cornice wTop0..wTop1)
+      if (side === 1) {
+        envBatcher.addQuad(
+          'quayStone',
+          [p0x + nx * pOut, s0, p0z + nz * pOut],
+          [p1x + nx * pOut, s1, p1z + nz * pOut],
+          [p1x + nx * pOut, wTop1 + 0.14, p1z + nz * pOut],
+          [p0x + nx * pOut, wTop0 + 0.14, p0z + nz * pOut],
+          2.0,
+          1.6
+        );
+      } else {
+        envBatcher.addQuad(
+          'quayStone',
+          [p1x + nx * pOut, s1, p1z + nz * pOut],
+          [p0x + nx * pOut, s0, p0z + nz * pOut],
+          [p0x + nx * pOut, wTop0 + 0.14, p0z + nz * pOut],
+          [p1x + nx * pOut, wTop1 + 0.14, p1z + nz * pOut],
+          2.0,
+          1.6
+        );
+      }
+
+      // Continuous low stone curb plinth + slender iron balustrade handrail (NO blocky stair-stepped walls!)
+      const railX0 = p0x + nx * ((sOut + pOut) * 0.5);
+      const railZ0 = p0z + nz * ((sOut + pOut) * 0.5);
+      const railX1 = p1x + nx * ((sOut + pOut) * 0.5);
+      const railZ1 = p1z + nz * ((sOut + pOut) * 0.5);
+      // Low molded stone curb rail along bridge edge
+      batcher.addOrientedCylinder('curb', [railX0, wTop0 + 0.12, railZ0], [railX1, wTop1 + 0.12, railZ1], 0.14, 0.14, 6);
+      // Smooth continuous wrought-iron top & mid balustrade rails following the exact arch slope!
+      batcher.addOrientedCylinder('iron', [railX0, wTop0 + 0.96, railZ0], [railX1, wTop1 + 0.96, railZ1], 0.042, 0.042, 6);
+      batcher.addOrientedCylinder('iron', [railX0, wTop0 + 0.82, railZ0], [railX1, wTop1 + 0.82, railZ1], 0.024, 0.024, 6);
+      // Graceful arch-ring stone voussoir molding along the curved arch underside
+      batcher.addOrientedCylinder(
+        'curb',
+        [p0x + nx * (pOut + side * 0.05), s0 + 0.06, p0z + nz * (pOut + side * 0.05)],
+        [p1x + nx * (pOut + side * 0.05), s1 + 0.06, p1z + nz * (pOut + side * 0.05)],
+        0.09,
+        0.09,
+        6
+      );
+
+      // Vertical wrought-iron balusters (2 per segment)
+      for (const bf of [0.25, 0.75]) {
+        const bx = railX0 + (railX1 - railX0) * bf;
+        const bz = railZ0 + (railZ1 - railZ0) * bf;
+        const by = wTop0 + (wTop1 - wTop0) * bf;
+        batcher.addCylinder('iron', bx, by + 0.18, by + 0.96, bz, 0.022, 0.022, 6);
       }
     }
+
+    // Carved stone balustrade pedestals at banks (i=0, segs-1) and mid-river pier (i=segs/2)
+    if (i === 0 || i === segs / 2 || i === segs - 1) {
+      const pedT = i === 0 ? 0.02 : i === segs - 1 ? 0.98 : 0.5;
+      const pedY = deckY(pedT) + 0.18;
+      for (const side of [-1, 1]) {
+        const px = br.x0 + dx * pedT + nx * side * (hw - 0.14);
+        const pz = br.z0 + dz * pedT + nz * side * (hw - 0.14);
+        envBatcher.addRotatedBox('quayStone', px, pedY + 0.56, pz, 0.54, 1.12, 0.62, 0, rotY, 0, 1.4);
+        batcher.addRotatedBox('curb', px, pedY + 1.18, pz, 0.64, 0.12, 0.72, 0, rotY, 0, 1.2);
+      }
+    }
+    void tm;
   }
 
-  // Mid-river cutwater stone pier + bank abutment piers
-  for (const frac of [0.06, 0.5, 0.94]) {
+  // Graceful mid-river cutwater stone pier + bank abutment piers with rounded prows
+  for (const frac of [0.02, 0.5, 0.98]) {
     const mx = br.x0 + dx * frac;
     const mz = br.z0 + dz * frac;
-    envBatcher.addRotatedBox('quayStone', mx, -0.92, mz, totalW + 0.85, 1.9, frac === 0.5 ? 1.65 : 1.3, 0, rotY, 0, 2.0);
-    if (frac === 0.5) {
-      // Pointed cutwater caps on both upstream/downstream faces
+    const isCenter = frac === 0.5;
+    envBatcher.addRotatedBox('quayStone', mx, -1.05, mz, hw * 2 + 0.35, 1.75, isCenter ? 1.45 : 1.15, 0, rotY, 0, 2.0);
+    if (isCenter) {
       for (const side of [-1, 1]) {
-        const cxP = mx + nx * side * (hw + 0.55);
-        const czP = mz + nz * side * (hw + 0.55);
-        envBatcher.addCylinder('quayStone', cxP, -1.75, 0.18, czP, 0.82, 0.68, 6);
+        const cxP = mx + nx * side * (hw + 0.35);
+        const czP = mz + nz * side * (hw + 0.35);
+        envBatcher.addCylinder('quayStone', cxP, -1.75, 0.14, czP, 0.78, 0.62, 10);
+        batcher.addCylinder('curb', cxP, 0.14, 0.32, czP, 0.66, 0.12, 10);
       }
     }
   }
 
-  // Vintage bridge lamps at all 4 ends
+  // Vintage bridge lamps perched atop the 4 corner stone pedestals + 2 center pier pedestals
   let lIdx = 0;
-  for (const frac of [0.08, 0.92]) {
+  for (const frac of [0.02, 0.5, 0.98]) {
+    const pedY = deckY(frac) + 1.42;
     for (const side of [-1, 1]) {
-      const lx = br.x0 + dx * frac + nx * side * (hw - 0.22);
-      const lz = br.z0 + dz * frac + nz * side * (hw - 0.22);
-      addVintageStreetlamp(batcher, lx, 1.18, lz, style, dynamicLights, allowLights && lIdx === 0);
+      const lx = br.x0 + dx * frac + nx * side * (hw - 0.14);
+      const lz = br.z0 + dz * frac + nz * side * (hw - 0.14);
+      addVintageStreetlamp(batcher, lx, pedY, lz, style, dynamicLights, allowLights && lIdx === 0);
       lIdx++;
     }
   }
@@ -847,59 +947,103 @@ function addLandmark(
     return;
   }
 
-  // Bell Tower / Clock Tower
-  const podiumH = 5.6;
-  batcher.addBox('upperWall', cx - hw, 0.46, cz - hd, cx + hw, podiumH, cz + hd, 2.4);
-  batcher.addBeveledBox('cornice', cx - hw - 0.28, podiumH - 0.1, cz - hd - 0.28, cx + hw + 0.28, podiumH + 0.30, cz + hd + 0.28, 0.04, 1.6);
-  for (const sx of [-hw, hw]) {
-    for (const sz of [-hd, hd]) {
-      batcher.addBox('trim', cx + sx - 0.34, 0.46, cz + sz - 0.34, cx + sx + 0.34, podiumH, cz + sz + 0.34, 1.5);
+  // Ornate Classical Beaux-Arts Civic Campanile / Domed Clock Tower
+  const podiumH = 5.4;
+  // 1. Stepped classical colonnaded portico base
+  batcher.addBeveledBox('curb', cx - hw - 0.5, 0.46, cz - hd - 0.5, cx + hw + 0.5, 0.88, cz + hd + 0.5, 0.04, 1.6);
+  batcher.addBox('upperWall', cx - hw * 0.78, 0.88, cz - hd * 0.78, cx + hw * 0.78, podiumH, cz + hd * 0.78, 2.2);
+  // 8 classical fluted stone columns ringing the portico perimeter
+  const colOffX = hw * 0.92;
+  const colOffZ = hd * 0.92;
+  const colCoords: [number, number][] = [
+    [-colOffX, colOffZ], [-colOffX * 0.34, colOffZ], [colOffX * 0.34, colOffZ], [colOffX, colOffZ],
+    [-colOffX, -colOffZ], [colOffX, -colOffZ], [-colOffX, 0], [colOffX, 0],
+  ];
+  for (const [ox, oz] of colCoords) {
+    batcher.addBox('curb', cx + ox - 0.28, 0.88, cz + oz - 0.28, cx + ox + 0.28, 1.24, cz + oz + 0.28, 1.0);
+    batcher.addCylinder('trim', cx + ox, 1.24, podiumH - 0.24, cz + oz, 0.20, 0.17, 12);
+    batcher.addBox('cornice', cx + ox - 0.26, podiumH - 0.24, cz + oz - 0.26, cx + ox + 0.26, podiumH, cz + oz + 0.26, 1.0);
+  }
+  // Carved timber entrance portal + brass lintel + overhanging podium cornice & iron terrace balustrade
+  batcher.addBox('accentWood', cx - 1.15, 0.88, cz + hd * 0.76, cx + 1.15, 3.65, cz + hd * 0.82, 1.2);
+  batcher.addBox('upperRoomWarm', cx - 0.92, 3.72, cz + hd * 0.77, cx + 0.92, 4.32, cz + hd * 0.82, 1.0);
+  batcher.addBeveledBox('cornice', cx - hw - 0.22, podiumH, cz - hd - 0.22, cx + hw + 0.22, podiumH + 0.34, cz + hd + 0.22, 0.04, 1.5);
+  // Podium roof iron balustrade
+  const galY = podiumH + 0.34;
+  batcher.addBox('iron', cx - hw, galY + 0.78, cz + hd - 0.06, cx + hw, galY + 0.83, cz + hd + 0.02, 0.5);
+  batcher.addBox('iron', cx - hw, galY + 0.78, cz - hd - 0.02, cx + hw, galY + 0.83, cz - hd + 0.06, 0.5);
+  batcher.addBox('iron', cx - hw - 0.02, galY + 0.78, cz - hd, cx - hw + 0.06, galY + 0.83, cz + hd, 0.5);
+  batcher.addBox('iron', cx + hw - 0.06, galY + 0.78, cz - hd, cx + hw + 0.02, galY + 0.83, cz + hd, 0.5);
+
+  // 2. Sculpted stone campanile shaft with corner pilasters, string courses & recessed multi-tier windows
+  const tw = hw * 0.52;
+  const td = hd * 0.52;
+  const belfryY = Math.max(podiumH + 7.5, lm.height - 4.2);
+  batcher.addBox('upperWall', cx - tw, galY, cz - td, cx + tw, belfryY, cz + td, 2.2);
+  for (const sx of [-tw, tw]) {
+    for (const sz of [-td, td]) {
+      batcher.addBox('trim', cx + sx - 0.24, galY, cz + sz - 0.24, cx + sx + 0.24, belfryY, cz + sz + 0.24, 1.4);
     }
   }
-  batcher.addBox('accentWood', cx - 1.3, 0.46, cz + hd - 0.12, cx + 1.3, 3.2, cz + hd + 0.14, 1.2);
-  batcher.addBox('upperRoomWarm', cx - 1.1, 3.3, cz + hd - 0.05, cx + 1.1, 4.2, cz + hd + 0.12, 1.0);
-  batcher.addBox('trim', cx - 1.65, 0.46, cz + hd - 0.1, cx - 1.3, 4.4, cz + hd + 0.22, 1.2);
-  batcher.addBox('trim', cx + 1.3, 0.46, cz + hd - 0.1, cx + 1.65, 4.4, cz + hd + 0.22, 1.2);
-  batcher.addBox('trim', cx - 1.65, 4.3, cz + hd - 0.1, cx + 1.65, 4.65, cz + hd + 0.22, 1.2);
+  const midCourseY = galY + (belfryY - galY) * 0.48;
+  batcher.addBeveledBox('cornice', cx - tw - 0.16, midCourseY - 0.12, cz - td - 0.16, cx + tw + 0.16, midCourseY + 0.12, cz + td + 0.16, 0.03, 1.4);
+  // Crisp individual recessed shaft windows on all 4 sides
+  for (const wy of [galY + 1.85, midCourseY + 1.55]) {
+    if (wy + 1.3 > belfryY - 2.6) continue;
+    batcher.addBox('upperRoomDim', cx - 0.42, wy, cz + td - 0.02, cx + 0.42, wy + 1.35, cz + td + 0.06, 1.0);
+    batcher.addBox('upperRoomDim', cx - 0.42, wy, cz - td - 0.06, cx + 0.42, wy + 1.35, cz - td + 0.02, 1.0);
+    batcher.addBox('upperRoomDim', cx + tw - 0.02, wy, cz - 0.42, cx + tw + 0.06, wy + 1.35, cz + 0.42, 1.0);
+    batcher.addBox('upperRoomDim', cx - tw - 0.06, wy, cz - 0.42, cx - tw + 0.02, wy + 1.35, cz + 0.42, 1.0);
+  }
+  batcher.addBeveledBox('cornice', cx - tw - 0.26, belfryY - 0.14, cz - td - 0.26, cx + tw + 0.26, belfryY + 0.24, cz + td + 0.26, 0.04, 1.4);
 
-  const tw = hw * 0.56;
-  const td = hd * 0.56;
-  const belfryY = lm.height - 3.8;
-  batcher.addBox('upperWall', cx - tw, podiumH + 0.30, cz - td, cx + tw, belfryY, cz + td, 2.4);
-  batcher.addBox('upperRoomWarm', cx - 0.65, podiumH + 1.4, cz + td - 0.04, cx + 0.65, belfryY - 3.2, cz + td + 0.08, 1.0);
-  batcher.addBox('upperRoomWarm', cx - 0.65, podiumH + 1.4, cz - td - 0.08, cx + 0.65, belfryY - 3.2, cz - td + 0.04, 1.0);
-  batcher.addBeveledBox('cornice', cx - tw - 0.24, belfryY - 0.15, cz - td - 0.24, cx + tw + 0.24, belfryY + 0.24, cz + td + 0.24, 0.04, 1.4);
-
-  const clockY = belfryY - 1.65;
-  for (const [dx, dz, ry] of [
-    [0, td + 0.06, 0],
-    [0, -td - 0.06, Math.PI],
-    [tw + 0.06, 0, Math.PI * 0.5],
-    [-tw - 0.06, 0, -Math.PI * 0.5],
-  ] as [number, number, number][]) {
-    batcher.addRotatedBox('brass', cx + dx, clockY, cz + dz, 1.7, 1.7, 0.10, 0, ry, 0, 1.0);
-    batcher.addRotatedBox('lampGlobe', cx + dx * 1.01, clockY, cz + dz * 1.01, 1.38, 1.38, 0.12, 0, ry, 0, 1.0);
+  // 3. REAL ROUND CLOCK FACES on all 4 sides with circular gilded brass bezel & black iron clock hands (10:10)
+  const clockY = belfryY - 1.55;
+  const clockR = Math.min(1.05, tw * 0.46);
+  const faces: [number, number, number, number, number][] = [
+    [0, td, 0, 1, 0],
+    [0, -td, 0, -1, Math.PI],
+    [tw, 0, 1, 0, Math.PI * 0.5],
+    [-tw, 0, -1, 0, -Math.PI * 0.5],
+  ];
+  for (const [fx, fz, nxF, nzF, ry] of faces) {
+    const p0: [number, number, number] = [cx + fx - nxF * 0.02, clockY, cz + fz - nzF * 0.02];
+    const p1: [number, number, number] = [cx + fx + nxF * 0.14, clockY, cz + fz + nzF * 0.14];
+    const p2: [number, number, number] = [cx + fx + nxF * 0.17, clockY, cz + fz + nzF * 0.17];
+    batcher.addOrientedCylinder('brass', p0, p1, clockR + 0.14, clockR + 0.14, 18);
+    batcher.addOrientedCylinder('lampGlobe', p1, p2, clockR, clockR, 18);
+    // Hour & minute clock hands (dark iron, classic 10:10 silhouette)
+    const handX = cx + fx + nxF * 0.19;
+    const handZ = cz + fz + nzF * 0.19;
+    batcher.addRotatedBox('iron', handX, clockY + 0.12, handZ, 0.07, clockR * 0.62, 0.04, 0, ry, 0.85, 0.5);
+    batcher.addRotatedBox('iron', handX, clockY + 0.16, handZ, 0.055, clockR * 0.82, 0.04, 0, ry, -0.58, 0.5);
   }
 
-  const roofBaseY = belfryY + 2.65;
-  for (const sx of [-tw * 0.85, tw * 0.85]) {
-    for (const sz of [-td * 0.85, td * 0.85]) {
-      batcher.addBox('trim', cx + sx - 0.24, belfryY + 0.24, cz + sz - 0.24, cx + sx + 0.24, roofBaseY, cz + sz + 0.24, 1.4);
-    }
+  // 4. Open octagonal/colonnaded belfry lantern with hanging gilded bronze bell inside
+  const belfryTop = belfryY + 2.85;
+  const belfR = tw * 0.82;
+  for (let ci = 0; ci < 8; ci++) {
+    const ang = (ci / 8) * Math.PI * 2 + Math.PI / 8;
+    const px = cx + Math.cos(ang) * belfR;
+    const pz = cz + Math.sin(ang) * belfR;
+    batcher.addCylinder('trim', px, belfryY + 0.24, belfryTop, pz, 0.14, 0.12, 8);
   }
-  batcher.addBeveledBox('cornice', cx - tw - 0.30, roofBaseY - 0.1, cz - td - 0.30, cx + tw + 0.30, roofBaseY + 0.26, cz + td + 0.30, 0.04, 1.4);
+  // Hanging bronze bell suspended from belfry crown
+  batcher.addCylinder('iron', cx, belfryTop - 0.55, belfryTop + 0.05, cz, 0.06, 0.06, 6);
+  batcher.addCylinder('brass', cx, belfryY + 1.15, belfryTop - 0.55, cz, 0.62, 0.26, 14);
+  batcher.addSphere('brass', cx, belfryY + 1.12, cz, 0.12, 8, 8);
+  batcher.addCylinder('cornice', cx, belfryTop - 0.08, belfryTop + 0.28, cz, belfR + 0.34, belfR + 0.28, 16);
 
-  const spireTop = roofBaseY + 4.0;
-  const r0: [number, number, number] = [cx - tw - 0.2, roofBaseY + 0.26, cz - td - 0.2];
-  const r1: [number, number, number] = [cx + tw + 0.2, roofBaseY + 0.26, cz - td - 0.2];
-  const r2: [number, number, number] = [cx + tw + 0.2, roofBaseY + 0.26, cz + td + 0.2];
-  const r3: [number, number, number] = [cx - tw - 0.2, roofBaseY + 0.26, cz + td + 0.2];
-  const apex: [number, number, number] = [cx, spireTop, cz];
-  batcher.addTriangleUV('roof', r3, r2, apex, [0, 0], [2, 0], [1, 2]);
-  batcher.addTriangleUV('roof', r2, r1, apex, [0, 0], [2, 0], [1, 2]);
-  batcher.addTriangleUV('roof', r1, r0, apex, [0, 0], [2, 0], [1, 2]);
-  batcher.addTriangleUV('roof', r0, r3, apex, [0, 0], [2, 0], [1, 2]);
-  batcher.addCylinder('brass', cx, spireTop - 0.1, spireTop + 1.5, cz, 0.07, 0.02, 8);
+  // 5. Sculpted Baroque verdigris copper-green cupola dome + lantern finial (NO blocky 4-triangle pyramid!)
+  const domeBase = belfryTop + 0.28;
+  const domeR = belfR + 0.06;
+  batcher.addCylinder('mansardZinc', cx, domeBase, domeBase + 0.72, cz, domeR, domeR * 0.94, 16);
+  batcher.addSphere('mint', cx, domeBase + 0.72, cz, domeR * 0.94, 16, 12);
+  const lanternBase = domeBase + 0.72 + domeR * 0.84;
+  batcher.addCylinder('trim', cx, lanternBase, lanternBase + 0.95, cz, domeR * 0.32, domeR * 0.26, 10);
+  batcher.addSphere('mint', cx, lanternBase + 0.95, cz, domeR * 0.26, 10, 8);
+  batcher.addCylinder('brass', cx, lanternBase + 1.15, lanternBase + 2.65, cz, 0.06, 0.015, 8);
+  batcher.addSphere('brass', cx, lanternBase + 1.45, cz, 0.14, 8, 8);
 }
 
 export function generateSettlementScene(
