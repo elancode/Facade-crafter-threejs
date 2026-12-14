@@ -189,6 +189,7 @@ export const App: React.FC = () => {
   const [postFX, setPostFX] = useState<boolean>(true);
   const [studioOptions, setStudioOptions] = useState<StudioOptions>(DEFAULT_STUDIO_OPTIONS);
   const [cameraSync, setCameraSync] = useState<boolean>(true);
+  const [leftPaneCollapsed, setLeftPaneCollapsed] = useState<boolean>(true);
   const [gpuBackend, setGpuBackend] = useState<GPUBackendKind | null>(null);
   const [massingReady, setMassingReady] = useState<boolean>(false);
   const [loadSnapshot, setLoadSnapshot] = useState<StudioLoadSnapshot>({
@@ -319,14 +320,14 @@ export const App: React.FC = () => {
   // Switch active workspace mode inside the shared engine instantly (0ms, no reload!)
   useEffect(() => {
     const isWeapons = appMode === 'weapons';
-    const pauseMassing = isWeapons || Boolean(settlementSpec);
+    const pauseMassing = isWeapons || Boolean(settlementSpec) || leftPaneCollapsed;
     massingVpRef.current?.setPaused(pauseMassing);
-    syncRef.current?.setEnabled(!pauseMassing && cameraSync);
+    syncRef.current?.setEnabled(!isWeapons && !settlementSpec && cameraSync);
     studioVpRef.current?.setStudioMode(appMode);
     if (isWeapons && studioVpRef.current && !studioVpRef.current.getCurrentWeaponBuild()) {
       studioVpRef.current.updateWeapon(weaponSpecRef.current, true);
     }
-  }, [appMode, cameraSync, settlementSpec]);
+  }, [appMode, cameraSync, settlementSpec, leftPaneCollapsed]);
 
   useEffect(() => {
     massingVpRef.current?.setMassingState(history.present, selectedFaceId);
@@ -483,10 +484,10 @@ export const App: React.FC = () => {
 
   const didFrameInitialStreetRef = useRef(false);
   useEffect(() => {
-    if (didFrameInitialStreetRef.current || !massingReady) return;
+    if (didFrameInitialStreetRef.current || (!massingReady && !gpuBackend)) return;
     didFrameInitialStreetRef.current = true;
     frameStreetCamera(initialStreet, initialMassing);
-  }, [massingReady, frameStreetCamera, initialStreet, initialMassing]);
+  }, [massingReady, gpuBackend, frameStreetCamera, initialStreet, initialMassing]);
 
   const frameStreetWalkCamera = useCallback((street: StreetSpec) => {
     const state = createMassingFromBoxes(massingForStreet(street));
@@ -993,6 +994,9 @@ export const App: React.FC = () => {
 
       <SplitPane
         fixedLeftWidth={isWeapons ? 344 : undefined}
+        leftCollapsed={leftPaneCollapsed}
+        onToggleLeftCollapsed={() => setLeftPaneCollapsed((v) => !v)}
+        expandLabel={settlementSpec ? 'Urban Map' : 'Massing Studio'}
         left={
           <div className="viewport-pane">
             <div
