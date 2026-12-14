@@ -359,7 +359,7 @@ export class WebGPUStudioViewport {
 
     this.renderer = new THREE.WebGPURenderer({ antialias: true, alpha: true });
     this.renderer.setClearColor('#000000', 0);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -472,7 +472,7 @@ export class WebGPUStudioViewport {
       aoPass.distanceExponent.value = 1.4;
       aoPass.thickness.value = 1.4 * scaleFactor;
       aoPass.scale.value = 1.0;
-      aoPass.samples.value = 16;
+      aoPass.samples.value = 8;
 
       const denoisePass = denoise(aoPass.getTextureNode(), scenePassDepth, scenePassNormal, this.camera);
       denoisePass.radius.value = 6;
@@ -682,7 +682,7 @@ export class WebGPUStudioViewport {
       this.scene.fog = this.isSettlementActive && this.settlementFogEnabled ? new THREE.Fog(skyHex, 360, 820) : null;
       this.updateSkyDome(key, true);
     } else {
-      this.scene.background = null;
+      this.scene.background = key === 'mood-c' ? new THREE.Color('#131b2e') : null;
       this.scene.fog = this.studioOptions.cityContext
         ? new THREE.FogExp2(key === 'mood-c' ? '#202838' : key === 'mood-b' ? '#f5efe6' : '#f2f4f7', 0.0042)
         : null;
@@ -955,9 +955,15 @@ export class WebGPUStudioViewport {
     settlement?: SettlementSpec
   ): void {
     this.lastState = state;
+    const prevSkyMode = this.isSettlementActive || this.isStreetActive;
+    const prevFog = this.settlementFogEnabled;
     this.isSettlementActive = Boolean(settlement);
     this.isStreetActive = Boolean(street);
     this.settlementFogEnabled = Boolean(settlement?.fog);
+    const nextSkyMode = this.isSettlementActive || this.isStreetActive;
+    if (prevSkyMode !== nextSkyMode || prevFog !== this.settlementFogEnabled) {
+      this.applyLighting(this.currentLighting);
+    }
     this.currentStyle = style;
     this.lastToggleA = toggleA;
     this.lastToggleB = toggleB;

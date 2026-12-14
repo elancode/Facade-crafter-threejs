@@ -445,18 +445,13 @@ function addLod2Building(
     const fy = GROUND_STORY_H + (f - 0.5) * UPPER_STORY_H + 0.14;
     if (fy > setbackH - 0.75) break;
 
-    // Front (+Z) and Back (-Z) window bays
+    // Front (+Z) and Back (-Z) window bays (textured dark/warm interior rooms)
     for (let bi = 0; bi < baysX; bi++) {
       const lx = startX + bi * pitchX;
       const winMat: ShopMatKey = (spec.seed + f * 17 + bi * 11) % 6 === 0 ? 'upperRoomWarm' : 'upperRoomDim';
       for (const sgn of [-1, 1]) {
         const [wx, wz] = toWorld(lx, sgn * (d * 0.5 - 0.02));
-        batcher.addRotatedBox(winMat, wx, fy, wz, 1.04, 1.56, 0.10, 0, rotY, 0, 1.2);
-        const [sx, sz] = toWorld(lx, sgn * (d * 0.5 + 0.04));
-        batcher.addRotatedBox('trim', sx, fy - 0.82, sz, 1.16, 0.10, 0.12, 0, rotY, 0, 1.0);
-        if (isParis) {
-          batcher.addRotatedBox('iron', sx, fy - 0.50, sz, 1.08, 0.50, 0.06, 0, rotY, 0, 1.0);
-        }
+        batcher.addRotatedBox(winMat, wx, fy, wz, 1.06, 1.58, 0.10, 0, rotY, 0, 1.2);
       }
     }
 
@@ -1532,7 +1527,7 @@ export function generateSettlementScene(
   const baseMats = materials.getStyleSet(style);
   const streetMeshGroup = batcher.buildMeshes(baseMats, {
     transparentKeys: ['vitrineGlass', 'upperGlass'],
-    nonShadowKeys: ['street', 'crosswalk', 'warmGlow', 'lampGlobe'],
+    nonShadowKeys: ['street', 'sidewalk', 'curb', 'crosswalk', 'warmGlow', 'lampGlobe', 'upperRoomDim', 'upperRoomWarm', 'trim'],
   });
   root.add(streetMeshGroup);
 

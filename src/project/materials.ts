@@ -1547,6 +1547,86 @@ export class ShopfrontMaterials {
     asphaltRoadTex.wrapT = THREE.RepeatWrapping;
     this.canvasTextures.push(asphaltRoadTex);
 
+    // Procedural interior room depth texture for lit apartment windows (ceiling lamp gradient, sheer curtains, Venetian blinds, silhouette)
+    const warmInteriorTex = createCanvasTexture(256, 256, (ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0.0, '#ffefd0');
+      grad.addColorStop(0.28, '#f5c27a');
+      grad.addColorStop(0.68, '#b5723c');
+      grad.addColorStop(1.0, '#3e2518');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft warm ceiling pendant light radial pool
+      const lamp = ctx.createRadialGradient(w * 0.5, h * 0.22, 6, w * 0.5, h * 0.22, w * 0.52);
+      lamp.addColorStop(0.0, 'rgba(255,250,230,0.75)');
+      lamp.addColorStop(0.55, 'rgba(255,205,130,0.20)');
+      lamp.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = lamp;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle interior room wall perspective & furniture silhouette at bottom
+      ctx.fillStyle = 'rgba(42,24,14,0.34)';
+      ctx.fillRect(0, h * 0.78, w, h * 0.22);
+      ctx.fillStyle = 'rgba(32,18,10,0.42)';
+      ctx.fillRect(w * 0.14, h * 0.64, w * 0.24, h * 0.18);
+      ctx.fillRect(w * 0.64, h * 0.70, w * 0.22, h * 0.14);
+
+      // Sheer vertical curtain drapes along left & right edges
+      const leftCurtain = ctx.createLinearGradient(0, 0, w * 0.24, 0);
+      leftCurtain.addColorStop(0.0, 'rgba(55,34,20,0.62)');
+      leftCurtain.addColorStop(0.6, 'rgba(75,48,28,0.25)');
+      leftCurtain.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = leftCurtain;
+      ctx.fillRect(0, 0, w * 0.24, h);
+
+      const rightCurtain = ctx.createLinearGradient(w, 0, w * 0.76, 0);
+      rightCurtain.addColorStop(0.0, 'rgba(55,34,20,0.62)');
+      rightCurtain.addColorStop(0.6, 'rgba(75,48,28,0.25)');
+      rightCurtain.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rightCurtain;
+      ctx.fillRect(w * 0.76, 0, w * 0.24, h);
+
+      // Subtle Venetian blind slats in upper third
+      ctx.fillStyle = 'rgba(45,28,16,0.22)';
+      for (let by = 8; by < h * 0.34; by += 12) {
+        ctx.fillRect(0, by, w, 4);
+      }
+    });
+    warmInteriorTex.wrapS = THREE.RepeatWrapping;
+    warmInteriorTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(warmInteriorTex);
+
+    // Procedural dark reflective interior texture for unlit windows (deep slate gradient, curtains, subtle diagonal sky reflection)
+    const dimInteriorTex = createCanvasTexture(256, 256, (ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0.0, '#1e2c42');
+      grad.addColorStop(0.45, '#172233');
+      grad.addColorStop(1.0, '#0e141f');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft diagonal sky reflection band
+      const refl = ctx.createLinearGradient(0, 0, w, h * 0.75);
+      refl.addColorStop(0.0, 'rgba(160,195,235,0.20)');
+      refl.addColorStop(0.42, 'rgba(130,165,210,0.06)');
+      refl.addColorStop(0.55, 'rgba(0,0,0,0)');
+      ctx.fillStyle = refl;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle vertical curtain folds & upper blind shadow
+      ctx.fillStyle = 'rgba(10,14,22,0.48)';
+      ctx.fillRect(0, 0, w * 0.16, h);
+      ctx.fillRect(w * 0.84, 0, w * 0.16, h);
+      ctx.fillStyle = 'rgba(15,22,34,0.35)';
+      for (let by = 8; by < h * 0.42; by += 12) {
+        ctx.fillRect(0, by, w, 4);
+      }
+    });
+    dimInteriorTex.wrapS = THREE.RepeatWrapping;
+    dimInteriorTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(dimInteriorTex);
+
     // Subtle weathered architectural plaster/stucco with vertical rainwater runoff streaks & patch patina
     const weatheredPlasterTex = createCanvasTexture(512, 512, (ctx, w, h) => {
       ctx.fillStyle = '#eceae4';
@@ -2120,23 +2200,31 @@ export class ShopfrontMaterials {
       );
       this.lampGlobeMats.push(lampGlobe);
 
-      // Upper window interior backing rooms (warm lit vs cozy dim)
-      const upperRoomWarm = this.track(
+      // Upper window interior backing rooms (textured warm lit room vs dark reflective dim interior)
+      const upperRoomWarm = this.trackEnv(
         new THREE.MeshStandardMaterial({
-          color: '#5a5046',
-          emissive: new THREE.Color('#ffb868'),
+          map: warmInteriorTex,
+          emissiveMap: warmInteriorTex,
+          color: '#e6d8c5',
+          emissive: new THREE.Color('#ffbe70'),
           emissiveIntensity: 0.15,
-          roughness: 0.9,
+          roughness: 0.32,
+          metalness: 0.08,
+          envMapIntensity: 0.65,
         })
       );
       this.upperWarmMats.push(upperRoomWarm);
 
-      const upperRoomDim = this.track(
+      const upperRoomDim = this.trackEnv(
         new THREE.MeshStandardMaterial({
-          color: '#3c4048',
-          emissive: new THREE.Color('#8c7c6a'),
-          emissiveIntensity: 0.05,
-          roughness: 0.92,
+          map: dimInteriorTex,
+          emissiveMap: dimInteriorTex,
+          color: '#cfd8e6',
+          emissive: new THREE.Color('#5a6f8c'),
+          emissiveIntensity: 0.04,
+          roughness: 0.22,
+          metalness: 0.14,
+          envMapIntensity: 0.95,
         })
       );
       this.upperDimMats.push(upperRoomDim);
