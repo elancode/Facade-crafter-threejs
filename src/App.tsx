@@ -524,7 +524,28 @@ export const App: React.FC = () => {
     syncRef.current?.resetBoth(target, pos);
   }, []);
 
+  const [flyThroughActive, setFlyThroughActive] = useState(false);
+
+  const stopFlyThrough = useCallback(() => {
+    studioVpRef.current?.stopCinematicFlyThrough();
+    setFlyThroughActive(false);
+  }, []);
+
+  const toggleCinematicFlyThrough = useCallback(() => {
+    const vp = studioVpRef.current;
+    if (!vp) return;
+    if (vp.isFlyThroughActive()) {
+      vp.stopCinematicFlyThrough();
+      setFlyThroughActive(false);
+    } else {
+      vp.startCinematicFlyThrough(settlementSpec, streetSpec, (active) => {
+        setFlyThroughActive(active);
+      });
+    }
+  }, [settlementSpec, streetSpec]);
+
   const frameSettlementWalk = useCallback((settlement: SettlementSpec) => {
+    stopFlyThrough();
     // Drop right onto a main highway near the central hub at pedestrian eye level (2.4m)!
     const mainEdge = settlement.edges.find((e) => !e.isBridge && e.tier === 'highway') ?? settlement.edges[0];
     if (mainEdge) {
@@ -541,7 +562,7 @@ export const App: React.FC = () => {
       const pos = new THREE.Vector3(0, 2.5, 10);
       syncRef.current?.resetBoth(target, pos);
     }
-  }, []);
+  }, [stopFlyThrough]);
 
   const frameSettlementParcel = useCallback((parcel: SettlementParcel) => {
     setSelectedParcelId(parcel.id);
@@ -913,12 +934,29 @@ export const App: React.FC = () => {
           selectedBuildingId={selectedStreetBuildingId}
           onSelectBuilding={setSelectedStreetBuildingId}
           onFocusBuilding={frameStreetBuildingCamera}
-          onFrameStreet={() => streetSpec && frameStreetCamera(streetSpec, stateRef.current)}
-          onWalkStreet={() => streetSpec && frameStreetWalkCamera(streetSpec)}
-          onFrameSettlementAerial={() => settlementSpec && frameSettlementAerial(settlementSpec)}
-          onFrameSettlementSquare={() => settlementSpec && frameSettlementSquare(settlementSpec)}
-          onFrameSettlementRiver={() => settlementSpec && frameSettlementRiver(settlementSpec)}
+          onFrameStreet={() => {
+            stopFlyThrough();
+            if (streetSpec) frameStreetCamera(streetSpec, stateRef.current);
+          }}
+          onWalkStreet={() => {
+            stopFlyThrough();
+            if (streetSpec) frameStreetWalkCamera(streetSpec);
+          }}
+          onFrameSettlementAerial={() => {
+            stopFlyThrough();
+            if (settlementSpec) frameSettlementAerial(settlementSpec);
+          }}
+          onFrameSettlementSquare={() => {
+            stopFlyThrough();
+            if (settlementSpec) frameSettlementSquare(settlementSpec);
+          }}
+          onFrameSettlementRiver={() => {
+            stopFlyThrough();
+            if (settlementSpec) frameSettlementRiver(settlementSpec);
+          }}
           onWalkSettlement={() => settlementSpec && frameSettlementWalk(settlementSpec)}
+          flyThroughActive={flyThroughActive}
+          onToggleFlyThrough={toggleCinematicFlyThrough}
         />
       </div>
 

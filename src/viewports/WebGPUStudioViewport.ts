@@ -37,7 +37,7 @@ import {
 } from '../core/types';
 import type { BuildingSpec } from '../project/procedural';
 import type { StreetSpec } from '../project/street';
-import type { SettlementSpec } from '../settlement/types';
+import { sampleRiverCenterZ, type SettlementSpec } from '../settlement/types';
 import { TextureLoadProgress } from '../building/pbrHelpers';
 import { generateWeapon } from '../weapons/generator';
 import { WeaponMaterialLibrary } from '../weapons/materials';
@@ -262,6 +262,14 @@ export class WebGPUStudioViewport {
   private settlementFogEnabled = false;
   private skyDomeMesh: THREE.Mesh | null = null;
   private skyDomeTexCache = new Map<LightingKey, THREE.CanvasTexture>();
+  private flyActive = false;
+  private flyProgress = 0;
+  private flyDuration = 44;
+  private flyPosCurve: THREE.CatmullRomCurve3 | null = null;
+  private flyLookCurve: THREE.CatmullRomCurve3 | null = null;
+  private flyTmpPos = new THREE.Vector3();
+  private flyTmpLook = new THREE.Vector3();
+  private onFlyStateChange?: (active: boolean) => void;
   private lastToggleA = true;
   private lastToggleB = true;
 
@@ -376,6 +384,7 @@ export class WebGPUStudioViewport {
     this.controls.maxDistance = config.scale.maxCamDist;
     this.controls.target.set(...config.scale.defaultCamTarget);
     this.controls.update();
+    this.controls.addEventListener('start', this.onControlsStart);
 
     this.driver = createDriver((p) => {
       if (this.disposed) return;
@@ -1394,6 +1403,7 @@ export class WebGPUStudioViewport {
     }
 
     if (this.studioMode === 'architecture' && this.isSettlementActive && this.pressedKeys.size > 0) {
+      if (this.flyActive) this.stopCinematicFlyThrough();
       const speed = (this.pressedKeys.has('shift') ? 48 : 18) * dt;
       this.camera.getWorldDirection(this.walkFwd);
       this.walkFwd.y = 0;
@@ -1413,6 +1423,15 @@ export class WebGPUStudioViewport {
       }
       this.camera.position.add(this.walkDelta);
       this.controls.target.add(this.walkDelta);
+    }
+
+    if (this.studioMode === 'architecture' && this.flyActive && this.flyPosCurve && this.flyLookCurve) {
+      this.flyProgress = (this.flyProgress + dt / Math.max(8, this.flyDuration)) % 1;
+      this.flyPosCurve.getPointAt(this.flyProgress, this.flyTmpPos);
+      this.flyLookCurve.getPointAt(this.flyProgress, this.flyTmpLook);
+      const alpha = 1 - Math.exp(-dt * 3.8);
+      this.camera.position.lerp(this.flyTmpPos, alpha);
+      this.controls.target.lerp(this.flyTmpLook, alpha);
     }
 
     this.controls.update();
@@ -1461,8 +1480,132 @@ export class WebGPUStudioViewport {
     void this.lastState; void this.lastToggleA; void this.lastToggleB;
   };
 
+  private onControlsStart = (): void => {
+    if (this.flyActive) {
+      this.stopCinematicFlyThrough();
+    }
+  };
+
+  public isFlyThroughActive(): boolean {
+    return this.flyActive;
+  }
+
+  public stopCinematicFlyThrough(): void {
+    if (!this.flyActive) return;
+    this.flyActive = false;
+    this.onFlyStateChange?.(false);
+  }
+
+  public startCinematicFlyThrough(
+    settlement?: SettlementSpec | null,
+    street?: StreetSpec | null,
+    onStateChange?: (active: boolean) => void
+  ): void {
+    this.onFlyStateChange = onStateChange;
+
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    if (!this.currentBounds.isEmpty()) {
+      this.currentBounds.getSize(size);
+      this.currentBounds.getCenter(center);
+    } else {
+      size.set(40, 18, 40);
+      center.set(0, 8, 0);
+    }
+
+    if (settlement) {
+      const { bounds, riverDef, landmarks, bridges } = settlement;
+      const cx = (bounds.minX + bounds.maxX) * 0.5;
+      const cz = (bounds.minZ + bounds.maxZ) * 0.5;
+      const spanX = Math.max(60, bounds.maxX - bounds.minX);
+      const spanZ = Math.max(60, bounds.maxZ - bounds.minZ);
+      const span = Math.max(spanX, spanZ);
+      const topY = Math.max(18, this.currentBounds.max.y);
+      const lm = landmarks[0];
+      const sqX = lm ? lm.x : cx;
+      const sqZ = lm ? lm.z : cz;
+      const br = bridges[0];
+      const rMidX = br ? (br.x0 + br.x1) * 0.5 : cx;
+      const rStartX = cx - spanX * 0.42;
+      const rEndX = cx + spanX * 0.42;
+      const rZ0 = riverDef.enabled ? sampleRiverCenterZ(riverDef, rStartX) : cz + spanZ * 0.25;
+      const rZMid = riverDef.enabled ? sampleRiverCenterZ(riverDef, rMidX) : cz + spanZ * 0.18;
+      const rZ1 = riverDef.enabled ? sampleRiverCenterZ(riverDef, rEndX) : cz + spanZ * 0.22;
+
+      // 7-waypoint closed cinema drone reel: establishing hero -> river/bridge skim -> civic square -> skyline climb -> panoramic bank
+      const posPts = [
+        new THREE.Vector3(cx - span * 0.62, topY + 28, cz + span * 0.58),
+        new THREE.Vector3(rStartX, 9.5, rZ0 + 6),
+        new THREE.Vector3(rMidX + 4, 7.2, rZMid + 2),
+        new THREE.Vector3(rEndX, 11.5, rZ1 - 6),
+        new THREE.Vector3(sqX + span * 0.28, topY + 12, sqZ - span * 0.22),
+        new THREE.Vector3(cx - span * 0.18, topY + 20, cz - span * 0.54),
+        new THREE.Vector3(cx - span * 0.66, topY + 22, cz - span * 0.08),
+      ];
+      const lookPts = [
+        new THREE.Vector3(cx, topY * 0.35, cz),
+        new THREE.Vector3(rMidX, 4.5, rZMid),
+        new THREE.Vector3(sqX, 8.5, sqZ),
+        new THREE.Vector3(cx, topY * 0.42, cz - 8),
+        new THREE.Vector3(sqX, topY * 0.38, sqZ),
+        new THREE.Vector3(cx, topY * 0.30, cz + 12),
+        new THREE.Vector3(cx, topY * 0.35, cz),
+      ];
+      this.flyPosCurve = new THREE.CatmullRomCurve3(posPts, true, 'centripetal');
+      this.flyLookCurve = new THREE.CatmullRomCurve3(lookPts, true, 'centripetal');
+      this.flyDuration = settlement.scale === 'City' ? 52 : 42;
+    } else if (street) {
+      const minX = this.currentBounds.min.x;
+      const maxX = this.currentBounds.max.x;
+      const roadZ = street.roadWidth * 0.5 + 3.2;
+      const topY = Math.max(12, this.currentBounds.max.y);
+      const posPts = [
+        new THREE.Vector3(minX - 6, 3.4, roadZ),
+        new THREE.Vector3((minX + maxX) * 0.5, 3.0, roadZ + 0.8),
+        new THREE.Vector3(maxX + 6, 4.2, roadZ - 0.5),
+        new THREE.Vector3(maxX + 10, topY + 7, roadZ + 12),
+        new THREE.Vector3((minX + maxX) * 0.5, topY + 11, roadZ + 18),
+        new THREE.Vector3(minX - 10, topY + 7, roadZ + 12),
+      ];
+      const lookPts = [
+        new THREE.Vector3((minX + maxX) * 0.5 + 8, 5.2, 0),
+        new THREE.Vector3(maxX, 5.0, 0),
+        new THREE.Vector3((minX + maxX) * 0.5, 6.5, 0),
+        new THREE.Vector3((minX + maxX) * 0.5, topY * 0.45, 0),
+        new THREE.Vector3((minX + maxX) * 0.5, topY * 0.42, 0),
+        new THREE.Vector3((minX + maxX) * 0.5, 5.5, 0),
+      ];
+      this.flyPosCurve = new THREE.CatmullRomCurve3(posPts, true, 'centripetal');
+      this.flyLookCurve = new THREE.CatmullRomCurve3(lookPts, true, 'centripetal');
+      this.flyDuration = 34;
+    } else {
+      const r = Math.max(14, Math.hypot(size.x, size.z) * 1.15);
+      const posPts = [
+        new THREE.Vector3(center.x + r, center.y * 0.6 + 2, center.z + r),
+        new THREE.Vector3(center.x - r, center.y * 1.1 + 4, center.z + r * 0.8),
+        new THREE.Vector3(center.x - r, center.y * 1.4 + 6, center.z - r),
+        new THREE.Vector3(center.x + r, center.y * 0.9 + 3, center.z - r * 0.8),
+      ];
+      const lookPts = [
+        new THREE.Vector3(center.x, center.y * 0.75, center.z),
+        new THREE.Vector3(center.x, center.y * 0.95, center.z),
+        new THREE.Vector3(center.x, center.y * 1.05, center.z),
+        new THREE.Vector3(center.x, center.y * 0.8, center.z),
+      ];
+      this.flyPosCurve = new THREE.CatmullRomCurve3(posPts, true, 'centripetal');
+      this.flyLookCurve = new THREE.CatmullRomCurve3(lookPts, true, 'centripetal');
+      this.flyDuration = 28;
+    }
+
+    this.flyProgress = 0;
+    this.flyActive = true;
+    this.onFlyStateChange?.(true);
+  }
+
   public dispose(): void {
     this.disposed = true;
+    this.flyActive = false;
+    this.controls.removeEventListener('start', this.onControlsStart);
     window.removeEventListener('keydown', this.onWalkKeyDown);
     window.removeEventListener('keyup', this.onWalkKeyUp);
     window.removeEventListener('blur', this.onWalkBlur);

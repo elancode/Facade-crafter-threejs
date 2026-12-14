@@ -67,6 +67,8 @@ interface Props {
   onFrameSettlementSquare: () => void;
   onFrameSettlementRiver: () => void;
   onWalkSettlement: () => void;
+  flyThroughActive: boolean;
+  onToggleFlyThrough: () => void;
 }
 
 function shortLotLabel(slot: StreetBuildingSlot, bothSides: boolean): string {
@@ -95,6 +97,8 @@ export function GeneratorPanel({
   onFrameSettlementSquare,
   onFrameSettlementRiver,
   onWalkSettlement,
+  flyThroughActive,
+  onToggleFlyThrough,
 }: Props) {
   const [panelMode, setPanelMode] = useState<'building' | 'street' | 'settlement'>(
     settlement ? 'settlement' : street ? 'street' : 'building'
@@ -768,6 +772,21 @@ export function GeneratorPanel({
                 >
                   Walk (WASD)
                 </button>
+                <button
+                  type="button"
+                  title="Smooth cinematic drone fly-through — click again or drag camera to stop"
+                  style={{
+                    ...input,
+                    cursor: 'pointer',
+                    fontWeight: 700,
+                    background: flyThroughActive ? '#b91c1c' : '#1e3a5f',
+                    borderColor: flyThroughActive ? '#991b1b' : '#1e3a5f',
+                    color: '#ffffff',
+                  }}
+                  onClick={onToggleFlyThrough}
+                >
+                  {flyThroughActive ? '■ Stop Fly-Through' : '▶ Cinematic Fly-Through'}
+                </button>
               </div>
             )}
           </>
@@ -922,6 +941,21 @@ export function GeneratorPanel({
                 </button>
                 <button style={{ ...input, cursor: 'pointer' }} onClick={onWalkStreet} title="Street-level eye-height perspective">
                   Street view
+                </button>
+                <button
+                  type="button"
+                  title="Smooth cinematic street fly-through — click again or drag camera to stop"
+                  style={{
+                    ...input,
+                    cursor: 'pointer',
+                    fontWeight: 700,
+                    background: flyThroughActive ? '#b91c1c' : '#1e3a5f',
+                    borderColor: flyThroughActive ? '#991b1b' : '#1e3a5f',
+                    color: '#ffffff',
+                  }}
+                  onClick={onToggleFlyThrough}
+                >
+                  {flyThroughActive ? '■ Stop Fly-Through' : '▶ Cinematic Fly-Through'}
                 </button>
               </>
             )}
