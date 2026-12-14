@@ -50,6 +50,7 @@ export type SplitAxis = 'auto' | 'u' | 'v' | 'grid';
 
 export type StyleKey = 'style-a' | 'style-b' | 'style-c' | 'style-d' | 'style-e' | 'style-f' | 'style-g' | 'style-h' | 'style-i';
 export type LightingKey = 'mood-a' | 'mood-b' | 'mood-c';
+export type WeatherKey = 'clear' | 'overcast' | 'fog' | 'rain' | 'snow';
 
 export type BalconyMode = 'regional' | 'continuous' | 'juliette' | 'mixed' | 'none';
 

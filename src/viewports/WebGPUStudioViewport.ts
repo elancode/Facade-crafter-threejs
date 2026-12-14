@@ -34,6 +34,7 @@ import {
   ProjectConfig,
   StudioOptions,
   StyleKey,
+  WeatherKey,
 } from '../core/types';
 import type { BuildingSpec } from '../project/procedural';
 import type { StreetSpec } from '../project/street';
@@ -256,13 +257,19 @@ export class WebGPUStudioViewport {
   private currentTick?: (dt: number, elapsed: number) => void;
   private currentStyle: StyleKey = 'style-a';
   private currentLighting: LightingKey;
+  private currentWeather: WeatherKey = 'clear';
   private studioOptions: StudioOptions = DEFAULT_STUDIO_OPTIONS;
   private lastState: MassingState | null = null;
   private isSettlementActive = false;
   private isStreetActive = false;
   private settlementFogEnabled = false;
   private skyDomeMesh: THREE.Mesh | null = null;
-  private skyDomeTexCache = new Map<LightingKey, THREE.CanvasTexture>();
+  private skyDomeTexCache = new Map<string, THREE.CanvasTexture>();
+  private rainLines: THREE.LineSegments | null = null;
+  private rainDrops: Float32Array | null = null;
+  private snowPoints: THREE.Points | null = null;
+  private snowFlakes: Float32Array | null = null;
+  private snowTex: THREE.CanvasTexture | null = null;
   private flyActive = false;
   private flyProgress = 0;
   private flyDuration = 44;
@@ -631,6 +638,7 @@ export class WebGPUStudioViewport {
       this.weaponRoot.visible = true;
       this.weaponAmbientLight.visible = true;
       for (const u of this.uplights) u.visible = false;
+      this.syncWeatherParticles();
 
       if (this.savedWeaponCam) {
         this.restoreCameraState(this.savedWeaponCam);
@@ -679,33 +687,75 @@ export class WebGPUStudioViewport {
   // ARCHITECTURE LIGHTING & CONTENT
   // =========================================================================
 
+  public applyWeather(weather: WeatherKey): void {
+    this.currentWeather = weather;
+    if (this.studioMode === 'architecture') {
+      this.applyLighting(this.currentLighting);
+    }
+    this.syncWeatherParticles();
+  }
+
   public applyLighting(key: LightingKey): void {
     this.currentLighting = key;
     if (this.studioMode !== 'architecture') return;
 
     const L = this.config.lightingLooks[key];
+    const w = this.currentWeather;
+    const isNight = key === 'mood-c';
+    const isSunset = key === 'mood-b';
 
     this.renderer.toneMapping = L.tone;
-    this.renderer.toneMappingExposure = this.studioOptions.exposure ?? L.exposure;
-    this.scene.environmentIntensity = L.envIntensity;
+    const expMul = w === 'rain' ? 0.84 : w === 'overcast' ? 0.92 : w === 'fog' ? 0.95 : w === 'snow' ? 0.98 : 1.0;
+    this.renderer.toneMappingExposure = (this.studioOptions.exposure ?? L.exposure) * expMul;
+    const envMul = w === 'rain' ? 1.15 : w === 'overcast' ? 0.88 : w === 'fog' ? 0.82 : w === 'snow' ? 0.96 : 1.0;
+    this.scene.environmentIntensity = L.envIntensity * envMul;
+
+    const weatherSkyHex = (): string => {
+      if (w === 'rain') return isNight ? '#0e1522' : isSunset ? '#5e5d64' : '#6f7c8a';
+      if (w === 'overcast') return isNight ? '#151d2e' : isSunset ? '#9e9188' : '#a8b3be';
+      if (w === 'fog') return isNight ? '#1b2436' : isSunset ? '#cbb8a6' : '#cfd6dc';
+      if (w === 'snow') return isNight ? '#172236' : isSunset ? '#b8b2b4' : '#ccd5df';
+      return isNight ? '#17223d' : isSunset ? '#d8b496' : '#cfe0f0';
+    };
+    const skyHex = weatherSkyHex();
+
     if (this.isSettlementActive || this.isStreetActive) {
-      const skyHex = key === 'mood-c' ? '#17223d' : key === 'mood-b' ? '#d8b496' : '#cfe0f0';
       this.scene.background = new THREE.Color(skyHex);
-      this.scene.fog = this.isSettlementActive && this.settlementFogEnabled ? new THREE.Fog(skyHex, 360, 820) : null;
+      if (w === 'fog') {
+        this.scene.fog = new THREE.FogExp2(skyHex, this.isSettlementActive ? 0.0085 : 0.0155);
+      } else if (w === 'rain') {
+        this.scene.fog = new THREE.FogExp2(skyHex, this.isSettlementActive ? 0.0042 : 0.0072);
+      } else if (w === 'snow') {
+        this.scene.fog = new THREE.FogExp2(skyHex, this.isSettlementActive ? 0.0046 : 0.0078);
+      } else if (w === 'overcast') {
+        this.scene.fog = new THREE.FogExp2(skyHex, this.isSettlementActive ? 0.0022 : 0.0038);
+      } else {
+        this.scene.fog = this.isSettlementActive && this.settlementFogEnabled ? new THREE.Fog(skyHex, 360, 820) : null;
+      }
       this.updateSkyDome(key, true);
     } else {
-      this.scene.background = key === 'mood-c' ? new THREE.Color('#131b2e') : null;
-      this.scene.fog = this.studioOptions.cityContext
-        ? new THREE.FogExp2(key === 'mood-c' ? '#202838' : key === 'mood-b' ? '#f5efe6' : '#f2f4f7', 0.0042)
-        : null;
+      this.scene.background = isNight ? new THREE.Color(w === 'rain' ? '#0d1320' : '#131b2e') : w !== 'clear' ? new THREE.Color(skyHex) : null;
+      if (w === 'fog') {
+        this.scene.fog = new THREE.FogExp2(skyHex, 0.018);
+      } else if (w === 'rain') {
+        this.scene.fog = new THREE.FogExp2(skyHex, 0.0085);
+      } else if (w === 'snow') {
+        this.scene.fog = new THREE.FogExp2(skyHex, 0.009);
+      } else if (w === 'overcast') {
+        this.scene.fog = new THREE.FogExp2(skyHex, 0.0048);
+      } else {
+        this.scene.fog = this.studioOptions.cityContext
+          ? new THREE.FogExp2(isNight ? '#202838' : isSunset ? '#f5efe6' : '#f2f4f7', 0.0042)
+          : null;
+      }
       this.updateSkyDome(key, false);
     }
 
     // Adapt matte city context blocks to lighting mood
-    if (key === 'mood-c') {
+    if (isNight) {
       this.cityBlockMat.color.set('#384152');
       this.cityGroundMat.color.set('#28303d');
-    } else if (key === 'mood-b') {
+    } else if (isSunset) {
       this.cityBlockMat.color.set('#ece4da');
       this.cityGroundMat.color.set('#f0e9df');
     } else {
@@ -713,11 +763,14 @@ export class WebGPUStudioViewport {
       this.cityGroundMat.color.set('#eef0f4');
     }
 
-    this.gradeContrast.value = L.contrast;
-    this.gradeSaturation.value = L.saturation;
-    this.gradeVignette.value = L.vignette;
+    const satMul = w === 'rain' ? 0.80 : w === 'overcast' ? 0.84 : w === 'fog' ? 0.78 : w === 'snow' ? 0.88 : 1.0;
+    const conAdd = w === 'rain' ? 0.05 : w === 'fog' ? -0.06 : w === 'overcast' ? -0.02 : 0.0;
+    const tempAdd = w === 'rain' ? -0.08 : w === 'overcast' ? -0.04 : w === 'snow' ? -0.07 : 0.0;
+    this.gradeContrast.value = L.contrast + conAdd;
+    this.gradeSaturation.value = L.saturation * satMul;
+    this.gradeVignette.value = L.vignette + (w === 'rain' ? 0.05 : 0);
     this.gradeGrain.value = L.grain;
-    this.gradeTemperature.value = L.temperature;
+    this.gradeTemperature.value = L.temperature + tempAdd;
     this.gradeShadowTint.value.set(L.shadowTint);
     this.gradeHighlightTint.value.set(L.highlightTint);
     this.gradeSplitTone.value = L.splitTone;
@@ -730,6 +783,7 @@ export class WebGPUStudioViewport {
 
     this.driver.onLightingChange(this.currentStyle, key);
     this.positionStudioLights();
+    this.syncWeatherParticles();
   }
 
   private updateSkyDome(key: LightingKey, visible: boolean): void {
@@ -737,14 +791,48 @@ export class WebGPUStudioViewport {
       if (this.skyDomeMesh) this.skyDomeMesh.visible = false;
       return;
     }
-    let tex = this.skyDomeTexCache.get(key);
+    const w = this.currentWeather;
+    const cacheKey = `${key}:${w}`;
+    let tex = this.skyDomeTexCache.get(cacheKey);
     if (!tex) {
       const c = document.createElement('canvas');
       c.width = 512;
       c.height = 256;
       const ctx = c.getContext('2d')!;
       const grad = ctx.createLinearGradient(0, 0, 0, c.height);
-      if (key === 'mood-c') {
+      if (w === 'rain') {
+        if (key === 'mood-c') {
+          grad.addColorStop(0.0, '#070b14'); grad.addColorStop(0.45, '#131b2c'); grad.addColorStop(0.55, '#18202e'); grad.addColorStop(1.0, '#0c1018');
+        } else if (key === 'mood-b') {
+          grad.addColorStop(0.0, '#2e3440'); grad.addColorStop(0.38, '#525760'); grad.addColorStop(0.50, '#726a68'); grad.addColorStop(1.0, '#3a3c42');
+        } else {
+          grad.addColorStop(0.0, '#3e4a58'); grad.addColorStop(0.35, '#5e6b78'); grad.addColorStop(0.50, '#7b8794'); grad.addColorStop(1.0, '#46505a');
+        }
+      } else if (w === 'overcast') {
+        if (key === 'mood-c') {
+          grad.addColorStop(0.0, '#0e1424'); grad.addColorStop(0.45, '#1d2638'); grad.addColorStop(0.55, '#202938'); grad.addColorStop(1.0, '#121822');
+        } else if (key === 'mood-b') {
+          grad.addColorStop(0.0, '#5a6270'); grad.addColorStop(0.35, '#8c8888'); grad.addColorStop(0.50, '#b29f92'); grad.addColorStop(1.0, '#625c58');
+        } else {
+          grad.addColorStop(0.0, '#7c8996'); grad.addColorStop(0.35, '#9eaab6'); grad.addColorStop(0.50, '#bcc5ce'); grad.addColorStop(1.0, '#6e7880');
+        }
+      } else if (w === 'fog') {
+        if (key === 'mood-c') {
+          grad.addColorStop(0.0, '#141d2e'); grad.addColorStop(0.48, '#232e42'); grad.addColorStop(1.0, '#161e2b');
+        } else if (key === 'mood-b') {
+          grad.addColorStop(0.0, '#9e9792'); grad.addColorStop(0.45, '#cbb8a6'); grad.addColorStop(1.0, '#8e857c');
+        } else {
+          grad.addColorStop(0.0, '#b4bec8'); grad.addColorStop(0.46, '#d2d8de'); grad.addColorStop(1.0, '#9ba3aa');
+        }
+      } else if (w === 'snow') {
+        if (key === 'mood-c') {
+          grad.addColorStop(0.0, '#0f182a'); grad.addColorStop(0.45, '#1e2c44'); grad.addColorStop(1.0, '#141e30');
+        } else if (key === 'mood-b') {
+          grad.addColorStop(0.0, '#787e8e'); grad.addColorStop(0.42, '#b6aeb2'); grad.addColorStop(1.0, '#78757a');
+        } else {
+          grad.addColorStop(0.0, '#9ca9b8'); grad.addColorStop(0.40, '#c4cfd9'); grad.addColorStop(0.52, '#d6dee6'); grad.addColorStop(1.0, '#8d99a6');
+        }
+      } else if (key === 'mood-c') {
         grad.addColorStop(0.0, '#0b132b');
         grad.addColorStop(0.38, '#1a2c54');
         grad.addColorStop(0.50, '#2c4270');
@@ -766,14 +854,27 @@ export class WebGPUStudioViewport {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, c.width, c.height);
 
-      // Soft scattered high-altitude clouds
-      if (key !== 'mood-c') {
+      // Procedural cloud layer tailored to weather
+      let s = 4219;
+      const rand = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      if (w === 'rain' || w === 'overcast' || w === 'snow') {
+        const count = w === 'rain' ? 110 : 85;
+        for (let i = 0; i < count; i++) {
+          const cx = rand() * c.width;
+          const cy = c.height * (0.04 + rand() * 0.42);
+          const rx = 38 + rand() * 84;
+          const ry = 10 + rand() * 20;
+          const dark = w === 'rain' ? (key === 'mood-c' ? 'rgba(10,14,22,0.38)' : 'rgba(42,50,60,0.34)') : w === 'snow' ? 'rgba(235,242,248,0.28)' : 'rgba(220,226,232,0.26)';
+          ctx.fillStyle = dark;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (w === 'clear' && key !== 'mood-c') {
         ctx.fillStyle = key === 'mood-b' ? 'rgba(255, 232, 205, 0.24)' : 'rgba(255, 255, 255, 0.30)';
-        let s = 4219;
-        const rand = () => {
-          s = (s * 16807) % 2147483647;
-          return (s - 1) / 2147483646;
-        };
         for (let i = 0; i < 42; i++) {
           const cx = rand() * c.width;
           const cy = c.height * (0.14 + rand() * 0.28);
@@ -788,7 +889,7 @@ export class WebGPUStudioViewport {
       tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.needsUpdate = true;
-      this.skyDomeTexCache.set(key, tex);
+      this.skyDomeTexCache.set(cacheKey, tex);
     }
 
     if (!this.skyDomeMesh) {
@@ -809,6 +910,178 @@ export class WebGPUStudioViewport {
         mat.needsUpdate = true;
       }
       this.skyDomeMesh.visible = true;
+    }
+  }
+
+  private syncWeatherParticles(): void {
+    const showRain = this.studioMode === 'architecture' && this.currentWeather === 'rain';
+    const showSnow = this.studioMode === 'architecture' && this.currentWeather === 'snow';
+
+    if (showRain && !this.rainLines) {
+      const count = 2200;
+      const drops = new Float32Array(count * 4);
+      const pos = new Float32Array(count * 6);
+      let s = 918273;
+      const rand = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      for (let i = 0; i < count; i++) {
+        drops[i * 4 + 0] = (rand() - 0.5) * 90;
+        drops[i * 4 + 1] = (rand() - 0.5) * 44;
+        drops[i * 4 + 2] = (rand() - 0.5) * 90;
+        drops[i * 4 + 3] = 26 + rand() * 14;
+      }
+      this.rainDrops = drops;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: '#c8d8e8',
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      });
+      this.rainLines = new THREE.LineSegments(geo, mat);
+      this.rainLines.frustumCulled = false;
+      this.rainLines.renderOrder = 20;
+      this.scene.add(this.rainLines);
+      this.updateWeatherParticles(0.016);
+    }
+    if (this.rainLines) {
+      this.rainLines.visible = showRain;
+      const mat = this.rainLines.material as THREE.LineBasicMaterial;
+      mat.color.set(this.currentLighting === 'mood-c' ? '#8eb4d8' : '#d2e0ec');
+      mat.opacity = this.currentLighting === 'mood-c' ? 0.48 : 0.38;
+    }
+
+    if (showSnow && !this.snowPoints) {
+      const count = 1600;
+      const flakes = new Float32Array(count * 5);
+      const pos = new Float32Array(count * 3);
+      let s = 372819;
+      const rand = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      for (let i = 0; i < count; i++) {
+        flakes[i * 5 + 0] = (rand() - 0.5) * 84;
+        flakes[i * 5 + 1] = (rand() - 0.5) * 40;
+        flakes[i * 5 + 2] = (rand() - 0.5) * 84;
+        flakes[i * 5 + 3] = 2.0 + rand() * 2.2;
+        flakes[i * 5 + 4] = rand() * Math.PI * 2;
+      }
+      this.snowFlakes = flakes;
+      // Soft radial snowflake sprite texture
+      const sc = document.createElement('canvas');
+      sc.width = 32; sc.height = 32;
+      const sctx = sc.getContext('2d')!;
+      const sg = sctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+      sg.addColorStop(0, 'rgba(255,255,255,1)');
+      sg.addColorStop(0.55, 'rgba(240,248,255,0.75)');
+      sg.addColorStop(1, 'rgba(240,248,255,0)');
+      sctx.fillStyle = sg;
+      sctx.fillRect(0, 0, 32, 32);
+      this.snowTex = new THREE.CanvasTexture(sc);
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({
+        map: this.snowTex,
+        color: '#ffffff',
+        size: 0.34,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      this.snowPoints = new THREE.Points(geo, mat);
+      this.snowPoints.frustumCulled = false;
+      this.snowPoints.renderOrder = 20;
+      this.scene.add(this.snowPoints);
+      this.updateWeatherParticles(0.016);
+    }
+    if (this.snowPoints) {
+      this.snowPoints.visible = showSnow;
+    }
+  }
+
+  private updateWeatherParticles(dt: number): void {
+    const camX = this.camera.position.x;
+    const camY = this.camera.position.y;
+    const camZ = this.camera.position.z;
+
+    if (this.rainLines && this.rainLines.visible && this.rainDrops) {
+      const drops = this.rainDrops;
+      const attr = this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      const count = drops.length / 4;
+      const halfXZ = 45;
+      const spanXZ = 90;
+      const halfY = 22;
+      const spanY = 44;
+      const windX = 3.2;
+      const windZ = 1.4;
+      for (let i = 0; i < count; i++) {
+        const bi = i * 4;
+        const spd = drops[bi + 3];
+        let x = drops[bi + 0] + windX * dt;
+        let y = drops[bi + 1] - spd * dt;
+        let z = drops[bi + 2] + windZ * dt;
+        if (y < -halfY) y += spanY;
+        if (x > halfXZ) x -= spanXZ;
+        else if (x < -halfXZ) x += spanXZ;
+        if (z > halfXZ) z -= spanXZ;
+        else if (z < -halfXZ) z += spanXZ;
+        drops[bi + 0] = x;
+        drops[bi + 1] = y;
+        drops[bi + 2] = z;
+
+        const wx = camX + x;
+        const wy = Math.max(0.05, camY + y);
+        const wz = camZ + z;
+        const pi = i * 6;
+        arr[pi + 0] = wx;
+        arr[pi + 1] = wy;
+        arr[pi + 2] = wz;
+        arr[pi + 3] = wx - windX * 0.035;
+        arr[pi + 4] = wy + spd * 0.038;
+        arr[pi + 5] = wz - windZ * 0.035;
+      }
+      attr.needsUpdate = true;
+    }
+
+    if (this.snowPoints && this.snowPoints.visible && this.snowFlakes) {
+      const flakes = this.snowFlakes;
+      const attr = this.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      const count = flakes.length / 5;
+      const halfXZ = 42;
+      const spanXZ = 84;
+      const halfY = 20;
+      const spanY = 40;
+      const t = this.elapsed;
+      for (let i = 0; i < count; i++) {
+        const bi = i * 5;
+        const spd = flakes[bi + 3];
+        const phase = flakes[bi + 4];
+        let x = flakes[bi + 0] + Math.sin(t * 1.1 + phase) * 0.85 * dt + 0.45 * dt;
+        let y = flakes[bi + 1] - spd * dt;
+        let z = flakes[bi + 2] + Math.cos(t * 0.9 + phase * 1.3) * 0.65 * dt;
+        if (y < -halfY) y += spanY;
+        if (x > halfXZ) x -= spanXZ;
+        else if (x < -halfXZ) x += spanXZ;
+        if (z > halfXZ) z -= spanXZ;
+        else if (z < -halfXZ) z += spanXZ;
+        flakes[bi + 0] = x;
+        flakes[bi + 1] = y;
+        flakes[bi + 2] = z;
+
+        const pi = i * 3;
+        arr[pi + 0] = camX + x;
+        arr[pi + 1] = Math.max(0.05, camY + y);
+        arr[pi + 2] = camZ + z;
+      }
+      attr.needsUpdate = true;
     }
   }
 
@@ -903,14 +1176,18 @@ export class WebGPUStudioViewport {
     const r = Math.max(1.5, 0.5 * Math.hypot(size.x, size.z, size.y));
     const dist = Math.max(r * 3.0, this.config.scale.gridSize * 0.35);
 
-    this.keyLight.color.set(L.keyColor);
-    this.keyLight.intensity = L.keyIntensity;
+    const w = this.currentWeather;
+    const keyMul = w === 'rain' ? 0.28 : w === 'overcast' ? 0.42 : w === 'fog' ? 0.52 : w === 'snow' ? 0.58 : 1.0;
+    const hemiMul = w === 'rain' ? 1.25 : w === 'overcast' ? 1.38 : w === 'fog' ? 1.28 : w === 'snow' ? 1.42 : 1.0;
+
+    this.keyLight.color.set(w === 'rain' || w === 'overcast' ? '#c8d6e6' : w === 'snow' ? '#dce8f6' : L.keyColor);
+    this.keyLight.intensity = L.keyIntensity * keyMul;
     this.keyLight.position
       .copy(center)
       .addScaledVector(dirFrom(L.keyAzimuth + this.studioOptions.sunAzimuthOffset, L.keyElevation), dist);
     this.keyLight.target.position.copy(center);
     this.keyLight.target.updateMatrixWorld();
-    this.keyLight.shadow.radius = L.keySoftness;
+    this.keyLight.shadow.radius = L.keySoftness + (w === 'clear' ? 0 : 2.5);
     this.keyLight.shadow.normalBias = Math.max(0.005, this.config.scale.gridSize * 0.0003);
 
     const reach = Math.min(135, Math.max(r * 2.2, this.config.scale.gridSize * 0.22));
@@ -924,16 +1201,16 @@ export class WebGPUStudioViewport {
     cam.updateProjectionMatrix();
 
     this.fillLight.color.set(L.fillColor);
-    this.fillLight.intensity = L.fillIntensity;
+    this.fillLight.intensity = L.fillIntensity * (w === 'clear' ? 1.0 : 0.85);
     this.fillLight.position.copy(center).addScaledVector(dirFrom(L.fillAzimuth, L.fillElevation), dist);
 
     this.rimLight.color.set(L.rimColor);
-    this.rimLight.intensity = L.rimIntensity;
+    this.rimLight.intensity = L.rimIntensity * (w === 'rain' ? 0.75 : w === 'clear' ? 1.0 : 0.6);
     this.rimLight.position.copy(center).addScaledVector(dirFrom(L.rimAzimuth, L.rimElevation), dist);
 
-    this.hemiLight.color.set(L.skyColor);
+    this.hemiLight.color.set(w === 'rain' ? '#8ea0b2' : w === 'overcast' ? '#b8c4d0' : w === 'snow' ? '#d4e2f0' : L.skyColor);
     this.hemiLight.groundColor.set(L.groundColor);
-    this.hemiLight.intensity = L.hemiIntensity;
+    this.hemiLight.intensity = L.hemiIntensity * hemiMul;
 
     const hw = Math.max(1.2, size.x * 0.5);
     const hl = Math.max(1.2, size.z * 0.5);
@@ -1451,6 +1728,9 @@ export class WebGPUStudioViewport {
     this.controls.update();
     if (this.studioMode === 'architecture') {
       this.currentTick?.(dt, this.elapsed);
+      if (this.currentWeather === 'rain' || this.currentWeather === 'snow') {
+        this.updateWeatherParticles(dt);
+      }
     }
 
     // Use white-composited PostProcessing in Architecture mode (and light Studio weapons mode);
@@ -1655,6 +1935,22 @@ export class WebGPUStudioViewport {
     }
     for (const tex of this.skyDomeTexCache.values()) tex.dispose();
     this.skyDomeTexCache.clear();
+    if (this.rainLines) {
+      this.scene.remove(this.rainLines);
+      this.rainLines.geometry.dispose();
+      (this.rainLines.material as THREE.Material).dispose();
+      this.rainLines = null;
+    }
+    if (this.snowPoints) {
+      this.scene.remove(this.snowPoints);
+      this.snowPoints.geometry.dispose();
+      (this.snowPoints.material as THREE.Material).dispose();
+      this.snowPoints = null;
+    }
+    if (this.snowTex) {
+      this.snowTex.dispose();
+      this.snowTex = null;
+    }
     this.driver.dispose();
     this.controls.dispose();
     this.postProcessing = null;

@@ -11,6 +11,7 @@ import {
   StudioOptions,
   StyleKey,
   ToolMode,
+  WeatherKey,
 } from './core/types';
 import {
   applyExtrude,
@@ -95,6 +96,7 @@ declare global {
       selectPreset: (id: string) => void;
       selectStyle: (id: StyleKey) => void;
       selectLighting: (id: LightingKey) => void;
+      selectWeather: (id: WeatherKey) => void;
       setPostFX: (enabled: boolean) => void;
       setCaptureMode: (enabled: boolean) => void;
       setToggleA: (enabled: boolean) => void;
@@ -184,6 +186,7 @@ export const App: React.FC = () => {
   const [selectedStreetBuildingId, setSelectedStreetBuildingId] = useState<string | null>(null);
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [lighting, setLighting] = useState<LightingKey>(config.defaultLighting);
+  const [weather, setWeather] = useState<WeatherKey>('clear');
   const [toggleA, setToggleA] = useState<boolean>(config.toggleA.defaultValue);
   const [toggleB, setToggleB] = useState<boolean>(config.toggleB.defaultValue);
   const [postFX, setPostFX] = useState<boolean>(true);
@@ -343,6 +346,7 @@ export const App: React.FC = () => {
   }, [activeState, style, toggleA, toggleB, spec, streetSpec, studioOptions, settlementSpec]);
 
   useEffect(() => { studioVpRef.current?.applyLighting(lighting); }, [lighting]);
+  useEffect(() => { studioVpRef.current?.applyWeather(weather); }, [weather]);
   useEffect(() => { studioVpRef.current?.setPostFXEnabled(postFX); }, [postFX]);
 
   // Sync Weapon Forge state directly into the shared WebGPUStudioViewport
@@ -734,6 +738,7 @@ export const App: React.FC = () => {
       selectPreset: (id) => handleSelectPreset(id),
       selectStyle: (id) => setStyle(id),
       selectLighting: (id) => setLighting(id),
+      selectWeather: (id) => setWeather(id),
       setPostFX: (enabled) => setPostFX(enabled),
       setCaptureMode: (enabled) => {
         if (massingVpRef.current) massingVpRef.current.controls.enableDamping = !enabled;
@@ -1114,11 +1119,13 @@ export const App: React.FC = () => {
                   config={config}
                   style={style}
                   lighting={lighting}
+                  weather={weather}
                   postFX={postFX}
                   toggleA={toggleA}
                   toggleB={toggleB}
                   onStyleChange={setStyle}
                   onLightingChange={setLighting}
+                  onWeatherChange={setWeather}
                   onTogglePostFX={() => setPostFX((v) => !v)}
                   onToggleA={() => setToggleA((v) => !v)}
                   onToggleB={() => setToggleB((v) => !v)}
