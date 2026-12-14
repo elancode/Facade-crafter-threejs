@@ -87,7 +87,7 @@ export function resolveNeon(style:StyleKey,neon:BuildingSpec['neon']){
   if(style==='style-a')return 'Paris';
   if(style==='style-c')return 'Tokyo';
   if(style==='style-f')return 'Mumbai';
-  if(style==='style-g' || style==='style-i')return 'Chinatown';
+  if(style==='style-g')return 'Chinatown';
   return 'Western';
 }
 

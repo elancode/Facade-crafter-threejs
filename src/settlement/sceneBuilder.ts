@@ -556,16 +556,28 @@ function addLod2Building(
         batcher.addRotatedBox('iron', ex, totalH * 0.5, ez, 0.42, totalH + 0.6, 0.42, 0, rotY, 0, 1.8);
       }
     }
-    // Glowing vertical wall billboards (VULP / ZAZ! YUZU / NISHI / ECHO) on upper facades
+    // Glowing vertical wall billboards (ZAZ! / VULP / NISHI / ECHO / 09) from the cyberBoard poster atlas
     if (floors >= 4 && spec.seed % 2 === 0) {
-      const bMat: ShopMatKey = spec.seed % 4 === 0 ? 'projSignA' : 'projSignB';
+      const cellIdx = Math.abs(spec.seed) % 7; // 0..6 portrait posters
+      const col = cellIdx % 4;
+      const row = Math.floor(cellIdx / 4);
+      const u0 = col / 4, u1 = (col + 1) / 4;
+      const vTop = 1 - row * 0.5, vBot = vTop - 0.5;
       const by = Math.min(totalH - 2.6, Math.max(5.5, totalH * 0.58));
-      const bh = Math.min(5.6, Math.max(3.2, totalH * 0.22));
-      const bw = Math.min(3.4, w * 0.46);
+      const bw = Math.min(3.6, w * 0.48);
+      const bh = Math.min(7.2, Math.max(4.0, bw * 2));
       const [bx, bz] = toWorld(0, d * 0.5 + 0.16);
       batcher.addRotatedBox('iron', bx, by, bz, bw + 0.24, bh + 0.24, 0.18, 0, rotY, 0, 1.2);
-      const [bx2, bz2] = toWorld(0, d * 0.5 + 0.27);
-      batcher.addRotatedBox(bMat, bx2, by, bz2, bw, bh, 0.04, 0, rotY, 0, 1.0);
+      const [p0x, p0z] = toWorld(-bw * 0.5, d * 0.5 + 0.28);
+      const [p1x, p1z] = toWorld(bw * 0.5, d * 0.5 + 0.28);
+      batcher.addQuadUV(
+        'cyberBoard',
+        [p0x, by - bh * 0.5, p0z],
+        [p1x, by - bh * 0.5, p1z],
+        [p1x, by + bh * 0.5, p1z],
+        [p0x, by + bh * 0.5, p0z],
+        [u0, vBot], [u1, vBot], [u1, vTop], [u0, vTop]
+      );
     }
     // Twin industrial exhaust stacks + tall beacon comms mast
     const [sx1, sz1] = toWorld(w * 0.22, -d * 0.20);
@@ -2207,11 +2219,25 @@ function addCyberpunkSkyways(
     batcher.addRotatedBox('iron', mx, by + 2.42, mz, len, 0.38, 2.95, 0, rotY, 0, 2.0);
     batcher.addRotatedBox('pastryGold', mx, by - 0.10, mz, len * 0.90, 0.12, 3.02, 0, rotY, 0, 1.0);
     batcher.addRotatedBox('warmGlow', mx, by + 2.26, mz, len * 0.90, 0.10, 3.02, 0, rotY, 0, 1.0);
-    // Glowing billboard mounted at center of skybridge (ZAZI / VULP style)
-    const bMat: ShopMatKey = bridgeCount % 2 === 0 ? 'projSignA' : 'projSignB';
+    // Glowing "VIVARIUM" fascia label mounted along both sides of the skybridge
     const nx = Math.sin(rotY);
     const nz = Math.cos(rotY);
-    batcher.addRotatedBox(bMat, mx + nx * 1.56, by + 1.15, mz + nz * 1.56, Math.min(5.4, len * 0.36), 2.25, 0.10, 0, rotY, 0, 1.0);
+    const tx = Math.cos(rotY);
+    const tz = -Math.sin(rotY);
+    const signHalfW = Math.min(3.2, len * 0.24);
+    const u0 = (3 + 0.27) / 4, u1 = (3 + 0.73) / 4;
+    for (const sgn of [-1, 1]) {
+      const sx = mx + nx * sgn * 1.56;
+      const sz = mz + nz * sgn * 1.56;
+      batcher.addQuadUV(
+        'cyberBoard',
+        [sx - tx * signHalfW, by - 0.95, sz - tz * signHalfW],
+        [sx + tx * signHalfW, by - 0.95, sz + tz * signHalfW],
+        [sx + tx * signHalfW, by - 0.12, sz + tz * signHalfW],
+        [sx - tx * signHalfW, by - 0.12, sz - tz * signHalfW],
+        [u0, 0.5], [u0, 0.0], [u1, 0.0], [u1, 0.5]
+      );
+    }
     bridgeCount++;
   }
 }

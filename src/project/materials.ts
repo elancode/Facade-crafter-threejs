@@ -57,6 +57,8 @@ export type ShopMatKey =
   | 'projSignA'
   | 'projSignB'
   | 'streetSign'
+  | 'cyberBoard'
+  | 'cyberFacade'
   | 'jpMenu';
 
 function createParisianLimestoneTextures(): {
@@ -963,6 +965,226 @@ function drawProjectingSignCanvas(
     ctx.font = `700 ${Math.round(ch * 0.145)}px "Segoe UI", sans-serif`;
     ctx.fillText(cfg.sub, cw * 0.5, ch * 0.74, cw * 0.86);
     ctx.restore();
+  }
+}
+
+/** Cyberpunk billboard poster atlas: 4 columns × 2 rows of 1:2 portrait posters (cell index = row * 4 + col). */
+function drawCyberBillboardAtlas(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const cw = w / 4;
+  const ch = h / 2;
+  const F = '"Arial Black", "Trebuchet MS", "Segoe UI", sans-serif';
+  const CN = '"Noto Sans SC", "Microsoft YaHei", sans-serif';
+  const cell = (i: number, draw: () => void) => {
+    ctx.save();
+    ctx.translate((i % 4) * cw, Math.floor(i / 4) * ch);
+    ctx.beginPath();
+    ctx.rect(0, 0, cw, ch);
+    ctx.clip();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    draw();
+    ctx.restore();
+  };
+  const yuzu = (x: number, y: number, r: number) => {
+    ctx.fillStyle = '#ffd23a';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff4b0';
+    ctx.beginPath(); ctx.arc(x, y, r * 0.84, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffc21a';
+    ctx.lineWidth = r * 0.07;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82); ctx.stroke();
+    }
+  };
+
+  // 0 — "ZAZ! YUZU · SOUR SUN" orange soda poster (reference: big sidewalk billboard)
+  cell(0, () => {
+    const g = ctx.createLinearGradient(0, 0, 0, ch);
+    g.addColorStop(0, '#ffb21e'); g.addColorStop(0.55, '#ff7a12'); g.addColorStop(1, '#f2560c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = 'rgba(255,240,170,0.35)';
+    ctx.beginPath(); ctx.arc(cw * 0.5, ch * 0.4, cw * 0.46, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${cw * 0.42}px ${F}`;
+    ctx.save(); ctx.translate(cw * 0.62, ch * 0.1); ctx.rotate(-0.12); ctx.fillText('Z!', 0, 0); ctx.restore();
+    // Tilted can
+    ctx.save(); ctx.translate(cw * 0.48, ch * 0.42); ctx.rotate(-0.32);
+    ctx.fillStyle = '#e8eef4'; ctx.fillRect(-cw * 0.15, -ch * 0.17, cw * 0.3, ch * 0.34);
+    ctx.fillStyle = '#ff4a1a'; ctx.fillRect(-cw * 0.15, -ch * 0.12, cw * 0.3, ch * 0.24);
+    ctx.fillStyle = '#ffe14a'; ctx.font = `900 ${cw * 0.13}px ${F}`; ctx.fillText('ZAZ', 0, -ch * 0.03);
+    ctx.fillStyle = '#ffffff'; ctx.font = `800 ${cw * 0.06}px ${F}`; ctx.fillText('YUZU', 0, ch * 0.05);
+    ctx.restore();
+    yuzu(cw * 0.18, ch * 0.58, cw * 0.14);
+    yuzu(cw * 0.82, ch * 0.56, cw * 0.12);
+    yuzu(cw * 0.7, ch * 0.66, cw * 0.08);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${cw * 0.17}px ${F}`;
+    ctx.fillText('SOUR SUN', cw * 0.5, ch * 0.79, cw * 0.92);
+    ctx.fillStyle = '#fff3c8'; ctx.fillRect(0, ch * 0.88, cw, ch * 0.12);
+    ctx.fillStyle = '#e14a0a'; ctx.font = `800 ${cw * 0.055}px ${F}`;
+    ctx.fillText('YUZU  ·  SPARKLING  ·  ZERO', cw * 0.5, ch * 0.94, cw * 0.9);
+  });
+
+  // 1 — Upper angled "ZAZ ZAZ!" teaser
+  cell(1, () => {
+    const g = ctx.createLinearGradient(0, 0, cw, ch);
+    g.addColorStop(0, '#ff9a1a'); g.addColorStop(1, '#ff5a10');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let s = -4; s < 10; s++) {
+      ctx.save(); ctx.translate(s * cw * 0.25, 0); ctx.rotate(0.35); ctx.fillRect(0, -ch, cw * 0.06, ch * 3); ctx.restore();
+    }
+    ctx.save(); ctx.translate(cw * 0.5, ch * 0.5); ctx.rotate(-Math.PI / 2 + 0.08);
+    ctx.fillStyle = '#ffffff'; ctx.font = `900 ${cw * 0.42}px ${F}`;
+    ctx.fillText('ZAZ', -ch * 0.2, -cw * 0.18);
+    ctx.fillStyle = '#fff2a0'; ctx.fillText('ZAZ!', ch * 0.12, cw * 0.2);
+    ctx.restore();
+    yuzu(cw * 0.78, ch * 0.86, cw * 0.14);
+  });
+
+  // 2 — "VULP" cyan fox
+  cell(2, () => {
+    ctx.fillStyle = '#071c26'; ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = '#1ee4ff'; ctx.lineWidth = 14; ctx.strokeRect(16, 16, cw - 32, ch - 32);
+    const g = ctx.createRadialGradient(cw * 0.5, ch * 0.4, 10, cw * 0.5, ch * 0.4, cw * 0.5);
+    g.addColorStop(0, '#2ad8ff'); g.addColorStop(1, '#0a5d7a');
+    ctx.fillStyle = g;
+    // Geometric fox head
+    ctx.beginPath();
+    ctx.moveTo(cw * 0.18, ch * 0.22); ctx.lineTo(cw * 0.38, ch * 0.34); ctx.lineTo(cw * 0.62, ch * 0.34);
+    ctx.lineTo(cw * 0.82, ch * 0.22); ctx.lineTo(cw * 0.76, ch * 0.46); ctx.lineTo(cw * 0.5, ch * 0.62);
+    ctx.lineTo(cw * 0.24, ch * 0.46); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e8fdff';
+    ctx.beginPath(); ctx.moveTo(cw * 0.32, ch * 0.44); ctx.lineTo(cw * 0.5, ch * 0.6); ctx.lineTo(cw * 0.68, ch * 0.44); ctx.lineTo(cw * 0.5, ch * 0.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#071c26';
+    ctx.fillRect(cw * 0.36, ch * 0.4, cw * 0.08, ch * 0.02); ctx.fillRect(cw * 0.56, ch * 0.4, cw * 0.08, ch * 0.02);
+    ctx.shadowColor = '#00e1ff'; ctx.shadowBlur = 24;
+    ctx.fillStyle = '#e4fcff'; ctx.font = `900 ${cw * 0.26}px ${F}`;
+    ctx.fillText('VULP', cw * 0.5, ch * 0.76, cw * 0.84);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#4ef0ff'; ctx.font = `700 ${cw * 0.06}px ${F}`;
+    ctx.fillText('SYNTH · BIO-TECH · 09', cw * 0.5, ch * 0.87, cw * 0.84);
+  });
+
+  // 3 — "NISHI" red
+  cell(3, () => {
+    ctx.fillStyle = '#c4161f'; ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(cw * 0.5, ch * 0.3, cw * 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c4161f'; ctx.font = `900 ${cw * 0.3}px ${CN}`;
+    ctx.fillText('西', cw * 0.5, ch * 0.305);
+    ctx.fillStyle = '#ffffff'; ctx.font = `900 ${cw * 0.22}px ${F}`;
+    ctx.fillText('NISHI', cw * 0.5, ch * 0.62, cw * 0.86);
+    ctx.fillStyle = '#ffd27a'; ctx.font = `700 ${cw * 0.07}px ${CN}`;
+    ctx.fillText('半月茶室 · TEA & BAR', cw * 0.5, ch * 0.74, cw * 0.86);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(cw * 0.12, ch * 0.84, cw * 0.76, 6);
+  });
+
+  // 4 — Vertical "ECHO" neon blade
+  cell(4, () => {
+    ctx.fillStyle = '#0b1219'; ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = '#ff3a6a'; ctx.lineWidth = 12; ctx.strokeRect(22, 22, cw - 44, ch - 44);
+    ctx.shadowColor = '#22e6ff'; ctx.shadowBlur = 30;
+    ctx.fillStyle = '#9ff6ff'; ctx.font = `900 ${cw * 0.5}px ${F}`;
+    'ECHO'.split('').forEach((c, k) => ctx.fillText(c, cw * 0.5, ch * (0.15 + k * 0.215)));
+    ctx.shadowBlur = 0;
+  });
+
+  // 5 — Vertical "TIDE · 酒店 HOTEL"
+  cell(5, () => {
+    ctx.fillStyle = '#1a2026'; ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#e9e2cf'; ctx.fillRect(28, 28, cw - 56, ch - 56);
+    ctx.fillStyle = '#1a2026'; ctx.font = `900 ${cw * 0.5}px ${CN}`;
+    ctx.fillText('酒', cw * 0.5, ch * 0.24); ctx.fillText('店', cw * 0.5, ch * 0.52);
+    ctx.font = `900 ${cw * 0.17}px ${F}`;
+    ctx.fillText('HOTEL', cw * 0.5, ch * 0.74, cw * 0.8);
+    ctx.fillStyle = '#ff4838'; ctx.font = `800 ${cw * 0.1}px ${F}`;
+    ctx.fillText('TIDE', cw * 0.5, ch * 0.86);
+  });
+
+  // 6 — Digital "09" sector board
+  cell(6, () => {
+    ctx.fillStyle = '#05080c'; ctx.fillRect(0, 0, cw, ch);
+    ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 18;
+    ctx.fillStyle = '#f4f8ff'; ctx.font = `900 ${cw * 0.62}px "Courier New", monospace`;
+    ctx.fillText('09', cw * 0.5, ch * 0.34);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#38e2ff'; ctx.font = `800 ${cw * 0.09}px ${F}`;
+    ctx.fillText('XCHANGI', cw * 0.5, ch * 0.62); ctx.fillText('QUAY', cw * 0.5, ch * 0.72);
+    ctx.fillStyle = '#f5b841'; ctx.font = `700 ${cw * 0.06}px ${F}`;
+    ctx.fillText('DRIP // 07', cw * 0.5, ch * 0.86);
+  });
+
+  // 7 — "VIVARIUM" fascia label, drawn rotated 90° so a horizontally-mapped quad reads left→right
+  cell(7, () => {
+    ctx.fillStyle = '#0d1e22'; ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#2ae8b8'; ctx.fillRect(cw * 0.27, 0, 8, ch); ctx.fillRect(cw * 0.73 - 8, 0, 8, ch);
+    ctx.save(); ctx.translate(cw * 0.5, ch * 0.5); ctx.rotate(Math.PI / 2);
+    ctx.shadowColor = '#2ae8b8'; ctx.shadowBlur = 22;
+    ctx.fillStyle = '#e6fff8'; ctx.font = `800 ${cw * 0.3}px ${F}`;
+    ctx.fillText('V I V A R I U M', 0, 0, ch * 0.9);
+    ctx.restore();
+  });
+}
+
+/** Dense brutalist megatower window grid (tiles 1:1; 4 floors × 8 bays, use uvScale≈14m). emissive=true draws the lit-room mask only. */
+function drawCyberFacadeCanvas(ctx: CanvasRenderingContext2D, w: number, h: number, emissive = false): void {
+  let seed = emissive ? 90210 : 90210;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  ctx.fillStyle = emissive ? '#000000' : '#3c434c';
+  ctx.fillRect(0, 0, w, h);
+  const floors = 4;
+  const bays = 8;
+  const fh = h / floors;
+  const bw = w / bays;
+  for (let f = 0; f < floors; f++) {
+    // Spandrel band
+    if (!emissive) {
+      ctx.fillStyle = '#4a525c';
+      ctx.fillRect(0, f * fh, w, fh * 0.26);
+      ctx.fillStyle = '#2a3038';
+      ctx.fillRect(0, f * fh + fh * 0.24, w, fh * 0.03);
+    }
+    for (let b = 0; b < bays; b++) {
+      const x = b * bw + bw * 0.1;
+      const y = f * fh + fh * 0.3;
+      const ww = bw * 0.8;
+      const wh = fh * 0.62;
+      const r = rand();
+      const lit = r < 0.22;
+      if (emissive) {
+        if (lit) {
+          ctx.fillStyle = r < 0.08 ? '#bfe8ff' : '#ffd9a0';
+          ctx.fillRect(x + 2, y + 2, ww - 4, wh - 4);
+        }
+        continue;
+      }
+      const tone = 22 + Math.floor(rand() * 22);
+      ctx.fillStyle = lit ? '#d8b98a' : `rgb(${tone},${tone + 6},${tone + 14})`;
+      ctx.fillRect(x, y, ww, wh);
+      // Sky reflection gradient
+      const g = ctx.createLinearGradient(x, y, x, y + wh);
+      g.addColorStop(0, 'rgba(160,190,215,0.28)');
+      g.addColorStop(1, 'rgba(160,190,215,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, ww, wh);
+      // Mullion
+      ctx.fillStyle = '#20252c';
+      ctx.fillRect(x + ww * 0.5 - 1.5, y, 3, wh);
+    }
+  }
+  if (!emissive) {
+    // Vertical concrete ribs every 2 bays
+    for (let b = 0; b <= bays; b += 2) {
+      ctx.fillStyle = '#525a64';
+      ctx.fillRect(b * bw - 4, 0, 8, h);
+      ctx.fillStyle = '#2c323a';
+      ctx.fillRect(b * bw + 4, 0, 3, h);
+    }
   }
 }
 
@@ -2046,6 +2268,40 @@ export class ShopfrontMaterials {
     const neonTex=createCanvasTexture(256,1024,()=>{});
     this.canvasTextures.push(neonTex);
     const neonPanel=this.track(new THREE.MeshBasicMaterial({map:neonTex,toneMapped:false}));
+    // Cyberpunk poster atlas (4 cols × 2 rows of 1:2 portrait posters) — sampled with explicit UVs via addQuadUV
+    const cyberBoardTex = createCanvasTexture(2048, 2048, (ctx, w, h) => drawCyberBillboardAtlas(ctx, w, h));
+    this.canvasTextures.push(cyberBoardTex);
+    const cyberBoard = this.track(
+      new THREE.MeshStandardMaterial({
+        map: cyberBoardTex,
+        emissiveMap: cyberBoardTex,
+        emissive: new THREE.Color('#ffffff'),
+        emissiveIntensity: 0.9,
+        roughness: 0.35,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+      })
+    );
+    // Dense brutalist megatower curtain: tiling 8m × 8m (2 floors × 6 bays) dark window grid with ribs & lit rooms
+    const cyberFacadeTex = createCanvasTexture(512, 512, (ctx, w, h) => drawCyberFacadeCanvas(ctx, w, h));
+    cyberFacadeTex.wrapS = THREE.RepeatWrapping;
+    cyberFacadeTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(cyberFacadeTex);
+    const cyberFacadeEmTex = createCanvasTexture(512, 512, (ctx, w, h) => drawCyberFacadeCanvas(ctx, w, h, true));
+    cyberFacadeEmTex.wrapS = THREE.RepeatWrapping;
+    cyberFacadeEmTex.wrapT = THREE.RepeatWrapping;
+    this.canvasTextures.push(cyberFacadeEmTex);
+    const cyberFacade = this.trackEnv(
+      new THREE.MeshStandardMaterial({
+        map: cyberFacadeTex,
+        emissiveMap: cyberFacadeEmTex,
+        emissive: new THREE.Color('#ffd9a0'),
+        emissiveIntensity: 0.55,
+        roughness: 0.62,
+        metalness: 0.35,
+        envMapIntensity: 0.7,
+      })
+    );
     const buildStyleSet = (style: StyleKey): Record<ShopMatKey, THREE.Material> => {
       const hotelTex=createCanvasTexture(1024,128,(ctx,w,h)=>{
         ctx.fillStyle='#202525';ctx.fillRect(0,0,w,h);
@@ -3291,7 +3547,7 @@ export class ShopfrontMaterials {
         vitrineGlass,
         upperGlass,
         awning: awningMat,
-        ...retailPalette,hotelSign,neonPanel,rooftopSign,projSignA,projSignB,streetSign,
+        ...retailPalette,hotelSign,neonPanel,rooftopSign,projSignA,projSignB,streetSign,cyberBoard,cyberFacade,
         fasciaSign: fasciaMat,
         bladeSign: bladeMat,
         chalkboard: chalkMat,
@@ -3579,12 +3835,19 @@ export class ShopfrontMaterials {
                         ['#265848', '#f0f3f1', '#c8b482'],
                         ['#3b424c', '#eceef0', '#c9382b'],
                       ]
-                    : [
-                        ['#6c2422', '#f6ecd8', '#d4b16a'],
-                        ['#284b36', '#f5ecd8', '#c99b52'],
-                        ['#8c3e26', '#f7eedc', '#2e4d3a'],
-                        ['#b3682e', '#f8f0df', '#5c221d'],
-                      ];
+                    : style === 'style-i'
+                      ? [
+                          ['#141b24', '#1b2430', '#2ad8ff'],
+                          ['#181e28', '#222a36', '#ffb84d'],
+                          ['#151c22', '#1e2832', '#38e8c8'],
+                          ['#1b1d26', '#252834', '#ff5244'],
+                        ]
+                      : [
+                          ['#6c2422', '#f6ecd8', '#d4b16a'],
+                          ['#284b36', '#f5ecd8', '#c99b52'],
+                          ['#8c3e26', '#f7eedc', '#2e4d3a'],
+                          ['#b3682e', '#f8f0df', '#5c221d'],
+                        ];
 
     const wi = Math.floor(rng() * wallSwatches.length);
     const si = Math.floor(rng() * shopSwatches.length);

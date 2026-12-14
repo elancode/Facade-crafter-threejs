@@ -600,10 +600,10 @@ export function addPalmTree(
     baseY = y0 + 0.52 * scale;
   }
 
-  // Gently curving ringed palm trunk (7 tapered segments)
-  const trunkH = (5.4 + r() * 2.1) * scale;
+  // Gently curving ringed palm trunk (7 tapered segments in warm pale palm-bark tan)
+  const trunkH = (5.6 + r() * 2.0) * scale;
   const leanAng = r() * Math.PI * 2;
-  const leanAmt = (0.35 + r() * 0.42) * scale;
+  const leanAmt = (0.30 + r() * 0.38) * scale;
   const segs = 7;
   let px = cx;
   let py = baseY;
@@ -614,42 +614,84 @@ export function addPalmTree(
     const nx = cx + Math.cos(leanAng) * curve;
     const ny = baseY + t1 * trunkH;
     const nz = cz + Math.sin(leanAng) * curve;
-    const r0 = (0.23 - (i / segs) * 0.09) * scale;
-    const r1 = (0.23 - t1 * 0.09) * scale;
-    b.addOrientedCylinder('accentWood', [px, py, pz], [nx, ny, nz], r0, r1, 7);
+    const r0 = (0.24 - (i / segs) * 0.085) * scale;
+    const r1 = (0.24 - t1 * 0.085) * scale;
+    b.addOrientedCylinder('rattan', [px, py, pz], [nx, ny, nz], r0, r1, 7);
+    // Subtle dark bark growth ring collar at each segment
+    b.addCylinder('counterWood', nx, ny - 0.03 * scale, ny + 0.03 * scale, nz, r1 * 1.07, r1 * 1.07, 7);
     px = nx;
     py = ny;
     pz = nz;
   }
+  // Crownshaft bulb at top of trunk
+  b.addCylinder('bottleGreen', px, py - 0.22 * scale, py + 0.28 * scale, pz, 0.19 * scale, 0.22 * scale, 8);
 
-  // Lush radiating crown of 10 arched tropical palm fronds
-  const frondCount = 10;
-  for (let fi = 0; fi < frondCount; fi++) {
-    const a = (fi / frondCount) * Math.PI * 2 + (r() - 0.5) * 0.25;
-    const frondLen = (1.85 + r() * 0.65) * scale;
-    const rise = (0.55 + (fi % 2) * 0.45) * scale;
-    const droop = -(0.55 + r() * 0.45) * scale;
-    const mx = px + Math.cos(a) * (frondLen * 0.55);
-    const my = py + rise;
-    const mz = pz + Math.sin(a) * (frondLen * 0.55);
-    const ex = px + Math.cos(a) * frondLen;
-    const ey = py + rise + droop;
-    const ez = pz + Math.sin(a) * frondLen;
-    // Arched frond rib + clustered tropical green leaflets along the arch
-    b.addOrientedCylinder('bottleGreen', [px, py, pz], [mx, my, mz], 0.045 * scale, 0.032 * scale, 5);
-    b.addOrientedCylinder('bottleGreen', [mx, my, mz], [ex, ey, ez], 0.032 * scale, 0.014 * scale, 5);
-    foliage.addPottedPlant(mx, my - 0.08 * scale, mz, 0.62 * scale, seed + fi * 31 + 5, 'emerald');
-    foliage.addPottedPlant(
-      (mx + ex) * 0.5,
-      (my + ey) * 0.5 - 0.12 * scale,
-      (mz + ez) * 0.5,
-      0.52 * scale,
-      seed + fi * 31 + 19,
-      'fern'
-    );
+  // Helper to emit a real arched, V-folded, tapered palm frond (double-sided so visible from street below & above)
+  const emitFrond = (
+    mat: ShopMatKey,
+    ang: number,
+    len: number,
+    archH: number,
+    tipDrop: number,
+    maxHalfW: number,
+    yOff = 0
+  ) => {
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const sx = -sa, sz = ca; // sideways perpendicular
+    const steps = 5;
+    const spine: [number, number, number][] = [];
+    const widths: number[] = [];
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const dist = t * len;
+      const h = yOff + archH * Math.sin(t * Math.PI * 0.72) - tipDrop * (t * t);
+      spine.push([px + ca * dist, py + h, pz + sa * dist]);
+      // Tapered palm frond silhouette: narrow petiole at base, broad feathery mid-blade, pointed tip
+      widths.push(maxHalfW * Math.sin(Math.pow(t, 0.65) * Math.PI) * (1 - 0.15 * t));
+    }
+    const pushDoubleQuad = (
+      p0: [number, number, number],
+      p1: [number, number, number],
+      p2: [number, number, number],
+      p3: [number, number, number]
+    ) => {
+      b.addQuad(mat, p0, p1, p2, p3, 1.0, 1.0);
+      b.addQuad(mat, p3, p2, p1, p0, 1.0, 1.0);
+    };
+    for (let s = 0; s < steps; s++) {
+      const a0 = spine[s], a1 = spine[s + 1];
+      const w0 = widths[s], w1 = widths[s + 1];
+      // Drooping V-fold angle on left and right leaflet curtains
+      const drop0 = w0 * 0.42;
+      const drop1 = w1 * 0.42;
+      const l0: [number, number, number] = [a0[0] - sx * w0, a0[1] - drop0, a0[2] - sz * w0];
+      const l1: [number, number, number] = [a1[0] - sx * w1, a1[1] - drop1, a1[2] - sz * w1];
+      const r0: [number, number, number] = [a0[0] + sx * w0, a0[1] - drop0, a0[2] + sz * w0];
+      const r1: [number, number, number] = [a1[0] + sx * w1, a1[1] - drop1, a1[2] + sz * w1];
+      pushDoubleQuad(a0, a1, l1, l0);
+      pushDoubleQuad(a0, r0, r1, a1);
+    }
+  };
+
+  // Warm dried golden-tan lower frond skirt (6 short drooping fronds underneath, matches reference palms)
+  for (let di = 0; di < 6; di++) {
+    const a = (di / 6) * Math.PI * 2 + 0.3 + (r() - 0.5) * 0.25;
+    emitFrond('rattan', a, (1.15 + r() * 0.25) * scale, 0.12 * scale, 0.95 * scale, 0.34 * scale, -0.08 * scale);
   }
-  // Crown heart foliage tuft
-  foliage.addPottedPlant(px, py + 0.12 * scale, pz, 0.72 * scale, seed + 999, 'emerald');
+  // Main outer canopy: 10 lush arched tropical fronds
+  for (let fi = 0; fi < 10; fi++) {
+    const a = (fi / 10) * Math.PI * 2 + (r() - 0.5) * 0.22;
+    const len = (2.25 + r() * 0.55) * scale;
+    const archH = (0.68 + r() * 0.28) * scale;
+    const tipDrop = (1.15 + r() * 0.45) * scale;
+    emitFrond('bottleGreen', a, len, archH, tipDrop, (0.44 + r() * 0.08) * scale, 0.05 * scale);
+  }
+  // Upper upright crown fronds: 6 younger, steeper fronds rising from the center
+  for (let ui = 0; ui < 6; ui++) {
+    const a = (ui / 6) * Math.PI * 2 + 0.52 + (r() - 0.5) * 0.22;
+    const len = (1.55 + r() * 0.35) * scale;
+    emitFrond('bottleGreen', a, len, (1.05 + r() * 0.25) * scale, (0.65 + r() * 0.25) * scale, 0.34 * scale, 0.14 * scale);
+  }
 }
 
 export function addVintageStreetlamp(
