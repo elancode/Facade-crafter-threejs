@@ -426,13 +426,10 @@ function buildParcelSpec(
 }
 
 function landmarkKindForStyle(style: StyleKey, isVillage: boolean): { kind: LandmarkDef['kind']; label: string } {
-  if (style === 'style-c') return { kind: 'shrine', label: isVillage ? 'Village Shrine' : 'Town Shrine' };
-  if (style === 'style-g') return { kind: 'pagoda', label: isVillage ? 'River Pavilion' : 'Town Pagoda' };
-  if (style === 'style-f') return { kind: 'hindu_temple', label: isVillage ? 'Village Mandir' : 'Town Mandir' };
   if (style === 'style-a' || style === 'style-h') {
     return { kind: 'bell_tower', label: isVillage ? 'Campanile' : 'Civic Belfry' };
   }
-  return { kind: 'clock_tower', label: isVillage ? 'Village Clock Tower' : 'Civic Campanile' };
+  return { kind: 'clock_tower', label: isVillage ? 'Village Clock Tower' : 'Civic Clock Tower' };
 }
 
 function religiousLandmarkForStyle(style: StyleKey, isVillage: boolean): { kind: LandmarkDef['kind']; label: string } {
@@ -567,7 +564,12 @@ export function createSettlementSpec(params: SettlementParams, style: StyleKey):
 
   // Dedicated religious precinct (Cathedral, Church, Temple, Shrine, Mandir) in Town & City
   const religiousBlock = !isVillage
-    ? urbanCandidates.find((b) => !usedCivic.has(b) && b.area >= 260)
+    ? urbanCandidates.find(
+        (b) =>
+          !usedCivic.has(b) &&
+          b.area >= 260 &&
+          (!squareBlock || Math.hypot(b.cx - squareBlock.cx, b.cz - squareBlock.cz) >= 28)
+      ) ?? urbanCandidates.find((b) => !usedCivic.has(b) && b.area >= 260)
     : undefined;
   if (religiousBlock) {
     religiousBlock.kind = 'square';
