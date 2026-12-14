@@ -1336,38 +1336,51 @@ export class ShopfrontMaterials {
       })
     );
 
-    // Soft atmospheric-haze distant hill material (muted blue-green woodland mottling, zero tiled stripes)
+    // Seamless natural rolling-hills meadow/woodland texture (soft radial mottling, zero circles or stripes)
     const hillTex = createCanvasTexture(512, 512, (ctx, w, h) => {
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0.0, '#7c9487');
-      g.addColorStop(0.55, '#688072');
-      g.addColorStop(1.0, '#5a7262');
-      ctx.fillStyle = g;
+      ctx.fillStyle = '#758b62';
       ctx.fillRect(0, 0, w, h);
       let s = 7731;
       const rnd = () => {
         s = (s * 16807) % 2147483647;
         return (s - 1) / 2147483646;
       };
-      for (let i = 0; i < 180; i++) {
+      for (let i = 0; i < 240; i++) {
         const cx = rnd() * w;
         const cy = rnd() * h;
-        const r = 18 + rnd() * 54;
-        const dark = rnd() > 0.45;
-        ctx.fillStyle = dark ? 'rgba(58, 76, 63, 0.14)' : 'rgba(146, 168, 154, 0.14)';
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
+        const r = 28 + rnd() * 72;
+        const tone = rnd();
+        const col =
+          tone < 0.4
+            ? 'rgba(54, 72, 46, 0.085)'
+            : tone < 0.78
+              ? 'rgba(132, 150, 98, 0.075)'
+              : 'rgba(104, 122, 108, 0.065)';
+        // Draw wrapped copies so texture tiles seamlessly with zero seams
+        for (const ox of [-w, 0, w]) {
+          for (const oy of [-h, 0, h]) {
+            const px = cx + ox;
+            const py = cy + oy;
+            if (px + r < 0 || px - r > w || py + r < 0 || py - r > h) continue;
+            const rg = ctx.createRadialGradient(px, py, 0, px, py, r);
+            rg.addColorStop(0, col);
+            rg.addColorStop(1, 'rgba(117, 139, 98, 0)');
+            ctx.fillStyle = rg;
+            ctx.beginPath();
+            ctx.arc(px, py, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
     });
     hillTex.wrapS = THREE.RepeatWrapping;
-    hillTex.wrapT = THREE.ClampToEdgeWrapping;
+    hillTex.wrapT = THREE.RepeatWrapping;
     this.canvasTextures.push(hillTex);
 
     this.hillMat = this.track(
       new THREE.MeshStandardMaterial({
         map: hillTex,
-        color: '#b8c9c2',
+        color: '#b6c4ab',
         roughness: 0.98,
         metalness: 0.0,
       })

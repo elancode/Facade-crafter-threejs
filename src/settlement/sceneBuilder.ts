@@ -576,7 +576,7 @@ function addRiverBarge(
   batcher.addCylinder('brass', cx + cosR * bowOff, hullY + 0.35, hullY + 1.45, cz - sinR * bowOff, 0.05, 0.03, 6);
 }
 
-/** Soft atmospheric distant hills ringing the horizon (broad low ridges, zero tiled grass stripes) */
+/** Continuous smooth rolling countryside hills ringing the valley (organic fBM heightfield, river-valley carved, zero flat-top craters) */
 function addDistantHillsRing(
   envBatcher: MaterialGeometryBatcher<EnvMatKey>,
   cx: number,
@@ -587,21 +587,78 @@ function addDistantHillsRing(
   seed: number
 ): void {
   const rng = seeded(seed ^ 0x51a9c3);
-  const count = 38;
-  for (let i = 0; i < count; i++) {
-    const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.14;
-    const dist = innerR + rng() * (outerR - innerR);
-    const hx = cx + Math.cos(ang) * dist;
-    const hz = cz + Math.sin(ang) * dist;
-    if (riverDef.enabled && Math.abs(hz - sampleRiverCenterZ(riverDef, hx)) < riverDef.halfWidth + 28) {
-      continue;
+  const p1 = rng() * Math.PI * 2;
+  const p2 = rng() * Math.PI * 2;
+  const p3 = rng() * Math.PI * 2;
+  const p4 = rng() * Math.PI * 2;
+  const p5 = rng() * Math.PI * 2;
+
+  const rings = 26;
+  const segs = 96;
+  const smoothstep = (t: number) => {
+    const c = Math.max(0, Math.min(1, t));
+    return c * c * (3 - 2 * c);
+  };
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let ri = 0; ri <= rings; ri++) {
+    const rt = ri / rings;
+    // Quadratic radial spacing gives gentler slope detail near the valley and broad ridges at the horizon
+    const r = innerR + (outerR - innerR) * (rt * 0.45 + rt * rt * 0.55);
+    const radialEnvelope = smoothstep(rt * 1.15);
+
+    for (let si = 0; si <= segs; si++) {
+      const ang = (si / segs) * Math.PI * 2;
+      const wx = cx + Math.cos(ang) * r;
+      const wz = cz + Math.sin(ang) * r;
+
+      // Multi-octave organic ridge elevation (non-aligned wave directions -> zero concentric rings)
+      const n1 = Math.sin(wx * 0.011 + wz * 0.008 + p1) * 0.5 + 0.5;
+      const n2 = Math.sin(wx * -0.009 + wz * 0.015 + p2) * 0.5 + 0.5;
+      const n3 = Math.sin(wx * 0.023 + wz * -0.019 + p3) * 0.5 + 0.5;
+      const n4 = Math.sin(wx * 0.041 + wz * 0.037 + p4) * 0.5 + 0.5;
+      const n5 = Math.sin(ang * 5.0 + p5) * 0.5 + 0.5;
+
+      const rawRidge = n1 * 0.36 + n2 * 0.28 + n3 * 0.18 + n4 * 0.08 + n5 * 0.10;
+      const baseHeight = (3.5 + rawRidge * 28.0) * radialEnvelope;
+
+      // Carve a wide natural valley gap wherever the river passes through the hills
+      let riverAtten = 1.0;
+      if (riverDef.enabled) {
+        const distRiver = Math.abs(wz - sampleRiverCenterZ(riverDef, wx));
+        riverAtten = smoothstep((distRiver - (riverDef.halfWidth + 14)) / 42);
+      }
+
+      // Sink inner rim slightly below -0.24 grass plane so there is zero visible seam
+      const y = -0.32 + baseHeight * riverAtten;
+
+      positions.push(wx, y, wz);
+      uvs.push(wx / 95, wz / 95);
     }
-    const baseR = 64 + rng() * 68;
-    const h1 = 4.2 + rng() * 8.5;
-    const h2 = 2.0 + rng() * 4.5;
-    envBatcher.addCylinder('hill', hx, -1.2, h1, hz, baseR, baseR * 0.58, 16);
-    envBatcher.addCylinder('hill', hx, h1 - 0.4, h1 + h2, hz, baseR * 0.58, baseR * 0.18, 14);
   }
+
+  const stride = segs + 1;
+  for (let ri = 0; ri < rings; ri++) {
+    for (let si = 0; si < segs; si++) {
+      const a = ri * stride + si;
+      const b = a + 1;
+      const c = (ri + 1) * stride + si;
+      const d = c + 1;
+      // Upward-facing (+Y) CCW winding
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  envBatcher.addGeometry('hill', geo, new THREE.Matrix4(), 1);
+  geo.dispose();
 }
 
 /** Cantilevered metallic traffic signal pole with hooded visors and recessed signal lenses */
@@ -1737,14 +1794,14 @@ export function generateSettlementScene(
     envBatcher.addBox('grass', -horizonX, -0.35, -horizonZ, horizonX, -0.24, horizonZ, 24.0);
   }
 
-  // Distant atmospheric horizon hills (pushed far enough back so they read as soft distant ridges)
+  // Distant rolling countryside hills (smooth heightfield rising gently from the valley edge)
   const boundsSpan = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
   addDistantHillsRing(
     envBatcher,
     (bounds.minX + bounds.maxX) * 0.5,
     (bounds.minZ + bounds.maxZ) * 0.5,
-    Math.max(boundsSpan * 0.78, settlement.scale === 'City' ? 295 : 235),
-    horizonX * 0.96,
+    Math.max(boundsSpan * 0.62, settlement.scale === 'City' ? 195 : 145),
+    horizonX * 1.16,
     riverDef,
     settlement.seed
   );
